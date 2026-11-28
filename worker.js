@@ -56,7 +56,8 @@ function quotaWait(data) {
   const e = data?.error || {}, det = Array.isArray(e.details) ? e.details : [];
   const delay = det.map(d => String(d?.retryDelay || "")).find(x => /^\d+(\.\d+)?s$/.test(x));
   const daily = det.some(d => (d?.violations || []).some(v => /PerDay/i.test(String(v?.quotaId || "")))) || /per day|daily|PerDay/i.test(String(e.message || ""));
-  if (daily) return {kind: "daily", ms: 0};
+  const zero = det.some(d => (d?.violations || []).some(v => String(v?.quotaValue) === "0")) || /limit: 0\b/i.test(String(e.message || ""));
+  if (daily || zero) return {kind: "daily", ms: 0, zero};   // no free allowance at all (limit 0) counts as a daily problem: rest until Google's reset
   if (delay) return {kind: "exact", ms: Math.min(15 * 60e3, Math.max(5000, parseFloat(delay) * 1000 + 2000))};
   return {kind: "short", ms: 10 * 60e3};
 }
@@ -90,6 +91,9 @@ const LESSONS = [
     title: "Gemini ran out of its free quota", cause: "Google's free plan allows only so many questions a day for each model. Max kept asking every Gemini model again on every request, even when all were out, and each fresh server copy forgot they were resting (126 limit hits in one day, 25 Nov 2026).",
     fix: "Resting is now saved in the database so every server copy knows. It grows longer each time the same model fails again, a daily limit rests until Google's reset, and while all Gemini models rest Max does not ask them at all (one probe every 2 minutes unless it is a daily limit). Groq and Cloudflare AI answer meanwhile, and study questions use Gemini last.",
     you: "Nothing. If it happens every day, add billing in Google AI Studio or reduce how much Max studies."},
+  {id: "gemini-repeat-429", kind: "ai", match: /exceeded your current quota|check your plan and billing|limit: 0/i, name: /gemini|google/i,
+    title: "Gemini kept failing all day (0 answered, 42 failed)", cause: "Google said 'You exceeded your current quota' with a short wait time, or with a limit of 0 (no free allowance on that key or model). Max believed the short wait and asked again every few seconds, so the failures piled up and the Security screen stayed red even though Groq and Cloudflare were answering.",
+    fix: "A limit of 0 now counts as a daily limit. A model that fails with 429 three times in a row is also treated as daily and rests until Google's reset (about 16:05 Manila time). While Gemini rests, Max uses Groq, Cloudflare and OpenRouter, and the screen shows 'resting', not 'failing'.", you: "Nothing needed. If Gemini shows 0 answered for several days, the key has no free quota: make a new key in Google AI Studio (new project) and paste it in Cloudflare as GEMINI_API_KEY, or add billing."},
   {id: "provider-rate-limit", kind: "ai", match: /429|rate.?limit|too many requests|per.?day|free-models/i,
     title: "An AI's free limit was reached", cause: "Free AIs allow only so many questions a minute or a day.", fix: "Max rests that AI for 10 minutes, doubling each time it fails again (up to 6 hours), and asks the next AI.", you: "Nothing."},
   {id: "gemini-model-gone", kind: "ai", match: /404|no longer available|not found|deprecated|retired|is not supported/i, name: /gemini/i,
@@ -249,7 +253,7 @@ async function gemini(env, payload, opts = {}) {
     const msg = String(data?.error?.message || "");
     aiNote(env, "gemini", false, res.status, msg);
     const modelProblem = [403, 404, 429].includes(res.status) || (res.status === 400 && /model|no longer available|not found|deprecated|retired|not supported for/i.test(msg) && !/tool|search/i.test(msg));
-    if (modelProblem) { if (res.status === 429) { const q = quotaWait(data); await restSet(env, "g:" + m, q.ms || 10 * 60e3, q.kind); } else await restSet(env, "g:" + m, 60 * 60e3, "short", 24 * 3600e3); continue; }
+    if (modelProblem) { if (res.status === 429) { let q = quotaWait(data); /* a 3rd 429 in a row is a daily limit in disguise */ if (q.kind !== "daily" && (restN.get("g:" + m) || 0) >= 2) q = {kind: "daily", ms: 0}; await restSet(env, "g:" + m, q.ms || 10 * 60e3, q.kind); } else await restSet(env, "g:" + m, 60 * 60e3, "short", 24 * 3600e3); continue; }
     if (res.status >= 500) { await restSet(env, "g:" + m, 3 * 60e3, "short", 30 * 60e3); continue; } // busy even after a retry: rest it a few minutes
     break; // a problem with the request itself: another model would fail the same way
   }
@@ -279,7 +283,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-11-25a";
+const WORKER_VERSION = "max-worker-2026-11-28a";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
