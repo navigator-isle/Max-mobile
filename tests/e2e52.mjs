@@ -37,7 +37,7 @@ await p.keyboard.press("Shift+Tab");
 ok(await p.locator("#editorBody li", { hasText: /^Test engines/ }).count() === 1 && await p.locator("#editorBody ul ul li", { hasText: /^Test engines/ }).count() === 0, "Shift+Tab brings a bullet back out");
 await p.keyboard.press("Enter"); await p.keyboard.type("Arrival");
 // toolbar buttons
-await p.click("#fmtBtn"); await p.waitForTimeout(200);
+await p.waitForTimeout(200);
 ok(await p.locator("#fmtBar [data-act=indent]").isVisible() && await p.locator("#fmtBar [data-act=outdent]").isVisible() && await p.locator("#fmtBar [data-act=todo]").isVisible() && await p.locator("#fmtBar [data-act=table]").isVisible(), "the format bar has indent, outdent, checklist and table buttons");
 await p.locator("#editorBody li", { hasText: /^Arrival/ }).last().click();
 await p.click("#fmtBar [data-act=indent]"); await p.waitForTimeout(100);
@@ -76,7 +76,7 @@ await p.click("#editorBack").catch(() => {}); await p.waitForTimeout(300);
 await p.evaluate(() => [...document.querySelectorAll("#noteList .tree-note, #noteList [data-id]")].find(e => /Long note/.test(e.textContent))?.click()); await p.waitForTimeout(800);
 await p.evaluate(() => window.scrollTo(0, 1100)); await p.waitForTimeout(600);
 const y1 = await p.evaluate(() => Math.round(scrollY)); ok(y1 > 800, "scrolled down the long note", y1);
-await p.click("#editorHome"); await p.waitForTimeout(400);
+await p.click("#edMoreBtn"); await p.click("#editorHome"); await p.waitForTimeout(400);
 await p.evaluate(() => { /* open it again from the list */ document.getElementById("dockNotes").click(); }); await p.waitForTimeout(500);
 await p.evaluate(() => [...document.querySelectorAll("#noteList .tree-note, #noteList [data-id]")].find(e => /Long note/.test(e.textContent))?.click()); await p.waitForTimeout(1500);
 const y2 = await p.evaluate(() => Math.round(scrollY)); ok(Math.abs(y2 - y1) < 60, "closing and reopening a note returns to the same place", y1 + " vs " + y2);
@@ -96,16 +96,32 @@ const mode = await p.evaluate(() => ({ reading: document.getElementById("editorS
 ok(!mode.reading && Math.abs(mode.y - y5) < 80 && /CARETMARK/.test(mode.sel), "while editing: the same place, still editing, cursor where it was", JSON.stringify(mode) + " " + y5);
 ok(/CARETMARK/.test((await stored()).find(n => n.id === "long1").body), "and the words typed just before the app closed were kept");
 // ---- attachments inside the note
-await p.click("#edMoreBtn"); await p.click("#edAttachBtn"); await p.waitForTimeout(200);
+await p.click("#fmtBar [data-act=attach]"); await p.waitForTimeout(200);
 await p.setInputFiles("#naFilesInput", { name: "crew list.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 fake") }); await p.waitForTimeout(2500);
 ok(await p.locator("#editorBody figure.note-att").count() === 1 && /crew list\.pdf/.test(await p.locator("#editorBody figure.note-att").textContent()) && /CREWMARK/.test(await p.locator("#editorBody figure.note-att").textContent()), "a PDF added to the note appears inside the note with Max's summary");
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-await p.click("#edMoreBtn"); await p.click("#edAttachBtn"); await p.setInputFiles("#naPicsInput", { name: "photo.png", mimeType: "image/png", buffer: png }); await p.waitForTimeout(2500);
+await p.click("#fmtBar [data-act=attach]"); await p.setInputFiles("#naPicsInput", { name: "photo.png", mimeType: "image/png", buffer: png }); await p.waitForTimeout(2500);
 ok(await p.locator("#editorBody figure.note-media").count() >= 1, "a picture added to the note appears inside the note");
 await p.waitForTimeout(2000);
 const sb = (await stored()).find(n => n.id === "long1").body; ok(/data-att=/.test(sb) && /data-media=/.test(sb) && !/att-open/.test(sb), "both are saved in the note (without the temporary button)");
 await p.click("#readToggle"); await p.waitForTimeout(500);
 ok(await p.locator("#readBody figure.note-att").count() === 1 && await p.locator("#readBody figure.note-att .att-open").count() === 1, "the reading view shows the attachment with an Open button");
 ok((await stored()).find(n => n.id === "long1").analysis?.attachments?.length >= 2, "the attachments are still kept with the note for Max to read");
+// ---- Obsidian-style look + last word stays in view
+await p.click("#readToggle"); await p.waitForTimeout(300);
+const geo = await p.evaluate(() => { const r = e => document.querySelector(e).getBoundingClientRect(); const b = r("#fmtBar"); return { barBottom: Math.round(b.bottom), vh: innerHeight, barW: Math.round(b.width), backR: getComputedStyle(document.getElementById("editorBack")).borderRadius, titleSize: parseFloat(getComputedStyle(document.getElementById("editorTitle")).fontSize), vis: getComputedStyle(document.getElementById("fmtBar")).display !== "none" }; });
+ok(geo.vis && geo.vh - geo.barBottom < 30 && geo.barW > 300 && /50%|23px|999|^2[0-9]px/.test(geo.backR) && geo.titleSize > 24, "Obsidian look: round Back button, big title, rounded tool bar pinned at the bottom", JSON.stringify(geo));
+// a phone keyboard shrinks the screen: simulate it, then type at the end of a long note
+await p.evaluate(() => { const ed = document.getElementById("editorBody"); ed.focus(); const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); window.scrollTo(0, 0); });
+await p.setViewportSize({ width: 412, height: 420 }); await p.waitForTimeout(400);
+await p.keyboard.type(" ENDWORD"); await p.waitForTimeout(500);
+const pos = await p.evaluate(() => { const s = getSelection(), r = s.getRangeAt(0).cloneRange(); r.collapse(false); const rc = r.getClientRects()[0] || r.startContainer.parentElement.getBoundingClientRect(); return { bottom: Math.round(rc.bottom), top: Math.round(rc.top), barTop: Math.round(document.getElementById("fmtBar").getBoundingClientRect().top) }; });
+ok(pos.bottom <= pos.barTop && pos.top > 40, "while typing, the last word stays visible above the tool bar", JSON.stringify(pos));
+await p.evaluate(() => { window.scrollTo(0, 0); }); await p.waitForTimeout(300);
+await p.evaluate(() => document.getElementById("editorBody").dispatchEvent(new Event("focus")));
+await p.waitForTimeout(900);
+const pos2 = await p.evaluate(() => { const s = getSelection(), r = s.getRangeAt(0).cloneRange(); r.collapse(false); const rc = r.getClientRects()[0] || r.startContainer.parentElement.getBoundingClientRect(); return { bottom: Math.round(rc.bottom), barTop: Math.round(document.getElementById("fmtBar").getBoundingClientRect().top), y: Math.round(scrollY) }; });
+ok(pos2.y > 100 && pos2.bottom <= pos2.barTop, "reopening with the keyboard up scrolls to the last word you typed", JSON.stringify(pos2));
+await p.setViewportSize({ width: 412, height: 915 });
 ok(errs.length === 0, "no script errors", errs.join("|"));
 await b.close(); sP.close(); console.log(pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

@@ -46,7 +46,7 @@ ok(await p.locator("#readBody pre", { hasText: "Vessel A" }).count() === 1, "cod
 // edit
 await p.click("#readToggle");
 ok(await p.locator("#editorBody").isVisible() && !(await p.locator("#noteRead").isVisible()) && await p.inputValue("#editorCategory") === "Work › Personal Records", "✎ Edit switches to editing (folder = topic)");
-await p.click("#editorBody"); await p.keyboard.press("End"); await p.keyboard.type(" Updated."); await p.click("#editorSave"); await p.waitForTimeout(200);
+await p.click("#editorBody"); await p.keyboard.press("End"); await p.keyboard.type(" Updated."); await p.click("#edMoreBtn"); await p.click("#editorSave"); await p.waitForTimeout(200);
 ok(await p.locator("#notesScreen").isVisible(), "Save goes back to the notes list");
 await p.locator(".tree-note", { hasText: "Sea Service" }).click(); await p.waitForTimeout(200); ok(/Updated\./.test(await p.locator("#readBody").textContent()), "saved edits show in reading view");
 // re-import doesn't duplicate

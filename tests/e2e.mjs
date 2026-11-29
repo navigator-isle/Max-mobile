@@ -137,7 +137,7 @@ ok((await page.evaluate(() => window.__spoken.at(-1))) === "You are on MV Pacifi
 await page.click("#maxOrb",{button:"right"}); await page.click('[data-go=notes]'); await page.click("#newNote");
 await page.fill("#editorTitle", "Ballast procedure");
 await page.click("#editorBody"); await page.keyboard.type("Open sea suction first, then start ballast pump No.2.");
-await page.click("#editorSave"); await wait(2500);
+await page.click("#edMoreBtn"); await page.click("#editorSave"); await wait(2500);
 ok(sqlite.prepare("SELECT count(*) c FROM max_notes WHERE title='Ballast procedure' AND deleted=0").get().c === 1, "new note synced to database");
 await page.evaluate(() => window.__transcripts.push("Which ballast pump do I start?"));
 await page.click("#miniHome"); await page.click("#maxOrb"); await wait(900);
@@ -182,7 +182,7 @@ await ctx.close();
 ({ ctx, page, errors } = await openPhone({ jarvis_api_base_v2: "http://127.0.0.1:9" }));
 await wait(1500);
 ok((await text(page, "#homeStatus")).startsWith("Ready") && await text(page, "#globalStatus") === "Offline", "no connection: app still opens, header says Offline", await text(page, "#globalStatus"));
-await page.click("#maxOrb",{button:"right"}); await page.click('[data-go=notes]'); await page.click("#newNote"); await page.click("#editorBody"); await page.keyboard.type("offline note"); await page.click("#editorSave");
+await page.click("#maxOrb",{button:"right"}); await page.click('[data-go=notes]'); await page.click("#newNote"); await page.click("#editorBody"); await page.keyboard.type("offline note"); await page.click("#edMoreBtn"); await page.click("#editorSave");
 ok((await page.evaluate(() => JSON.parse(localStorage.getItem("max_notes_v3")).length)) === 1, "no connection: notes still save on the phone");
 await ctx.close();
 

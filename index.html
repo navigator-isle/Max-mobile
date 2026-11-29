@@ -648,6 +648,35 @@ figure.note-att figcaption{flex:1;font-size:.82rem;color:#cfe9ff;word-break:brea
 .att-open{flex:none;background:#2f3148;color:#dcdde8;border:1px solid #3a3c52;border-radius:8px;padding:5px 10px;font:inherit;font-size:.76rem;cursor:pointer}
 #editorScreen .format-toolbar{flex-wrap:nowrap;overflow-x:auto;max-width:calc(100vw - 16px);-webkit-overflow-scrolling:touch}
 #editorScreen .format-toolbar>*{flex:none}
+
+/* 30 Nov 2026 (Mark): the note editor in Obsidian's look — two round buttons on top, a big title, a rounded tool bar above the keyboard */
+#editorScreen .ed-bar{padding:10px 0 6px;gap:10px;justify-content:space-between;background:var(--v-bg,#1e1f2e)}
+#editorScreen .ed-head{flex:1;min-width:0;text-align:center}#editorScreen .ed-head h1,#editorScreen #editorBadge{display:none}
+.ed-ico svg,.ed-round svg,#fmtBar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ed-ico svg.dots{fill:currentColor;stroke:none}
+#editorScreen .ed-btn.ed-round{width:46px;height:46px;min-width:46px;border-radius:50%;background:#2a2c42;border:0;padding:0;display:flex;align-items:center;justify-content:center;color:#c9c4ff}
+.ed-pill{display:flex;align-items:center;background:#2a2c42;border-radius:28px;padding:0 6px;gap:2px}
+#editorScreen .ed-pill .ed-btn{background:none;border:0;width:46px;height:46px;min-width:46px;padding:0;display:flex;align-items:center;justify-content:center;color:#c9c4ff;position:relative}
+#editorScreen .ed-pill .ed-btn[aria-expanded="true"]{background:#3a3560;border-radius:50%}
+.rt-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#readToggle .ic-edit{display:none}#editorScreen.reading #readToggle .ic-edit{display:block}#editorScreen.reading #readToggle .ic-read{display:none}
+#editorScreen .auto-saved{font-size:.62rem;color:#6fe0b0}
+#editorTitle{font-size:1.9rem!important;line-height:1.2;border-bottom:0!important;padding:14px 4px 4px!important;font-weight:800}
+#editorScreen .rich-editor{font-size:.98rem;line-height:1.6}
+body.fmt-on #editorScreen .rich-editor{padding-bottom:140px}
+#editorScreen #fmtBar{position:fixed;left:10px;right:10px;bottom:8px;z-index:70;display:flex;flex-wrap:nowrap;overflow-x:auto;gap:2px;align-items:center;padding:6px 10px;border-radius:30px;background:#2a2c42;border:0;box-shadow:0 8px 26px rgba(0,0,0,.55);max-width:none;scrollbar-width:none}
+#editorScreen #fmtBar::-webkit-scrollbar{display:none}
+#editorScreen #fmtBar[hidden]{display:none}
+#editorScreen #fmtBar>*{flex:none}
+#editorScreen #fmtBar button{background:none;border:0;min-width:46px;height:44px;padding:0 4px;display:flex;align-items:center;justify-content:center;color:#c9c4ff;font-size:1.25rem;font-family:Georgia,'Times New Roman',serif;border-radius:12px}
+#editorScreen #fmtBar button.tx{font-size:1.3rem}
+#editorScreen #fmtBar button:active{background:#3a3560}
+#editorScreen #fmtBar select{background:#34364f;color:#c9c4ff;border:0;border-radius:12px;height:36px;padding:0 8px;font-size:.8rem;max-width:104px}
+#editorScreen #fmtBar .color-tool{display:flex;align-items:center;gap:4px;background:none;border:0;color:#c9c4ff;font-size:1.15rem;min-width:44px;justify-content:center}
+#editorScreen #linkRow{position:fixed;left:10px;right:10px;bottom:calc(var(--kb,0px) + 78px);z-index:71;background:#2a2c42;padding:8px;border-radius:18px;box-shadow:0 8px 26px rgba(0,0,0,.55)}
+#editorScreen .ed-menu{position:fixed;top:68px;right:10px;left:auto;z-index:75;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:2px;min-width:200px;max-height:calc(100vh - 150px);overflow-y:auto;padding:6px;background:#2a2c42;border:0;border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+#editorScreen .ed-menu[hidden]{display:none}
+#editorScreen .ed-menu button{background:none;text-align:left;padding:12px 14px;font-size:.92rem;border-radius:12px;color:#e6e4ff}#editorScreen .ed-menu button:active{background:#3a3560}
 </style></head>
 <body>
 <div id="movedNote" hidden style="background:#3a2a05;color:#ffe9a8;padding:8px 12px;font:13px system-ui;text-align:center">Max now lives on Cloudflare: <a style="color:#ffd76a" href="https://max-app-axv.pages.dev/">max-app-axv.pages.dev</a> — open it and add it to your home screen.</div>
@@ -828,19 +857,18 @@ figure.note-att figcaption{flex:1;font-size:.82rem;color:#cfe9ff;word-break:brea
 
   <main id="editorScreen" class="section-screen">
     <div class="ed-bar">
-      <button id="editorHome" class="ed-btn home-btn" aria-label="Home"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></button>
-      <button id="editorBack" class="ed-btn" title="Back to notes" aria-label="Back to notes">Back</button>
+      <button id="editorBack" class="ed-btn ed-round" title="Back to notes" aria-label="Back to notes"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M9.5 4v16"/></svg></button>
       <div class="ed-head"><h1 id="editorPageHeading">New note</h1><p id="editorBadge">Write it your way</p><p id="autoSaved" class="auto-saved" aria-live="polite"></p></div>
-      <button id="readToggle" class="ed-btn read-toggle" title="Switch between reading and editing" aria-label="Edit this note">Edit</button>
-      <button id="fmtBtn" class="ed-btn ed-edit-only" title="Formatting" aria-label="Formatting" aria-expanded="false">Format</button>
-      <button id="insertBtn" class="ed-btn ed-edit-only" title="Insert picture, video or link" aria-label="Insert" aria-expanded="false">Insert</button>
-      <button id="edMoreBtn" class="ed-btn" title="More" aria-label="More note actions" aria-expanded="false">⋯</button>
-      <button id="editorSave" class="ed-btn ed-save save-note-button" title="Save note">Save</button>
+      <div class="ed-pill">
+        <button id="readToggle" class="ed-btn ed-ico read-toggle" title="Switch between reading and editing" aria-label="Edit this note"><span class="rt-text">Edit</span><svg class="ic-read" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6.5C9.8 5 6.8 4.6 4 5v13c2.8-.4 5.8 0 8 1.5 2.2-1.5 5.2-1.9 8-1.5V5c-2.8-.4-5.8 0-8 1.5z"/><path d="M12 6.5v13"/></svg><svg class="ic-edit" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20l1-4.2L16.2 4.6a1.8 1.8 0 012.6 0l.6.6a1.8 1.8 0 010 2.6L8.2 19z"/><path d="M14.5 6.5l3 3"/></svg></button>
+        <button id="edMoreBtn" class="ed-btn ed-ico" title="More" aria-label="More note actions" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" class="dots"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button>
+      </div>
     </div>
     <div id="insertMenu" class="ed-menu" hidden>
       <button id="insPhoto">Picture</button><button id="insVideo">Video</button><button id="insLink">Link</button><button id="insRule">Divider</button><button id="insAttach">Attachment</button>
     </div>
     <div id="edMore" class="ed-menu" hidden>
+      <button id="editorHome" aria-label="Home">Home</button><button id="editorSave" class="save-note-button" title="Save note now">Save now</button><button id="insertBtn" aria-label="Insert" aria-expanded="false">Insert…</button><button id="fmtBtn" aria-label="Formatting bar" aria-expanded="true">Formatting bar</button>
       <button id="edAttachBtn">Add attachment</button><button id="noteShare">Share</button><button id="exportPdf">Print</button><button id="editorDictate">Dictate</button><button id="editorAnalyze">Analyze with Max</button><button id="exportMd">Export for Obsidian</button><button id="editorDelete" class="danger-btn">Delete note</button>
     </div>
     <input id="mediaInput" type="file" hidden>
@@ -858,7 +886,7 @@ figure.note-att figcaption{flex:1;font-size:.82rem;color:#cfe9ff;word-break:brea
       <p class="muted small">Max reads each one and keeps it with this note, so his answers use it too.</p><button id="naClose" class="pill">Close</button></div></div>
     <input id="naPicsInput" type="file" accept="image/*,video/*" multiple hidden><input id="naFilesInput" type="file" multiple hidden><input id="naFolderInput" type="file" multiple webkitdirectory hidden>
     <section class="notes-editor full-editor">
-      <input id="editorTitle" placeholder="Title" aria-label="Note title">
+      <input id="editorTitle" placeholder="Untitled" aria-label="Note title">
       <details class="meta-fold"><summary id="metaSummary">Folder: Unsorted</summary>
         <div class="editor-meta">
           <select id="editorFolderPick" aria-label="Choose a folder"></select>
@@ -866,30 +894,31 @@ figure.note-att figcaption{flex:1;font-size:.82rem;color:#cfe9ff;word-break:brea
           <input id="editorTags" hidden aria-hidden="true" tabindex="-1">
         </div>
       </details>
-      <div id="fmtBar" class="format-toolbar" role="toolbar" aria-label="Text formatting" hidden>
-        <button data-act="undo" title="Undo" aria-label="Undo">↶</button>
-        <button data-act="redo" title="Redo" aria-label="Redo">↷</button>
-        <button data-cmd="bold" title="Bold"><b>B</b></button>
-        <button data-cmd="italic" title="Italic"><i>I</i></button>
-        <button data-cmd="underline" title="Underline"><u>U</u></button>
-        <button data-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
-        <button data-block="h2" title="Heading">H</button>
-        <button data-cmd="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list">•</button>
-        <button data-cmd="insertOrderedList" title="Numbered list" aria-label="Numbered list">1.</button>
-        <button data-act="todo" title="Checklist (tap the box to tick)" aria-label="Checklist">☑</button>
-        <button data-act="outdent" title="Move left (Shift+Tab)" aria-label="Move left">⇤</button>
-        <button data-act="indent" title="Indent — puts a bullet under the bullet above (Tab)" aria-label="Indent">⇥</button>
-        <button data-cmd="subscript" title="Subscript">x₂</button>
-        <button data-cmd="superscript" title="Superscript">x²</button>
-        <button data-act="code" title="Code (select text first)">&lt;/&gt;</button>
-        <button id="fmtLink" title="Make a link">🔗</button>
-        <button data-act="table" title="Insert a table" aria-label="Insert a table">▦</button>
-        <button data-act="date" title="Insert today’s date" aria-label="Insert date">📅</button>
+      <div id="fmtBar" class="format-toolbar" role="toolbar" aria-label="Text formatting" aria-orientation="horizontal">
+        <button data-act="undo" title="Undo" aria-label="Undo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg></button>
+        <button data-act="redo" title="Redo" aria-label="Redo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13"/></svg></button>
+        <button data-act="todo" title="Checklist (tap the box to tick)" aria-label="Checklist"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4H5.5v16H9"/><path d="M15 4h3.5v16H15"/></svg></button>
+        <button id="fmtLink" title="Make a link" aria-label="Link"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10.5 13.5a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M13.5 10.5a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg></button>
+        <button data-act="attach" title="Add a picture, file or link to this note" aria-label="Attach"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11.5l-8.2 8.2a5 5 0 01-7-7l8.6-8.6a3.4 3.4 0 014.8 4.8L9.6 17.5a1.9 1.9 0 01-2.7-2.7l7.4-7.4"/></svg></button>
+        <button data-block="h2" title="Heading" aria-label="Heading" class="tx">H</button>
+        <button data-cmd="bold" title="Bold" class="tx"><b>B</b></button>
+        <button data-cmd="italic" title="Italic" class="tx"><i>I</i></button>
+        <button data-cmd="underline" title="Underline" class="tx"><u>U</u></button>
+        <button data-cmd="strikeThrough" title="Strikethrough" class="tx"><s>S</s></button>
+        <button data-cmd="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="7" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="5" cy="17" r="1.4"/><path d="M10 7h10M10 12h10M10 17h10"/></svg></button>
+        <button data-cmd="insertOrderedList" title="Numbered list" aria-label="Numbered list" class="tx">1.</button>
+        <button data-act="outdent" title="Move left (Shift+Tab)" aria-label="Move left"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M11 10h10M11 14h10M3 19h18"/><path d="M7 9.5L3 12l4 2.5z"/></svg></button>
+        <button data-act="indent" title="Indent: puts a bullet under the bullet above (Tab)" aria-label="Indent"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M11 10h10M11 14h10M3 19h18"/><path d="M3 9.5L7 12l-4 2.5z"/></svg></button>
+        <button data-cmd="subscript" title="Subscript" class="tx">x₂</button>
+        <button data-cmd="superscript" title="Superscript" class="tx">x²</button>
+        <button data-act="code" title="Code (select text first)" class="tx">&lt;/&gt;</button>
+        <button data-act="table" title="Insert a table" aria-label="Insert a table"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M3.5 14.5h17M9.2 5v14M14.8 5v14"/></svg></button>
+        <button data-act="date" title="Insert today’s date" aria-label="Insert date"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></button>
         <select id="alignPick" title="Alignment" aria-label="Alignment"><option value="">Align</option><option value="justifyLeft">Left</option><option value="justifyCenter">Center</option><option value="justifyRight">Right</option><option value="justifyFull">Justify</option></select>
         <select id="formatBlock" title="Paragraph style"><option value="p">Text</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option><option value="blockquote">Quote</option><option value="pre">Code block</option></select>
         <label class="color-tool" title="Text color">A<input type="color" id="textColor" value="#ffd27a" aria-label="Text color"></label>
         <label class="color-tool" title="Highlight">▰<input type="color" id="highlightColor" value="#385777" aria-label="Highlight color"></label>
-        <button data-cmd="removeFormat" title="Clear formatting">⌫</button>
+        <button data-cmd="removeFormat" title="Clear formatting" aria-label="Clear formatting" class="tx">⌫</button>
       </div>
       <div id="linkRow" class="link-row" hidden><input id="linkUrl" placeholder="https://… web address" inputmode="url" aria-label="Link address"><button id="linkOk" class="pill">Add link</button></div>
       <div id="editorBody" class="rich-editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Start writing… select text to format it"></div>
@@ -1516,7 +1545,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   if(name==='research')renderResearch();
   if(name==='crew')renderCrew();
   if(name==='projects'){renderProjects();loadStats(false).then(()=>{if(screen==='projects')renderProjects()})}
-  window.scrollTo(0,0);
+  window.scrollTo(0,0);placeFmtBar();
  }
  // The typing box stays on the home screen (he can type any time); "hide keyboard" hides it and Max remembers.
  const KB_KEY='max_keyboard';
@@ -1760,7 +1789,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  $('vaultMoreBtn').onclick=()=>{$('vaultMore').hidden=!$('vaultMore').hidden;$('vaultMoreBtn').setAttribute('aria-expanded',String(!$('vaultMore').hidden))};
  $('vaultMore').addEventListener('click',e=>{if(e.target.closest('button'))$('vaultMore').hidden=true});
  $('notesHome').onclick=()=>setSection('home');
- $('editorHome').onclick=()=>{if(dirty&&!confirm('You have unsaved changes. Leave without saving?'))return;setSection('home')};
+ $('editorHome').onclick=()=>{closeEdMenus();if(!flushNote()&&dirty&&!confirm('This note is now empty. Leave without saving the empty version?'))return;dirty=false;setSection('home')};
  // ================= notes hub (23 Nov 2026, Mark): Notes · Journal · To-do, copy / move / paste, places =================
  function isJ(n){return /^Journal(\s|›|$)/.test(String(n.category||''))}
  function isT(n){return /^To-do(\s|›|$)/i.test(String(n.category||''))}
@@ -1951,13 +1980,14 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  // reading view (like Obsidian's) — tap ✎ Edit to change the note
  function setReading(on){
   $('editorScreen').classList.toggle('reading',!!on);$('noteRead').hidden=!on;
-  $('readToggle').textContent=on?'Edit':'Read';$('readToggle').setAttribute('aria-label',on?'Edit this note':'Read this note');
+  $('readToggle').querySelector('.rt-text').textContent=on?'Edit':'Read';$('readToggle').setAttribute('aria-label',on?'Edit this note':'Read this note');
   if(on){
    const path=splitPath($('editorCategory').value).filter(x=>x!=='Unsorted');
    $('readPath').textContent=path.join(' / ');$('readTags').replaceChildren(...$('editorTags').value.split(',').map(t=>t.trim()).filter(Boolean).map(t=>{const x=document.createElement('span');x.textContent='#'+t;return x}));$('readTitle').textContent=$('editorTitle').value||'Untitled note';
    const body=$('readBody');body.replaceChildren(safeFragment(cleanNoteHtml($('editorBody'))));wikiLinks(body);linkify(body);hydrateMedia(body,false);showNoteCheck(activeNoteId);renderNoteAtts();
-   $('fmtBar').hidden=true;closeEdMenus();$('linkPop').hidden=true;$('linkRow').hidden=true;
+   closeEdMenus();$('linkPop').hidden=true;$('linkRow').hidden=true;
   }
+  placeFmtBar();
  }
  function wikiLinks(el){
   const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),hits=[];
@@ -2213,19 +2243,16 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  const inEditor=n=>n&&$('editorBody').contains(n.nodeType===1?n:n.parentNode);
  function saveRange(){const s=getSelection();if(s.rangeCount&&inEditor(s.getRangeAt(0).startContainer))savedRange=s.getRangeAt(0).cloneRange()}
  function restoreRange(){if(!savedRange)return;const s=getSelection();s.removeAllRanges();s.addRange(savedRange)}
- const fmtDocked=()=>$('fmtBtn').getAttribute('aria-expanded')==='true';
+ // The tool bar sits above the keyboard (like Obsidian's) whenever you are writing; "Formatting bar" in ⋯ hides it
  function placeFmtBar(){
-  const bar=$('fmtBar'),s=getSelection();
-  if(fmtDocked()){bar.hidden=false;bar.classList.remove('floating');bar.style.left=bar.style.top='';return}
-  if(screen!=='editor'||$('editorScreen').classList.contains('reading')||!s.rangeCount||s.isCollapsed||!inEditor(s.getRangeAt(0).startContainer)){if(!bar.matches(':focus-within'))bar.hidden=true;return}
-  const r=s.getRangeAt(0).getBoundingClientRect();bar.hidden=false;bar.classList.add('floating');
-  const w=Math.min(bar.offsetWidth||320,innerWidth-16);
-  bar.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2))+'px';
-  // below the selection, so the phone's own copy/paste menu (above it) stays visible
-  const below=r.bottom+10,h=bar.offsetHeight||40;bar.style.top=(below+h<innerHeight-8?below:Math.max(8,r.top-h-10))+'px';
+  const bar=$('fmtBar'),on=screen==='editor'&&!$('editorScreen').classList.contains('reading')&&$('fmtBtn').getAttribute('aria-expanded')!=='false';
+  bar.hidden=!on;bar.classList.remove('floating');
+  const vv=window.visualViewport,kb=vv?Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)):0;
+  bar.style.bottom=(kb+8)+'px';document.documentElement.style.setProperty('--kb',kb+'px');
+  document.body.classList.toggle('fmt-on',on);
  }
+ if(window.visualViewport){visualViewport.addEventListener('resize',()=>{placeFmtBar();if(screen==='editor'&&document.activeElement===$('editorBody'))setTimeout(revealCaret,120)});visualViewport.addEventListener('scroll',placeFmtBar)}
  document.addEventListener('selectionchange',()=>{saveRange();placeFmtBar()});
- window.addEventListener('scroll',()=>{if($('fmtBar').classList.contains('floating'))placeFmtBar()},{passive:true});
  // keep the text selected while tapping the bar
  $('fmtBar').addEventListener('pointerdown',e=>{if(!e.target.closest('select,input'))e.preventDefault()});
  function fmt(cmd,val){ensureSel();document.execCommand(cmd,false,val??null);saveRange();dirty=true;placeFmtBar()}
@@ -2245,7 +2272,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  const toggleMenu=(b,m)=>{saveRange();const open=$(m).hidden;closeEdMenus(b);$(m).hidden=!open;$(b).setAttribute('aria-expanded',String(open))};
  $('insertBtn').onclick=()=>toggleMenu('insertBtn','insertMenu');
  $('edMoreBtn').onclick=()=>toggleMenu('edMoreBtn','edMore');
- $('fmtBtn').onclick=()=>{const on=!fmtDocked();$('fmtBtn').setAttribute('aria-expanded',String(on));if(!on)$('fmtBar').hidden=true;placeFmtBar()};
+ $('fmtBtn').onclick=()=>{const on=$('fmtBtn').getAttribute('aria-expanded')==='false';$('fmtBtn').setAttribute('aria-expanded',String(on));closeEdMenus();placeFmtBar()};
  $('insPhoto').onclick=()=>pickMedia('image');$('insVideo').onclick=()=>pickMedia('video');
  $('insLink').onclick=()=>{closeEdMenus();askLink()};
  $('insRule').onclick=()=>{closeEdMenus();restoreRange();$('editorBody').focus();document.execCommand('insertHorizontalRule');dirty=true};
@@ -2336,7 +2363,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  const ACTS={
   undo:()=>{ensureSel();document.execCommand('undo');dirty=true;scheduleAuto()},
   redo:()=>{ensureSel();document.execCommand('redo');dirty=true;scheduleAuto()},
-  indent:()=>indentSel(1),outdent:()=>indentSel(-1),todo:toggleTodo,table:insertTable,
+  indent:()=>indentSel(1),outdent:()=>indentSel(-1),todo:toggleTodo,table:insertTable,attach:()=>openAttSheet(),
   date:()=>{ensureSel();document.execCommand('insertText',false,localDate(new Date())+' ');dirty=true},
   code:()=>{ensureSel();const s=getSelection();if(!s.rangeCount||s.isCollapsed){status('Select the words first, then tap </>.');return}ED().focus();document.execCommand('insertHTML',false,'<code>'+escHtml(s.toString())+'</code>&nbsp;');dirty=true}
  };
@@ -2400,15 +2427,28 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  function restoreView(id){
   const v=jget(VIEW_KEY,{})[id];if(!v)return;
   viewLock=Date.now()+1800;
-  if(v.r===false){setReading(false);if(v.c>=0)setCaret(v.c)}
+  if(v.r===false){setReading(false);if(v.c>=0){setCaret(v.c);try{$('editorBody').focus({preventScroll:true})}catch(_q){}}}
   const go=()=>{if(activeNoteId===id&&screen==='editor')window.scrollTo(0,v.y)};
   go();[200,600,1300].forEach(t=>setTimeout(go,t));
+  if(v.r===false&&v.c>=0)[350,800,1500].forEach(t=>setTimeout(()=>{if(activeNoteId===id&&screen==='editor')revealCaret()},t));
  }
+ // keep the line you are typing in view, above the keyboard and the tool bar
+ function revealCaret(){
+  if(screen!=='editor'||$('editorScreen').classList.contains('reading'))return;
+  const s=getSelection();if(!s.rangeCount||!inEditor(s.getRangeAt(0).startContainer))return;
+  const r=s.getRangeAt(0).cloneRange();r.collapse(false);
+  let rc=r.getClientRects()[0];if(!rc||(!rc.height&&!rc.top)){const el=r.startContainer.nodeType===1?r.startContainer:r.startContainer.parentElement;rc=el.getBoundingClientRect()}
+  const vv=window.visualViewport,top=vv?vv.offsetTop:0,vh=vv?vv.height:innerHeight,bar=$('fmtBar');
+  const lo=top+76,hi=(bar.hidden?top+vh:bar.getBoundingClientRect().top)-16;
+  if(rc.bottom>hi||rc.top<lo)window.scrollBy(0,rc.top-(lo+(hi-lo)*0.4));
+ }
+ $('editorBody').addEventListener('input',()=>requestAnimationFrame(revealCaret));
+ $('editorBody').addEventListener('focus',()=>setTimeout(revealCaret,350));
  const viewSoon=()=>{if(screen!=='editor')return;clearTimeout(viewT);viewT=setTimeout(saveView,300)};
  window.addEventListener('scroll',viewSoon,{passive:true});
  document.addEventListener('selectionchange',viewSoon);
  const leaveEditor=()=>{if(screen!=='editor')return;try{flushNote()}catch(_q){maxQuiet(_q,'leaveEditor')}saveView()};
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')leaveEditor()});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')leaveEditor();else if(screen==='editor'&&document.activeElement===$('editorBody'))[300,900].forEach(t=>setTimeout(revealCaret,t))});
  window.addEventListener('pagehide',leaveEditor);
  // ---------- the Maritime structure (added once; more folders can be added any time) ----------
  const MARITIME_TREE=['Maritime › IMO › Conventions','Maritime › IMO › Codes','Maritime › IMO › Resolutions & Circulars','Maritime › IMO › Amendments & Updates','Maritime › ILO › Conventions',

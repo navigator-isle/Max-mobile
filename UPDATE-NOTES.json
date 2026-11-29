@@ -1,4 +1,6 @@
 [
+ "NEW notes look like Obsidian: two round buttons on top (back to notes; read / ⋯ menu), a big title, and a rounded tool bar above the keyboard (undo, redo, checklist, link, attach, H, B, I… slide it sideways for more). Home, Save now, Insert and Share are in ⋯",
+ "FIXED when you reopen a note with the keyboard up, the screen now scrolls to the last word you typed, so you can keep writing",
  "NEW notes: indent and bullets under bullets (Tab / Shift+Tab or the ⇥ ⇤ buttons, or type '- ' to start a list); checklists you tick by tapping the box; strikethrough, sub/superscript, code, table, date, alignment, undo/redo",
  "NEW notes save by themselves a moment after you type, and when you leave or minimize the note, so nothing is lost. Max remembers your place in every note (scroll and cursor) and, if the phone closes the app, opens the same note at the same place",
  "NEW pictures, files and links you add to a note now appear inside the note at the cursor (with an Open button), as well as under Attachments. Fixed: analyzing a note used to drop its attachments",

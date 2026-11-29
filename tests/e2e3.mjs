@@ -125,7 +125,7 @@ await p.click("#miniHome"); await p.click("#maxOrb", { button: "right" });
 ok(await vis("#quickMenu"), "hold the circle → menu (Keyboard, Notes, Research, Settings)");
 await p.click("[data-go=notes]"); await p.click("#newNote");
 await p.fill("#editorTitle", "Mooring line wear"); await p.click("#editorBody"); await p.keyboard.type("Mooring lines showing wear at the fairlead.");
-await p.click("#editorSave"); await p.waitForTimeout(1200);
+await p.click("#edMoreBtn"); await p.click("#editorSave"); await p.waitForTimeout(1200);
 { const n = await p.evaluate(() => JSON.parse(localStorage.getItem("max_notes_v3")).find(x => x.title === "Mooring line wear"));
   ok(n.category === "Maritime › Mooring" && n.filedByMax && /Max filed it under Maritime › Mooring/.test(await p.locator("#savedBanner").textContent()), "new Unsorted note filed into a topic by Max (and the list says so)", JSON.stringify([n.category, await p.locator("#savedBanner").textContent()])); }
 await p.click("#miniHome"); await say("could you organise my notes");

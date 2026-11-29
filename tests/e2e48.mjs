@@ -45,7 +45,7 @@ ok(box && box.width > 200 && box.width <= 420, "diagram fits the phone screen", 
 await p.click("#readEdit").catch(async () => { await p.locator("button", { hasText: /^Edit$/ }).first().click(); }); await p.waitForTimeout(500);
 ok(await p.locator("#editorBody figure.note-diagram .diagram-svg svg").count() === 1, "editor shows the diagram too");
 await p.locator("#editorBody p").first().click(); await p.keyboard.type(" EDITED"); await p.waitForTimeout(300);
-await p.click("#editorSave"); await p.waitForTimeout(1500);
+await p.click("#edMoreBtn"); await p.click("#editorSave"); await p.waitForTimeout(1500);
 const body = await p.evaluate(() => { const n = JSON.parse(localStorage.getItem("max_notes_v3") || "[]"); return (n.find(x => x.id === "n1") || {}).body || ""; });
 ok(/EDITED/.test(body) && /data-diagram="bwm-exchange-distance"/.test(body) && !/diagram-svg/.test(body) && !/viewBox/.test(body), "the saved note keeps only the figure marker and caption, not the SVG", body.slice(0, 300));
 ok(errs.length === 0, "no page errors", errs.join(" | "));

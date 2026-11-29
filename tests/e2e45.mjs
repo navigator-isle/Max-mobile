@@ -101,8 +101,8 @@ await p.locator('#noteList details[data-path="Maritime"] .f-menu').first().click
 ok(!EMOJI.test((await p.locator("#fsMain button").allTextContents()).join("")), "folder ⋯ menu is words only");
 await p.click("#fsClose");
 await p.locator("#noteList >> text=Ballast water").first().click(); await p.waitForTimeout(600);
-ok(await vis("#editorHome") && !(await vis("#readTags")) && /^Edit$/.test((await txt("#readToggle")).trim()), "a note: Home button, no tags, “Edit” in words");
 await p.click("#edMoreBtn"); await p.waitForTimeout(150);
+ok(await vis("#editorHome") && !(await vis("#readTags")) && /^Edit$/.test((await txt("#readToggle")).trim()), "a note: Home button, no tags, “Edit” in words");
 const nm = (await p.locator("#edMore button").allTextContents()).join("|");
 ok(/Add attachment/.test(nm) && /Share/.test(nm) && /Print/.test(nm) && /Delete note/.test(nm) && !EMOJI.test(nm), "note ⋯: add attachment, share, print, delete — in words", nm);
 await p.click("#edAttachBtn"); await p.waitForTimeout(150);
