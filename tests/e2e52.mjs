@@ -122,6 +122,12 @@ await p.evaluate(() => document.getElementById("editorBody").dispatchEvent(new E
 await p.waitForTimeout(900);
 const pos2 = await p.evaluate(() => { const s = getSelection(), r = s.getRangeAt(0).cloneRange(); r.collapse(false); const rc = r.getClientRects()[0] || r.startContainer.parentElement.getBoundingClientRect(); return { bottom: Math.round(rc.bottom), barTop: Math.round(document.getElementById("fmtBar").getBoundingClientRect().top), y: Math.round(scrollY) }; });
 ok(pos2.y > 100 && pos2.bottom <= pos2.barTop, "reopening with the keyboard up scrolls to the last word you typed", JSON.stringify(pos2));
+// coming back to the app (other screen, then back): the cursor sits on an empty last line and focus is gone
+await p.evaluate(() => { const ed = document.getElementById("editorBody"); const d = document.createElement("div"); d.textContent = "21. LASTLINE"; ed.append(d); const r = document.createRange(); r.setStart(ed, ed.childNodes.length); r.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(r); document.activeElement.blur(); window.scrollTo(0, 0); });
+await p.waitForTimeout(300);
+await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await p.waitForTimeout(2500);
+const pos3 = await p.evaluate(() => { const d = [...document.querySelectorAll("#editorBody div")].find(x => /LASTLINE/.test(x.textContent)); const rc = d.getBoundingClientRect(); return { bottom: Math.round(rc.bottom), top: Math.round(rc.top), barTop: Math.round(document.getElementById("fmtBar").getBoundingClientRect().top), y: Math.round(scrollY) }; });
+ok(pos3.y > 100 && pos3.bottom <= pos3.barTop && pos3.top > 60, "coming back to the app: the last line is shown above the keyboard and tool bar", JSON.stringify(pos3));
 await p.setViewportSize({ width: 412, height: 915 });
 ok(errs.length === 0, "no script errors", errs.join("|"));
 await b.close(); sP.close(); console.log(pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

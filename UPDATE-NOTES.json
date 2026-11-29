@@ -1,4 +1,5 @@
 [
+ "FIXED after you switch to another app and come back, the line you were typing is shown above the keyboard (it was hidden below it). Max now checks several times while the keyboard settles",
  "NEW notes look like Obsidian: two round buttons on top (back to notes; read / ⋯ menu), a big title, and a rounded tool bar above the keyboard (undo, redo, checklist, link, attach, H, B, I… slide it sideways for more). Home, Save now, Insert and Share are in ⋯",
  "FIXED when you reopen a note with the keyboard up, the screen now scrolls to the last word you typed, so you can keep writing",
  "NEW notes: indent and bullets under bullets (Tab / Shift+Tab or the ⇥ ⇤ buttons, or type '- ' to start a list); checklists you tick by tapping the box; strikethrough, sub/superscript, code, table, date, alignment, undo/redo",

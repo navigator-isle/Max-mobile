@@ -2251,7 +2251,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   bar.style.bottom=(kb+8)+'px';document.documentElement.style.setProperty('--kb',kb+'px');
   document.body.classList.toggle('fmt-on',on);
  }
- if(window.visualViewport){visualViewport.addEventListener('resize',()=>{placeFmtBar();if(screen==='editor'&&document.activeElement===$('editorBody'))setTimeout(revealCaret,120)});visualViewport.addEventListener('scroll',placeFmtBar)}
+ if(window.visualViewport){visualViewport.addEventListener('resize',()=>{placeFmtBar();if(screen==='editor')[80,300,700].forEach(t=>setTimeout(revealCaret,t))});visualViewport.addEventListener('scroll',placeFmtBar)}
  document.addEventListener('selectionchange',()=>{saveRange();placeFmtBar()});
  // keep the text selected while tapping the bar
  $('fmtBar').addEventListener('pointerdown',e=>{if(!e.target.closest('select,input'))e.preventDefault()});
@@ -2433,22 +2433,33 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   if(v.r===false&&v.c>=0)[350,800,1500].forEach(t=>setTimeout(()=>{if(activeNoteId===id&&screen==='editor')revealCaret()},t));
  }
  // keep the line you are typing in view, above the keyboard and the tool bar
+ const caretRange=()=>{const s=getSelection();if(s.rangeCount&&inEditor(s.getRangeAt(0).startContainer))return s.getRangeAt(0);return savedRange&&inEditor(savedRange.startContainer)?savedRange:null};
+ // where the cursor is on screen; an empty line or a cursor between blocks has no box of its own, so use the nearest text
+ function caretRect(rg){
+  const r=rg.cloneRange();r.collapse(false);const first=r.getClientRects()[0];if(first&&(first.height||first.width))return first;
+  let node=r.startContainer;if(node.nodeType===1)node=node.childNodes[r.startOffset]||node.childNodes[r.startOffset-1]||node;
+  while(node&&node.nodeType===1&&node.lastChild&&node.tagName!=='BR')node=node.lastChild;
+  if(!node)return null;
+  if(node.nodeType===3){const t=document.createRange();t.selectNodeContents(node);const l=t.getClientRects();return l[l.length-1]||null}
+  const bb=node.getBoundingClientRect();return bb.height?bb:null;
+ }
  function revealCaret(){
   if(screen!=='editor'||$('editorScreen').classList.contains('reading'))return;
-  const s=getSelection();if(!s.rangeCount||!inEditor(s.getRangeAt(0).startContainer))return;
-  const r=s.getRangeAt(0).cloneRange();r.collapse(false);
-  let rc=r.getClientRects()[0];if(!rc||(!rc.height&&!rc.top)){const el=r.startContainer.nodeType===1?r.startContainer:r.startContainer.parentElement;rc=el.getBoundingClientRect()}
+  const rg=caretRange();if(!rg)return;const rc=caretRect(rg);if(!rc)return;
   const vv=window.visualViewport,top=vv?vv.offsetTop:0,vh=vv?vv.height:innerHeight,bar=$('fmtBar');
-  const lo=top+76,hi=(bar.hidden?top+vh:bar.getBoundingClientRect().top)-16;
+  const lo=top+80,hi=(bar.hidden?top+vh:bar.getBoundingClientRect().top)-18;
   if(rc.bottom>hi||rc.top<lo)window.scrollBy(0,rc.top-(lo+(hi-lo)*0.4));
  }
+ // after coming back to the app the keyboard and screen size settle a moment later, so look again several times
+ const revealSoon=()=>[60,200,450,800,1300,2000].forEach(t=>setTimeout(revealCaret,t));
  $('editorBody').addEventListener('input',()=>requestAnimationFrame(revealCaret));
- $('editorBody').addEventListener('focus',()=>setTimeout(revealCaret,350));
+ $('editorBody').addEventListener('focus',revealSoon);
  const viewSoon=()=>{if(screen!=='editor')return;clearTimeout(viewT);viewT=setTimeout(saveView,300)};
  window.addEventListener('scroll',viewSoon,{passive:true});
  document.addEventListener('selectionchange',viewSoon);
  const leaveEditor=()=>{if(screen!=='editor')return;try{flushNote()}catch(_q){maxQuiet(_q,'leaveEditor')}saveView()};
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')leaveEditor();else if(screen==='editor'&&document.activeElement===$('editorBody'))[300,900].forEach(t=>setTimeout(revealCaret,t))});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')leaveEditor();else if(screen==='editor'){placeFmtBar();revealSoon()}});
+ window.addEventListener('focus',()=>{if(screen==='editor'){placeFmtBar();revealSoon()}});window.addEventListener('pageshow',()=>{if(screen==='editor'){placeFmtBar();revealSoon()}});
  window.addEventListener('pagehide',leaveEditor);
  // ---------- the Maritime structure (added once; more folders can be added any time) ----------
  const MARITIME_TREE=['Maritime › IMO › Conventions','Maritime › IMO › Codes','Maritime › IMO › Resolutions & Circulars','Maritime › IMO › Amendments & Updates','Maritime › ILO › Conventions',
