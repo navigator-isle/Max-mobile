@@ -41,7 +41,7 @@ ok(p("hysa").credit && p("hysa").creditText && p("deposits").creditText, "the ap
   const v2 = await T.investView(env2), q = k => v2.parts.find(x => x.key === k);
   const dailyExpect = 100000 * Math.pow(1 + 0.04 * 0.8 / 365, 365), simple = 100000 * (1 + 0.04 * 0.8);
   ok(q("hysa").product.name === "Maya Savings" && q("hysa").credit === "daily" && Math.abs(q("hysa").php - dailyExpect) < 3 && q("hysa").php > simple, "Maya credits daily → interest earns interest: 1 year at 4% (after tax) = " + q("hysa").php, q("hysa").php + " vs " + Math.round(dailyExpect));
-  const coupons = v2.journal.filter(e => e.book === "bonds" && /coupon/.test(e.text));
-  ok(/RTB/.test(q("bonds").product.name) && coupons.length === 4 && q("bonds").paidOut > 4700 && q("bonds").paidOut < 4900 && Math.abs(q("bonds").php - (100000 + 100000 * 0.06 * 0.8)) < 25, "RTB: 4 coupons in a year, paid out (₱1,200 each after tax), not compounded", JSON.stringify([coupons.length, q("bonds").paidOut, q("bonds").php]));
+  const coupons = v2.journal.filter(e => e.book === "bonds" && /coupon|paid out after tax/.test(e.text));
+  ok(/RTB/.test(q("bonds").product.name) && coupons.length >= 3 && coupons.reduce((a, e) => a + e.php, 0) === 4800 && q("bonds").paidOut > 4700 && q("bonds").paidOut < 4900 && Math.abs(q("bonds").php - (100000 + 100000 * 0.06 * 0.8)) < 25, "RTB: 4 coupons in a year (on a 29th–31st a short month merges two into one line, same money), paid out (₱1,200 each after tax), not compounded", JSON.stringify([coupons.length, q("bonds").paidOut, q("bonds").php]));
 }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

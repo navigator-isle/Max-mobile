@@ -1,4 +1,7 @@
 [
+ "NEW notes: indent and bullets under bullets (Tab / Shift+Tab or the ⇥ ⇤ buttons, or type '- ' to start a list); checklists you tick by tapping the box; strikethrough, sub/superscript, code, table, date, alignment, undo/redo",
+ "NEW notes save by themselves a moment after you type, and when you leave or minimize the note, so nothing is lost. Max remembers your place in every note (scroll and cursor) and, if the phone closes the app, opens the same note at the same place",
+ "NEW pictures, files and links you add to a note now appear inside the note at the cursor (with an Open button), as well as under Attachments. Fixed: analyzing a note used to drop its attachments",
  "FIXED Gemini failing all day (0 answered, 42 failed): Google said 'quota exceeded' with a short wait, so Max asked again every few seconds. A limit of 0, or a third 429 in a row, now rests Gemini until Google's reset. Max also learned this as a lesson (Security → Known problems)",
  "FIXED Gemini quota: when Gemini is out of its free quota Max no longer asks it again and again (it asked 126 times in one day). Resting is saved in the database, grows longer each time, and a daily limit rests until Google's reset. Groq and Cloudflare AI answer meanwhile",
  "FIXED OpenRouter and Cloudflare AI: a free model that fails is put aside and the next one is tried; a rejected key rests 6 hours; answers with extra words or a trailing comma are now read; study questions use Gemini last so chat keeps its quota",
