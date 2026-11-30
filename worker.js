@@ -102,7 +102,7 @@ const LESSONS = [
   {id: "groq-model-retired", kind: "ai", match: /decommission|retired|model_not_found|does not exist|not found|404/i, name: /groq/i,
     title: "A Groq model was retired", cause: "Groq removed llama-3.3-70b in Nov 2026; asking for it failed every time.",
     fix: "The model list was updated (gpt-oss-120b, qwen, gpt-oss-20b) and a failing model is put aside for 30 minutes, longer each time.", you: "Nothing, unless all listed models are retired. Then update GROQ_MODELS."},
-  {id: "provider-auth", kind: "ai", match: /401|402|403|unauthor|invalid.*key|credit|payment|forbidden|api key/i, name: /openrouter|groq|cerebras|mistral|gemini/i,
+  {id: "provider-auth", kind: "ai", match: /401|402|403|unauthor|invalid.*key|credit|payment|forbidden|api key/i, name: /openrouter|groq|cerebras|mistral|openai|gemini/i,
     title: "An AI rejected Max's key or has no credit", cause: "The key is wrong, expired, restricted, or the account needs credit.",
     fix: "Max stops asking that AI for 6 hours (instead of every question) and the AI meter shows the reason.", you: "Check the key for that AI in Cloudflare (Settings → Variables). Replace it, or remove the key so Max stops using that AI."},
   {id: "openrouter-free-model", kind: "ai", match: /404|no endpoints|not available|provider returned|empty answer|overloaded|\b5\d\d\b/i, name: /openrouter/i,
@@ -179,7 +179,7 @@ async function aiMeter(env, now = Date.now()) {
   if (env.GEMINI_API_KEY) add("gemini", "Gemini (main brain)", modelChain(env), use ? {studyCalls: use.gem, studyCap: BRAIN_GEMINI_CAP} : {});
   if (env.GROQ_API_KEY) add("groq", "Groq", GROQ_MODELS);
   if (env.AI && typeof env.AI.run === "function") add("cloudflare", "Cloudflare AI", WAI_MODELS);
-  for (const [n, l, k] of [["openrouter", "OpenRouter", env.OPENROUTER_API_KEY], ["cerebras", "Cerebras", env.CEREBRAS_API_KEY], ["mistral", "Mistral", env.MISTRAL_API_KEY]]) if (k) add(n, l, []);
+  for (const [n, l, k] of [["openrouter", "OpenRouter", env.OPENROUTER_API_KEY], ["cerebras", "Cerebras", env.CEREBRAS_API_KEY], ["mistral", "Mistral", env.MISTRAL_API_KEY], ["openai", "ChatGPT (OpenAI, last backup)", env.OPENAI_API_KEY]]) if (k) add(n, l, []);
   const out = list.filter(x => x.status === "resting" || x.status === "failing"), main = list.find(x => x.name === "gemini");
   const alerts = [];
   if (main && (main.status === "resting" || main.status === "failing")) alerts.push(`Gemini (Max's main brain) is ${main.status === "resting" ? "out of quota or busy — back in about " + main.restMin + " min; Max is using backup AIs" : "failing (" + (main.lastErr || "no answer") + ")"}`);
@@ -213,6 +213,11 @@ async function backupBrain(env, payload) {
       aiNote(env, "cloudflare", false, 0, "empty answer");
       await restSet(env, "b:" + m, 30 * 60e3);
     } catch (e) { aiNote(env, "cloudflare", false, /429|limit|capacity/i.test(String(e?.message)) ? 429 : 0, e?.message); await restSet(env, "b:" + m, /capacity|3040|429|neurons|limit/i.test(String(e?.message)) ? 15 * 60e3 : 60 * 60e3); }
+  }
+  // 30 Nov 2026: OpenRouter, Cerebras, Mistral (and ChatGPT, if a key is set) used to help only with studying; now they also answer chat when Groq and Cloudflare are busy.
+  for (const p of brainProviders(env)) {
+    if (p.gem || p.name === "groq" || p.name === "cloudflare") continue;
+    try { const r = await p.run(req); if (r && r.text) { aiNote(env, p.name, true); return asGemini(r.text, p.name + ":" + (r.model || ""), req.wantJson); } } catch { /* next provider */ }
   }
   return null;
 }
@@ -283,7 +288,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-11-28a";
+const WORKER_VERSION = "max-worker-2026-11-30a";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -676,7 +681,8 @@ function brainProviders(env) {
       catch (e) { provErr.set("cloudflare", {status: /429|limit|capacity|neurons|3040/i.test(String(e?.message)) ? 429 : 0, msg: String(e?.message || e)}); await restSet(env, "b:" + m, /capacity|3040|429|neurons|limit/i.test(String(e?.message)) ? 15 * 60e3 : 60 * 60e3); } } return null; }});
   const extra = [["openrouter", "https://openrouter.ai/api/v1", env.OPENROUTER_API_KEY, [/deepseek/i, /gpt-oss-120b/i, /llama-3\.3-70b/i, /qwen/i], true],
     ["cerebras", "https://api.cerebras.ai/v1", env.CEREBRAS_API_KEY, [/gpt-oss-120b/i, /qwen/i, /llama/i], false],
-    ["mistral", "https://api.mistral.ai/v1", env.MISTRAL_API_KEY, [/mistral-small/i, /mistral-large/i], false]];
+    ["mistral", "https://api.mistral.ai/v1", env.MISTRAL_API_KEY, [/mistral-small/i, /mistral-large/i], false],
+    ["openai", "https://api.openai.com/v1", env.OPENAI_API_KEY, [/^gpt-5(\.\d+)?-mini$/, /^gpt-4\.1-mini$/, /^gpt-4o-mini$/], false]];   // ChatGPT's own API is paid, so it is the very last backup
   for (const [name, base, key, prefer, free] of extra) if (key) P.push({name, run: async req => {
     for (let tries = 0; tries < 2; tries++) {
       const m = await pickModel(name, base, key, prefer, free);
@@ -1998,6 +2004,92 @@ async function dealReadPage(url, q) {
 async function dealCheck(q, urls) {
   const seen = new Set(), list = urls.filter(u => dealUrlOk(u) && !seen.has(u) && seen.add(u)).slice(0, 8);
   return Promise.all(list.map(u => dealReadPage(u, q)));
+}
+// ---------- Price Compare (30 Nov 2026, Mark): one product -> ~10 PH sources, exact product links, prices read from each store's own page ----------
+// Shopify stores answer a public search + product feed, so their prices are exact and checked twice. Lazada/Shopee hide prices from robots:
+// they get a search link (and a product link when the web search finds one) marked "open to confirm" — never a guessed price.
+const PRICE_SHOPS = [["Power Mac Center", "https://powermaccenter.com"], ["Beyond the Box", "https://beyondthebox.ph"], ["Digital Walker", "https://digitalwalker.ph"],
+  ["Octagon", "https://octagon.com.ph"], ["DataBlitz", "https://datablitz.com.ph"], ["EasyPC", "https://www.easypc.com.ph"], ["Kimstore", "https://kimstore.com"]];
+const PRICE_ACCESSORY = /\b(case|cover|protector|tempered|strap|sleeve|charger|cable|adapter|stand|pencil|keyboard|folio|guard|film|holder|bag|skin|glass|mount)s?\b/i;
+const priceWords = t => String(t || "").toLowerCase().replace(/(\d+)\s*(gb|tb|inch|in|"|mm)/g, "$1$2").split(/[^a-z0-9.+]+/).filter(Boolean);
+function priceMatch(title, q) {
+  const tk = dealTokens(q), words = priceWords(title), qs = String(q || "").toLowerCase();
+  if (!tk.length) return {score: 0, exact: false};
+  const has = k => words.includes(k) || (/^[a-z]{4,}$/.test(k) && words.some(w => w.startsWith(k)));
+  const hit = tk.filter(has);
+  let score = hit.length / tk.length;
+  if (PRICE_ACCESSORY.test(title) && !PRICE_ACCESSORY.test(qs)) score -= 0.6;
+  const nums = tk.filter(k => /\d/.test(k)), alpha = tk.filter(k => /^[a-z]+$/.test(k) && k.length > 2), model = tk.filter(k => /[a-z]/.test(k) && /\d/.test(k) && !/^\d+(gb|tb|mm|inch|in)$/.test(k));
+  const idOk = !alpha.length && !model.length ? true : alpha.some(has) || model.some(has);   // the product's name or model must match, not only its size
+  return {score, idOk, exact: score >= 0.6 && nums.every(has) && idOk};
+}
+async function priceShopSearch(name, origin, q) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 8000);
+  try {
+    const r = await fetch(`${origin}/search/suggest.json?q=${encodeURIComponent(q)}&resources%5Btype%5D=product&resources%5Blimit%5D=10`, {headers: {"User-Agent": DEAL_UA, Accept: "application/json"}, signal: c.signal});
+    if (!r.ok) return {store: name, items: [], error: "answered " + r.status};
+    const d = await r.json(), list = d?.resources?.results?.products || [];
+    return {store: name, items: list.map(p => ({store: name, title: String(p.title || ""), url: origin + "/products/" + p.handle, price: +p.price_min || +p.price || 0, available: p.available !== false, ...priceMatch(p.title, q)}))};
+  } catch (e) { return {store: name, items: [], error: String(e.message || e).slice(0, 60)}; } finally { clearTimeout(t); }
+}
+function priceSearchLinks(q) {
+  const e = encodeURIComponent(q);
+  return [{store: "Lazada (LazMall)", url: "https://www.lazada.com.ph/catalog/?q=" + e, note: "Lazada hides prices from robots. Open this search and pick the LazMall seller."},
+    {store: "Shopee (Shopee Mall)", url: "https://shopee.ph/search?keyword=" + e, note: "Shopee hides prices from robots. Open this search and tick Shopee Mall."},
+    {store: "Apple / brand official store", url: "https://www.apple.com/ph/search/" + e, note: "Brand's own price. Check it first: a real discount is below this."},
+    {store: "Google Shopping", url: "https://www.google.com/search?tbm=shop&q=" + e + "&gl=ph", note: "Compares many more sellers."}];
+}
+const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
+async function priceCompare(env, q) {
+  const searched = await Promise.all(PRICE_SHOPS.map(([n, o]) => priceShopSearch(n, o, q)));
+  const exact = [], closest = [];
+  for (const s of searched) {
+    const ranked = [...s.items].sort((a, b) => b.score - a.score);
+    exact.push(...ranked.filter(i => i.exact).slice(0, 2));
+    closest.push(...ranked.filter(i => !i.exact && i.idOk && i.score >= 0.3).slice(0, 1));
+  }
+  let extra = [];                                         // marketplace / official pages found by a live web search (optional, needs Gemini)
+  if (env.GEMINI_API_KEY && exact.length < 12) {
+    try {
+      const g = await Promise.race([gemini(env, {contents: [{parts: [{text: `Find the product pages in the Philippines for: "${q.slice(0, 80)}". I need direct product page links (not search pages) from the brand's official store, LazMall on Lazada, Shopee Mall, TikTok Shop, SM, Abenson. List each with store name and ₱ price.`}]}], tools: [{google_search: {}}], generationConfig: {temperature: 0.2, maxOutputTokens: 1500}}),
+        new Promise(r => setTimeout(() => r(null), 22000))]);
+      if (g?.ok) {
+        const cand = g.data?.candidates?.[0] || [], txt = (cand.content?.parts || []).map(p => p.text || "").join("");
+        const links = [...(cand.groundingMetadata?.groundingChunks || []).map(c => c.web?.uri), ...(txt.match(/https:\/\/[^\s)\]>"']+/g) || [])].filter(Boolean);
+        const have = new Set(exact.map(i => i.url));
+        extra = [...new Set(links)].filter(u => !have.has(u) && !PRICE_SHOPS.some(([, o]) => u.startsWith(o))).slice(0, 4);
+      }
+    } catch {}
+  }
+  const urls = [...exact.map(i => i.url).slice(0, 12), ...extra];
+  const checks = await dealCheck(q, urls);
+  const confirmed = checks.filter(c => c.confirmed && c.price);
+  const top = confirmed.sort((a, b) => a.price - b.price).slice(0, 3);          // double-check: read the cheapest pages a second time
+  await Promise.all(top.map(async c => { const again = await dealReadPage(c.url, q).catch(() => null);
+    if (again && again.price === c.price && again.available === c.available) c.doubleChecked = true;
+    else if (again && again.price) { c.doubleChecked = false; c.price = again.price; c.was = again.was; c.available = again.available; c.note = "the price changed while I was checking; this is the newer one"; } }));
+  const rows = checks.map(c => ({store: c.store, name: c.name || "", variant: c.variant || "", price: c.price || null, was: c.was || null, off: c.was && c.price ? Math.round((c.was - c.price) / c.was * 100) : 0,
+    available: c.available, url: c.url, confirmed: !!(c.confirmed && c.price), doubleChecked: !!c.doubleChecked, readAt: c.readAt, note: c.note || "", variants: c.variants || 0}));
+  const ok = rows.filter(r => r.confirmed);
+  for (const r of rows) { const sh = PRICE_SHOPS.find(([, o]) => r.url.startsWith(o)); if (sh) r.store = sh[0]; }
+  for (const r of ok) {                                                          // is the "sale" real? compare only with stores selling something priced alike (same product, not a different model)
+    const peers = ok.filter(o => o !== r && o.store !== r.store && Math.abs(o.price - r.price) / r.price < 0.25).map(o => o.price), med = median(peers);
+    if (r.was && peers.length && r.price >= med * 1.03) r.saleNote = "Says it is on sale, but similar listings at other stores cost about the same or less (₱" + Math.round(med).toLocaleString() + ").";
+    else if (r.was && r.off >= 3) r.saleNote = "Real sale: " + r.off + "% below the store's own normal price" + (peers.length && r.price <= med ? ", and not above other stores." : ".");
+  }
+  rows.sort((a, b) => (b.confirmed - a.confirmed) || ((a.available === false) - (b.available === false)) || ((a.price || 9e9) - (b.price || 9e9)));
+  const best = rows.find(r => r.confirmed && r.available !== false) || null;
+  return {q, at: new Date().toISOString(), rows, best, links: priceSearchLinks(q), closest: exact.length ? [] : closest.sort((a, b) => b.score - a.score).slice(0, 5).map(i => ({store: i.store, title: i.title, price: i.price, url: i.url, available: i.available})),
+    stores: searched.map(s => ({store: s.store, found: s.items.filter(i => i.exact).length, error: s.error || ""}))};
+}
+async function priceRemember(env, q, res) {
+  if (!env.MAX_MEMORY) return false;
+  const db = env.MAX_MEMORY; await ensureSchema(db);
+  const day = new Date().toISOString().slice(0, 10), key = "Price check: " + q.slice(0, 60).toLowerCase();
+  const b = res.best, text = cleanText(`Price check: ${q.slice(0, 60)} (${day}) — ` + (b ? `lowest confirmed ₱${b.price.toLocaleString()} at ${b.store}${b.was ? " (was ₱" + b.was.toLocaleString() + ")" : ""}; ${res.rows.filter(r => r.confirmed).length} stores read, ${res.rows.length} links.` : "no store page could confirm a price; marketplaces need a manual look."), 1000);
+  const old = await db.prepare("SELECT id FROM max_memories WHERE deleted = 0 AND source = 'price-check' AND text LIKE ? LIMIT 1").bind(key + "%").first();
+  if (old) await db.prepare("UPDATE max_memories SET text = ?, updated_at = ? WHERE id = ?").bind(text, Date.now(), old.id).run(); else await addMemory(db, text, "price-check");
+  return true;
 }
 async function srvSetting(env, key, value) {
   const db = env.MAX_MEMORY; await ensureSchema(db);
@@ -4821,7 +4913,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -5202,6 +5294,14 @@ export default {
       const q = cleanText(body.product, 120), urls = (Array.isArray(body.urls) ? body.urls : []).map(u => cleanText(u, 500)).filter(Boolean);
       if (!q || !urls.length) return json({error:"Which product and which store links?"}, 400, origin, env);
       return json({product: q, results: await dealCheck(q, urls)}, 200, origin, env);
+    }
+    if (url.pathname === "/api/price/compare" && request.method === "POST") {
+      let body; try { body = await request.json(); } catch { return json({error:"Invalid JSON body."}, 400, origin, env); }
+      const q = cleanText(body.q || body.product, 120);
+      if (!q) return json({error:"Which product should I compare?"}, 400, origin, env);
+      let res; try { res = await priceCompare(env, q); } catch (e) { return json({error:"The price search failed: " + String(e.message || e).slice(0, 120)}, 502, origin, env); }
+      let remembered = false; if (auth.ok && (passcodeSet(env) || auth.enforced)) { try { remembered = await priceRemember(env, q, res); } catch {} }
+      return json({...res, remembered}, 200, origin, env);
     }
     if (url.pathname === "/api/research" && request.method === "POST") {
       if (!env.GEMINI_API_KEY) return json({error:"GEMINI_API_KEY secret is not configured."}, 500, origin, env);

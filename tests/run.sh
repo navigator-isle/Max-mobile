@@ -76,6 +76,8 @@ run "Phone: Max improves card" tests/e2e49.mjs "$PWD/index.html" "$TMP/worker.mj
 run "Phone: notes hub, journal, to-do, copy/move/paste" tests/e2e50.mjs "$PWD/index.html"
 run "Phone: hidden errors and free AI meter" tests/e2e51.mjs "$PWD/index.html" "$TMP/worker.mjs"
 run "Phone: note editor — indent, autosave, place, attachments in note" tests/e2e52.mjs "$PWD/index.html"
+run "Phone: Prices icon and price comparison screen" tests/e2e53.mjs "$PWD/index.html"
+run "Price compare, ChatGPT backup, all free AIs answer chat" tests/test-worker45.mjs "$TMP/worker.mjs"
 run "Phone: markets"       tests/e2e14.mjs "$PWD/index.html" "$TMP/worker.mjs"
 run "Phone: routines, coaches, passage" tests/e2e15.mjs "$PWD/index.html" "$TMP/worker.mjs"
 run "Phone: Google Play"   tests/e2e16.mjs "$PWD/index.html" "$TMP/worker.mjs"
