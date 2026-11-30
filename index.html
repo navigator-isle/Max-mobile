@@ -677,6 +677,14 @@ body.fmt-on #editorScreen .rich-editor{padding-bottom:140px}
 #editorScreen .ed-menu{position:fixed;top:68px;right:10px;left:auto;z-index:75;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:2px;min-width:200px;max-height:calc(100vh - 150px);overflow-y:auto;padding:6px;background:#2a2c42;border:0;border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
 #editorScreen .ed-menu[hidden]{display:none}
 #editorScreen .ed-menu button{background:none;text-align:left;padding:12px 14px;font-size:.92rem;border-radius:12px;color:#e6e4ff}#editorScreen .ed-menu button:active{background:#3a3560}
+#editorScreen #fmtBar{bottom:6px;padding:3px 8px;border-radius:24px;gap:0}
+#editorScreen #fmtBar button{min-width:38px;height:36px;padding:0 3px;font-size:1.05rem;border-radius:10px}
+#editorScreen #fmtBar button.tx{font-size:1.12rem}
+#fmtBar svg{width:19px!important;height:19px!important}
+#editorScreen #fmtBar select{height:30px;font-size:.72rem;max-width:92px}
+#editorScreen #fmtBar .color-tool{min-width:36px;font-size:1rem}
+body.fmt-on #editorScreen .rich-editor{padding-bottom:55vh}
+#editorScreen #linkRow{bottom:calc(var(--kb,0px) + 56px)}
 </style></head>
 <body>
 <div id="movedNote" hidden style="background:#3a2a05;color:#ffe9a8;padding:8px 12px;font:13px system-ui;text-align:center">Max now lives on Cloudflare: <a style="color:#ffd76a" href="https://max-app-axv.pages.dev/">max-app-axv.pages.dev</a> — open it and add it to your home screen.</div>
@@ -2248,10 +2256,10 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   const bar=$('fmtBar'),on=screen==='editor'&&!$('editorScreen').classList.contains('reading')&&$('fmtBtn').getAttribute('aria-expanded')!=='false';
   bar.hidden=!on;bar.classList.remove('floating');
   const vv=window.visualViewport,kb=vv?Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)):0;
-  bar.style.bottom=(kb+8)+'px';document.documentElement.style.setProperty('--kb',kb+'px');
+  bar.style.bottom=(kb+6)+'px';document.documentElement.style.setProperty('--kb',kb+'px');
   document.body.classList.toggle('fmt-on',on);
  }
- if(window.visualViewport){visualViewport.addEventListener('resize',()=>{placeFmtBar();if(screen==='editor')[80,300,700].forEach(t=>setTimeout(revealCaret,t))});visualViewport.addEventListener('scroll',placeFmtBar)}
+ if(window.visualViewport){visualViewport.addEventListener('resize',()=>{placeFmtBar();if(screen==='editor'){if(Date.now()-returnedAt<20000)centerOnReturn();else [80,300,700].forEach(t=>setTimeout(revealCaret,t))}});window.addEventListener('resize',placeFmtBar);visualViewport.addEventListener('scroll',placeFmtBar)}
  document.addEventListener('selectionchange',()=>{saveRange();placeFmtBar()});
  // keep the text selected while tapping the bar
  $('fmtBar').addEventListener('pointerdown',e=>{if(!e.target.closest('select,input'))e.preventDefault()});
@@ -2430,13 +2438,13 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   if(v.r===false){setReading(false);if(v.c>=0){setCaret(v.c);try{$('editorBody').focus({preventScroll:true})}catch(_q){}}}
   const go=()=>{if(activeNoteId===id&&screen==='editor')window.scrollTo(0,v.y)};
   go();[200,600,1300].forEach(t=>setTimeout(go,t));
-  if(v.r===false&&v.c>=0)[350,800,1500].forEach(t=>setTimeout(()=>{if(activeNoteId===id&&screen==='editor')revealCaret()},t));
+  if(v.r===false&&v.c>=0)setTimeout(()=>{if(activeNoteId===id&&screen==='editor')centerOnReturn()},250)
  }
  // keep the line you are typing in view, above the keyboard and the tool bar
  const caretRange=()=>{const s=getSelection();if(s.rangeCount&&inEditor(s.getRangeAt(0).startContainer))return s.getRangeAt(0);return savedRange&&inEditor(savedRange.startContainer)?savedRange:null};
  // where the cursor is on screen; an empty line or a cursor between blocks has no box of its own, so use the nearest text
  function caretRect(rg){
-  const r=rg.cloneRange();r.collapse(false);const first=r.getClientRects()[0];if(first&&(first.height||first.width))return first;
+  const r=rg.cloneRange();r.collapse(false);const first=r.startContainer.nodeType===3?r.getClientRects()[0]:null;if(first&&(first.height||first.width))return first;
   let node=r.startContainer;if(node.nodeType===1)node=node.childNodes[r.startOffset]||node.childNodes[r.startOffset-1]||node;
   while(node&&node.nodeType===1&&node.lastChild&&node.tagName!=='BR')node=node.lastChild;
   if(!node)return null;
@@ -2452,14 +2460,35 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  }
  // after coming back to the app the keyboard and screen size settle a moment later, so look again several times
  const revealSoon=()=>[60,200,450,800,1300,2000].forEach(t=>setTimeout(revealCaret,t));
+ // reopening: put the line you were typing in the middle of the visible part (between the top buttons and the tool bar)
+ function centerCaret(){
+  if(screen!=='editor'||$('editorScreen').classList.contains('reading'))return;
+  const rg=caretRange();if(!rg)return;const rc=caretRect(rg);if(!rc)return;
+  const vv=window.visualViewport,top=vv?vv.offsetTop:0,vh=vv?vv.height:innerHeight,bar=$('fmtBar');
+  const lo=top+80,hi=(bar.hidden?top+vh:bar.getBoundingClientRect().top)-8,d=(rc.top+rc.height/2)-(lo+(hi-lo)/2);
+  if(Math.abs(d)>24)window.scrollBy(0,d);
+ }
+ // the keyboard and screen size settle a moment after you come back, so keep centring until the size stops changing (or you touch the screen)
+ let ctrT=null,heldCaret=-1,returnedAt=0;
+ function centerOnReturn(){
+  returnedAt=Date.now();clearInterval(ctrT);let n=0,last=-1,stable=0;
+  ctrT=setInterval(()=>{n++;const vv=window.visualViewport,h=Math.round(vv?vv.height:innerHeight);stable=h===last?stable+1:0;last=h;placeFmtBar();centerCaret();if(n>=20||(n>=9&&stable>=6))clearInterval(ctrT)},300);
+  setTimeout(centerCaret,60);
+ }
+ document.addEventListener('touchstart',()=>clearInterval(ctrT),{passive:true});
+ function returnToNote(){
+  if(screen!=='editor'||$('editorScreen').classList.contains('reading'))return;
+  if(heldCaret>=0){try{setCaret(heldCaret)}catch(_q){maxQuiet(_q,'returnToNote')}heldCaret=-1}   // used once: it is only the place you left
+  placeFmtBar();centerOnReturn();
+ }
  $('editorBody').addEventListener('input',()=>requestAnimationFrame(revealCaret));
  $('editorBody').addEventListener('focus',revealSoon);
  const viewSoon=()=>{if(screen!=='editor')return;clearTimeout(viewT);viewT=setTimeout(saveView,300)};
  window.addEventListener('scroll',viewSoon,{passive:true});
  document.addEventListener('selectionchange',viewSoon);
- const leaveEditor=()=>{if(screen!=='editor')return;try{flushNote()}catch(_q){maxQuiet(_q,'leaveEditor')}saveView()};
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')leaveEditor();else if(screen==='editor'){placeFmtBar();revealSoon()}});
- window.addEventListener('focus',()=>{if(screen==='editor'){placeFmtBar();revealSoon()}});window.addEventListener('pageshow',()=>{if(screen==='editor'){placeFmtBar();revealSoon()}});
+ const leaveEditor=()=>{if(screen!=='editor')return;heldCaret=$('editorScreen').classList.contains('reading')?-1:caretOffset();try{flushNote()}catch(_q){maxQuiet(_q,'leaveEditor')}saveView()};
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')leaveEditor();else returnToNote()});
+ window.addEventListener('focus',returnToNote);window.addEventListener('pageshow',returnToNote);
  window.addEventListener('pagehide',leaveEditor);
  // ---------- the Maritime structure (added once; more folders can be added any time) ----------
  const MARITIME_TREE=['Maritime › IMO › Conventions','Maritime › IMO › Codes','Maritime › IMO › Resolutions & Circulars','Maritime › IMO › Amendments & Updates','Maritime › ILO › Conventions',
