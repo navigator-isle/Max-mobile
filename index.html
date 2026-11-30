@@ -6234,14 +6234,15 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   h+='<p class="shop-note">I looked in '+looked+' stores I can read directly'+((res.stores||[]).length>looked?' ('+((res.stores||[]).length-looked)+' did not answer)':'')+'. A price counts as confirmed only when I read it on the store’s own page for the exact version, and the cheapest ones are read twice. Prices change fast, so tap the link to check before you pay.'+(res.remembered?' I saved this search in my memory.':'')+'</p>';
   out.innerHTML=h;
  }
- async function shopCompare(q,quiet){
+ async function shopCompare(q,quiet,viaChat){
   if(!workerBase())return {text:'The price search needs Max’s connection (his server).'};
   if(isOffline())return {text:'I can’t compare prices without internet.'};
   status('🏷 Comparing prices for '+q+'…');
   let res;try{res=await postJson('/api/price/compare',{q},75000)}catch(e){return {text:'I couldn’t reach the price search. '+e.message}}
   const {r,data}=res;
-  if(r.status===404)return {fallback:true};
+  if(r.status===404||(r.ok&&!Array.isArray(data.rows)))return {fallback:true};
   if(!r.ok)return {text:'The price search failed: '+(data.error||('HTTP '+r.status))};
+  if(viaChat&&!data.rows.length&&!(data.closest||[]).length)return {fallback:true};   // no store feed knew it: the older web search may still find marketplace listings
   const prev=shopRecent().find(x=>x.q.toLowerCase()===q.toLowerCase()),prevLow=prev&&prev.low;
   const b=data.best,rec=shopRecent().filter(x=>x.q.toLowerCase()!==q.toLowerCase());rec.unshift({q,at:Date.now(),low:b?b.price:null,store:b?b.store:''});jset(SHOP_KEY,{recent:rec.slice(0,12)});
   try{ // keep the old deal history in step, so price watch and "lowest I've seen" still work
@@ -6294,7 +6295,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  }
  async function findDeal(d){
   const q=String((d&&(d.product||d.query))||'').replace(/^(?:a|an|the|some)\s+/i,'').replace(/[?.!]+$/,'').trim();
-  if(q&&workerBase()&&!isOffline()){const o=await shopCompare(q,!!(d&&d.quiet));if(!o.fallback)return o.text}
+  if(q&&workerBase()&&!isOffline()){const o=await shopCompare(q,!!(d&&d.quiet),true);if(!o.fallback)return o.text}
   return findDealOld(d);
  }
  async function findDealOld(d){
