@@ -57,8 +57,9 @@ const say = async t => { const n = await p.evaluate(() => window.__spoken.length
 const answer = async () => (await vis("#homeAnswer")) ? p.locator("#homeAnswer").textContent() : p.locator("#miniSay").textContent();
 
 let g = gem.length; await say("open SeaLex");
-ok(gem.length === g && (await p.evaluate(() => window.__opened.at(-1))).includes("claude.ai/artifact/AzwR4") && (await answer()).includes("Opening SeaLex"), "“open SeaLex” opens it instantly (no AI)");
-ok(await p.locator("#noteRefs a", { hasText: "Open SeaLex" }).count() === 1, "an Open button is shown too (in case the phone blocks pop-ups)");
+ok(gem.length === g && await p.evaluate(() => document.getElementById("sealexScreen").classList.contains("active")) && (await answer()).includes("Opening SeaLex"), "“open SeaLex” opens it instantly (no AI)");
+ok(await p.locator("#sealexFrame").count() === 1, "SeaLex opens inside Max (no outside page, no pop-up to block)");
+await p.evaluate(() => document.getElementById("seaHome").click());
 const opened = await p.evaluate(() => window.__opened.length);
 await say("open max");
 ok(/I’m already here/.test(await answer()) && await p.evaluate(() => window.__opened.length) === opened, "“open Max” never opens a second copy of Max");

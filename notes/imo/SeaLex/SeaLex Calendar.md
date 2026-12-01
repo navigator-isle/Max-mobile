@@ -3,8 +3,7 @@ tags: [sealex, calendar]
 ---
 # SeaLex Calendar
 
-Dates to watch.
-
+## Dates to watch
 - **10 Nov 2026**: Original end of US–China port-fee truce, now extended to 10 Jan 2027
 - **30 Nov–3 Dec 2026**: MEPC 85: expected adoption of BWM amendments; Net-Zero Framework talks
 - **4 Dec 2026**: Resumed MEPC/ES.2: Net-Zero Framework adoption vote

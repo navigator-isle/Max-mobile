@@ -29,5 +29,5 @@ const entry = (sub, c, kind) => {
 };
 for (const c of PORTS) entry("Ports", c, "port");
 for (const c of REGIONS) entry("Flag States", c, "flag-state");
-put("", "SeaLex Calendar", `---\ntags: [sealex, calendar]\n---\n# SeaLex Calendar\n\nDates to watch.\n\n${CALENDAR.map(r => `- **${T(r[0])}**: ${T(r[1])}`).join("\n")}\n`);
+put("", "SeaLex Calendar", `---\ntags: [sealex, calendar]\n---\n# SeaLex Calendar\n\n## Dates to watch\n${CALENDAR.map(r => `- **${T(r[0])}**: ${T(r[1])}`).join("\n")}\n`);
 console.log(all.length + " updates, " + PORTS.length + " ports, " + REGIONS.length + " flag States");
