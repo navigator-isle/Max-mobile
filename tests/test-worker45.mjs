@@ -58,4 +58,7 @@ ok(!none.includes("openai"), "no key, no ChatGPT");
   ok(rows.length === 2 && rows.every(r => r.source === "price-check"), "one memory per product, filed as price-check", JSON.stringify(rows));
   ok(rows.some(r => /48,000/.test(r.text) && !/50,000/.test(r.text)), "repeat search updates the same memory", JSON.stringify(rows));
   ok(rows.some(r => /no store page could confirm/.test(r.text)), "a search with no confirmed price says so"); }
+{ const src = (await import("node:fs")).readFileSync(process.argv[2], "utf8");
+  const cats = ["Updates", "Ports", "Flag States"].map(c => (src.match(new RegExp('"category":"Maritime › SeaLex › ' + c + '"', "g")) || []).length);
+  ok(cats[0] >= 31 && cats[1] >= 25 && cats[2] >= 4, "SeaLex news, ports and flag States are Max's own notes", cats.join()); }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

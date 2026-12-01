@@ -1,0 +1,55 @@
+// 1 Dec 2026 (Mark): SeaLex inside Max — its own screen, all parts work offline, saved weekly updates included, research requests go to Max.
+if (!process.env.SHOT_DIR) process.env.SHOT_DIR = (await import("node:os")).tmpdir();
+import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module";
+const require = createRequire(process.env.PW_REQUIRE || import.meta.url); const { chromium, devices } = require("playwright");
+const [, , pagePath] = process.argv, dir = path.dirname(pagePath);
+let pass = 0, fail = 0; const ok = (c, l, x = "") => { c ? pass++ : fail++; console.log((c ? "PASS " : "FAIL ") + l + (c ? "" : "  → " + x)); };
+const J = (r, o, s = 200) => { r.writeHead(s, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*" }); r.end(JSON.stringify(o)); };
+let topics = [];
+const sP = http.createServer(async (q, r) => { const u = q.url.split("?")[0];
+  if (q.method === "OPTIONS") return J(r, {});
+  if (u === "/health") return J(r, { ok: true, version: "max-worker-2026-11-30a", google: "linked", database: "bound" });
+  if (u === "/api/research") { const c = []; for await (const x of q) c.push(x); topics.push(JSON.parse(Buffer.concat(c).toString()).topic); return J(r, { error: "test" }, 500); }
+  if (u.startsWith("/api/")) return J(r, {});
+  const f = { "/sw.js": "sw.js", "/sealex.html": "sealex.html" }[u] || "index.html"; r.writeHead(200, { "Content-Type": f.endsWith(".js") ? "text/javascript" : "text/html" }); r.end(fs.readFileSync(path.join(dir, f))); }).listen(8054);
+const B = "http://127.0.0.1:8054";
+const b = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), args: ["--no-sandbox"] });
+const ctx = await b.newContext({ ...devices["Pixel 7"] });
+await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+await ctx.addInitScript(([base]) => { if (!sessionStorage.getItem("s")) { sessionStorage.setItem("s", 1); localStorage.setItem("jarvis_api_base_v2", base); localStorage.setItem("max_pass", "pw"); localStorage.setItem("max_notes_migrated_v1", "1"); } }, [B]);
+const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
+await p.goto(B + "/"); await p.waitForTimeout(1500);
+const bb = await p.locator("#dockBrain").boundingBox(), sb = await p.locator("#dockSea").boundingBox();
+ok(sb && bb && sb.y > bb.y + bb.height - 4 && Math.abs((sb.x + sb.width / 2) - (bb.x + bb.width / 2)) < 20, "the SeaLex icon sits under the Brain icon", JSON.stringify([bb, sb]));
+await p.screenshot({ path: process.env.SHOT_DIR + "/sea-home.png" });
+await p.click("#dockSea"); await p.waitForTimeout(2500);
+ok(await p.isVisible("#sealexScreen") && await p.isVisible("#sealexFrame"), "tapping it opens the SeaLex screen");
+const f = p.frames().find(x => /sealex\.html/.test(x.url()));
+ok(!!f, "SeaLex page is loaded inside Max");
+const cards = await f.locator(".upd").count();
+ok(cards >= 24, "all the updates are there, the saved weekly ones too (" + cards + ")", cards);
+ok(/NEWS TO 6 NOV 2026/.test(await f.innerText("#stamp")), "the header shows how fresh the news is", await f.innerText("#stamp"));
+const tx = await f.innerText("body");
+ok(/Greenland|Yangtze|Suez/.test(tx), "a saved weekly update shows (Greenland / Yangtze / Suez)");
+await p.screenshot({ path: process.env.SHOT_DIR + "/sea-updates.png" });
+for (const [tab, probe] of [["codes", /SOLAS/], ["ports", /Singapore|Rotterdam|Port/i], ["regions", /Panama|Liberia/], ["tools", /My ship|Certificates/i], ["saved", /Saved|bookmark|nothing/i]]) {
+  await f.locator(`.bnav button[data-view="${tab}"]`).click(); await p.waitForTimeout(500);
+  ok(probe.test(await f.innerText("#app")), "the " + tab + " tab works", (await f.innerText("#app")).slice(0, 120)); }
+await f.locator('.bnav button[data-view="codes"]').click(); await p.waitForTimeout(400);
+await f.locator(".tile", { hasText: "SOLAS" }).first().click(); await p.waitForTimeout(500);
+ok(/Titanic/.test(await f.innerText("#app")), "a code opens with its history (SOLAS)");
+await p.screenshot({ path: process.env.SHOT_DIR + "/sea-code.png" });
+await f.evaluate(() => go("ports"));
+await p.waitForTimeout(300);
+await f.fill("#sq-ports", "Zzyzx Harbour"); await p.waitForTimeout(500);
+const rq = f.locator("button[data-req]").first();
+ok(await rq.count() === 1, "an unknown port offers 'research it'");
+await rq.click(); await p.waitForTimeout(1500);
+ok(topics.some(t => /Zzyzx Harbour/.test(t)), "the request goes to Max's Researcher", topics.join("|"));
+ok(await p.evaluate(() => document.getElementById("researchScreen").classList.contains("active")), "Max shows the Researcher screen");
+await p.evaluate(() => document.getElementById("shopHome") && 0); await p.click("#homeBtn, #miniMax", { timeout: 3000 }).catch(() => {});
+await p.goto(B + "/"); await p.waitForTimeout(1200);
+await p.click("#dockSea"); await p.waitForTimeout(1500); await p.click("#seaHome"); await p.waitForTimeout(300);
+ok(await p.isVisible("#homeScreen"), "Home button goes back to Max");
+ok(errs.length === 0, "no script errors in Max", errs.join(" | "));
+console.log(`\n${pass} passed, ${fail} failed`); await b.close(); sP.close(); process.exit(fail ? 1 : 0);

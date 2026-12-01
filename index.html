@@ -690,6 +690,9 @@ body.fmt-on #editorScreen .rich-editor{padding-bottom:55vh}
 <div id="movedNote" hidden style="background:#3a2a05;color:#ffe9a8;padding:8px 12px;font:13px system-ui;text-align:center">Max now lives on Cloudflare: <a style="color:#ffd76a" href="https://max-app-axv.pages.dev/">max-app-axv.pages.dev</a> — open it and add it to your home screen.</div>
 <style>
 .dock-col{position:relative;flex:none;width:52px;height:52px}
+.home-top .dock-shop.dock-left{right:auto;left:4px}
+.sealex{padding:0 0 8px}
+#sealexFrame{flex:1;width:100%;min-height:calc(100dvh - 190px);border:0;border-radius:16px;background:#071620}
 .home-top .dock-shop{position:absolute;top:calc(100% + 24px);right:4px;width:44px;height:44px}.home-top .dock-shop svg{width:22px;height:22px}
 .shop{padding:0 2px 24px;overflow-y:auto}
 .shop-head{margin-bottom:10px}
@@ -775,7 +778,10 @@ body.fmt-on #editorScreen .rich-editor{padding-bottom:55vh}
 
   <main id="homeScreen" class="section-screen active">
     <div class="home-top">
-      <button id="dockBrain" class="dock-btn dock-brain" aria-label="Max’s brain"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="16" cy="16" r="3.2"/><circle cx="6" cy="9" r="2"/><circle cx="26" cy="9" r="2"/><circle cx="6" cy="23" r="2"/><circle cx="26" cy="23" r="2"/><circle cx="16" cy="4.5" r="1.7"/><circle cx="16" cy="27.5" r="1.7"/><path d="M13.3 14.4 7.6 10.2M18.7 14.4l5.7-4.2M13.3 17.6l-5.7 4.2M18.7 17.6l5.7 4.2M16 12.8V6.2M16 19.2v6.6"/></svg><span id="dockBrainBadge" class="dock-badge" hidden></span><span class="dock-lbl">Brain</span></button>
+      <div class="dock-col">
+<button id="dockBrain" class="dock-btn dock-brain" aria-label="Max’s brain"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="16" cy="16" r="3.2"/><circle cx="6" cy="9" r="2"/><circle cx="26" cy="9" r="2"/><circle cx="6" cy="23" r="2"/><circle cx="26" cy="23" r="2"/><circle cx="16" cy="4.5" r="1.7"/><circle cx="16" cy="27.5" r="1.7"/><path d="M13.3 14.4 7.6 10.2M18.7 14.4l5.7-4.2M13.3 17.6l-5.7 4.2M18.7 17.6l5.7 4.2M16 12.8V6.2M16 19.2v6.6"/></svg><span id="dockBrainBadge" class="dock-badge" hidden></span><span class="dock-lbl">Brain</span></button>
+      <button id="dockSea" class="dock-btn dock-shop dock-left" aria-label="Maritime: SeaLex"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="16" cy="7" r="3"/><path d="M16 10v17M9 16h14M6 21c1.8 4.2 5.4 6.5 10 6.5S24.2 25.2 26 21"/></svg><span class="dock-lbl">SeaLex</span></button>
+      </div>
     <nav id="ovRail" class="ov-rail" aria-label="Overview shortcuts">
     <button data-ov="paper" aria-label="Paper trading"></button><button data-ov="guide" aria-label="Investments"></button><button data-ov="status" aria-label="Security"></button><button data-ov="apps" aria-label="Apps"></button><button data-ov="sites" aria-label="Websites"></button>
   </nav>
@@ -828,6 +834,14 @@ body.fmt-on #editorScreen .rich-editor{padding-bottom:55vh}
     <div id="dashFullInfoBox" class="info-box" hidden></div>
     <div id="dashFullBody" class="dash-full-body"></div>
   </div>
+  <main id="sealexScreen" class="section-screen sealex">
+    <div class="notes-header sea-head">
+      <button id="seaHome" class="home-btn" aria-label="Home"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>Home</span></button>
+      <div class="notes-title"><h1>SeaLex</h1><p>Maritime updates, codes, ports, flag states</p></div>
+    </div>
+    <iframe id="sealexFrame" title="SeaLex maritime hub" loading="lazy"></iframe>
+  </main>
+
   <main id="shopScreen" class="section-screen shop">
     <div class="notes-header shop-head">
       <button id="shopHome" class="home-btn" aria-label="Home"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>Home</span></button>
@@ -1588,9 +1602,9 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  // ---------- screens: talking is the default; everything else opens on command ----------
  function setSection(name){
   if(screen==='editor'&&name!=='editor'){try{flushNote();saveView();localStorage.removeItem(OPEN_KEY)}catch(_q){maxQuiet(_q,'setSection')}}
-  if(!['home','notes','editor','research','projects','display','crew','shop'].includes(name))name='home';
+  if(!['home','notes','editor','research','projects','display','crew','shop','sealex'].includes(name))name='home';
   screen=name;
-  ['homeScreen','notesScreen','editorScreen','researchScreen','projectsScreen','displayScreen','crewScreen','shopScreen'].forEach(id=>$(id).classList.toggle('active',id===name+'Screen'));
+  ['homeScreen','notesScreen','editorScreen','researchScreen','projectsScreen','displayScreen','crewScreen','shopScreen','sealexScreen'].forEach(id=>$(id).classList.toggle('active',id===name+'Screen'));
   document.body.classList.toggle('on-home',name==='home');
   document.body.classList.toggle('vault-mode',name==='notes'||name==='editor');
   $('miniMax').hidden=name==='home';
@@ -3392,7 +3406,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    const ps=projStats[p.id],sales=salesTotals(p.name,'month');
    if((ps&&!ps.error)||Object.keys(sales).length){const s3=document.createElement('span');s3.className='stats';
     s3.textContent=[ps&&!ps.error?'Today '+ps.today.visitors+' visitors · '+ps.today.views+' views · 7 days '+ps.week.visitors:'',Object.keys(sales).length?'Sales this month '+totalsText(sales):''].filter(Boolean).join(' · ');info.append(s3)}
-   const a=document.createElement('a');a.href=p.url;a.target='_blank';a.rel='noopener';a.textContent='Open';
+   const a=document.createElement('a');a.href=p.url;a.target='_blank';a.rel='noopener';a.textContent='Open';if(p.id==='sealex')a.onclick=ev=>{ev.preventDefault();openSea()};
    row.append(dot,info,a);box.append(row);
   });
  }
@@ -3427,6 +3441,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  function openProject(p){
   // Max himself: never open a second copy (two copies fight over the microphone).
   try{if(p.id==='max'||new URL(p.url,location.href).pathname.replace(/\/index\.html$/,'/')===location.pathname.replace(/\/index\.html$/,'/')){setSection('home');return 'I’m already here, Mark.'}}catch(_q){maxQuiet(_q,'openProject')}
+  if(p.id==='sealex'){openSea();return 'Opening SeaLex, Mark. It is inside me now.'}
   const w=window.open(p.url,'_blank');
   const box=$('noteRefs');box.replaceChildren();
   const a=document.createElement('a');a.className='open-chip';a.href=p.url;a.target='_blank';a.rel='noopener';a.textContent='Open '+p.name+' ↗';box.append(a);box.hidden=false;
@@ -6195,6 +6210,18 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  }
  try{const orbEl=$('maxOrb');if(orbEl)new MutationObserver(musicTalkCheck).observe(orbEl,{attributes:true,attributeFilter:['class']});setInterval(()=>{if(MUSIC.held)musicTalkCheck()},800)}catch(_q){maxQuiet(_q,'musicTalkCheck')}
  // Earphone / lock-screen pause = "Max, listen": pause the song and listen; it resumes after.
+ // ---------- ⚓ SeaLex inside Max (1 Dec 2026, Mark): the whole SeaLex app (sealex.html) opens in its own screen; research requests go to Max's Researcher ----------
+ let seaLoaded=false;
+ function openSea(){setSection('sealex');const f=$('sealexFrame');if(!seaLoaded){seaLoaded=true;f.src='sealex.html'}}
+ $('dockSea').onclick=openSea;
+ $('seaHome').onclick=()=>setSection('home');
+ window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||!e.data||e.data.type!=='sealex-research')return;
+  const name=String(e.data.name||'').replace(/[^\p{L}\p{N} .,&()'\/-]/gu,'').trim().slice(0,80),kind=String(e.data.kind||'').replace(/[^a-z]/g,'');
+  if(name.length<3)return;
+  startResearch(name+(kind==='port'?' (port requirements for ship officers)':kind==='flag'?' (flag state requirements for ship officers)':kind==='code'?' (maritime convention or code summary)':' (latest maritime regulatory updates)'));
+ });
+
  // ---------- 🏷 Compare prices (30 Nov 2026, Mark): one search -> many stores, exact product links, prices read from the store's own page ----------
  const SHOP_KEY='max_shop_v1';
  const shopEsc=x=>String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

@@ -36,6 +36,13 @@ self.addEventListener("fetch", e => {
       if (hit) return hit; const r = await fetch(req); if (r.ok) c.put(key, r.clone()); return r; })());
     return;
   }
+  // SeaLex (maritime hub, 1 Dec 2026): newest copy when online, the saved copy when offline
+  if (url.pathname.endsWith("/sealex.html")) {
+    e.respondWith((async () => { const c = await caches.open("max-offline-lib"), key = "./sealex.html";
+      try { const r = await Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 6000))]); if (r && r.ok) c.put(key, r.clone()); return r; }
+      catch { return (await c.match(key)) || new Response("SeaLex has not been saved on this phone yet. Open it once with internet.", {status: 503}); } })());
+    return;
+  }
   if (url.searchParams.has("v")) return; // Max checking for a new version: always ask the website itself
   const isPage = req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
   if (!isPage) return;
