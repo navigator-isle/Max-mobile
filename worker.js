@@ -288,7 +288,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-11-30a";
+const WORKER_VERSION = "max-worker-2026-12-01a";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -2769,6 +2769,187 @@ async function budgetOk(env, id, n = 1) {
   return true;
 }
 // One brain call; with search it uses Google Search and returns the sources it used.
+// ===== ⚓ SeaLex research team (1 Dec 2026, Mark) =====
+// SeaLex has its own desks that read official sources every week, show the news in SeaLex, forward it to Max's notes (Maritime › SeaLex › Updates),
+// and check it against Mark's own notes. It works without any AI (plain headlines); a free AI only makes the summary nicer.
+const SX_DESKS = [
+  {id: "imo", name: "IMO desk", day: 1, official: true, sources: [
+    {n: "IMO press briefings", u: "https://www.imo.org/en/MediaCentre/PressBriefings/Pages/Default.aspx", t: "imo"},
+    {n: "IMO meeting summaries", u: "https://www.imo.org/en/MediaCentre/MeetingSummaries/Pages/default.aspx", t: "imo"},
+    {n: "ICS", u: "https://www.ics-shipping.org/feed/", t: "rss", official: false}]},
+  {id: "flag", name: "Flag State & PSC desk", day: 2, official: true, sources: [
+    {n: "UK MCA", u: "https://www.gov.uk/government/organisations/maritime-and-coastguard-agency.atom", t: "rss"},
+    {n: "Tokyo MOU", u: "https://www.tokyo-mou.org/feed/", t: "rss"}]},
+  {id: "industry", name: "Industry news desk", day: 3, official: false, sources: [
+    {n: "gCaptain", u: "https://gcaptain.com/feed/", t: "rss"}, {n: "MarineLink", u: "https://www.marinelink.com/news/rss", t: "rss"},
+    {n: "Splash247", u: "https://splash247.com/feed/", t: "rss"}, {n: "Hellenic Shipping News", u: "https://www.hellenicshippingnews.com/feed/", t: "rss"},
+    {n: "Ship Technology", u: "https://www.ship-technology.com/feed/", t: "rss"}]},
+  {id: "usa", name: "USA desk", day: 4, official: true, sources: [
+    {n: "US Federal Register (Coast Guard)", u: "https://www.federalregister.gov/api/v1/documents.json?conditions[agencies][]=coast-guard&order=newest&per_page=15", t: "fedreg"}]}];
+const SX_TOPIC = /\b(IMO|MSC|MEPC|SOLAS|MARPOL|STCW|MLC|ISM|ISPS|BWM|ballast|polar code|IGF|IMDG|COLREG|load lines?|regulation|convention|circular|amendment|entry into force|in force|port state|PSC|detention|inspection campaign|CIC|sulphur|sulfur|ECA|emission|CII|EEXI|FuelEU|ETS|decarbon|cyber|seafarer|crew|manning|certificate|class(ification)? society|flag state|guidance|MARAD|Coast Guard|USCG|ECDIS|GMDSS|LNG|ammonia|methanol|net-zero|IMSBC|IBC|IGC|ISGOTT|piracy|Red Sea|sanction|shadow fleet)\b/i;
+const SX_TAGS = [["SOLAS", /\bSOLAS\b/i], ["MARPOL", /\bMARPOL\b|\bsulph?ur\b|\bECA\b|\bCII\b|\bEEXI\b|\bSEEMP\b/i], ["STCW", /\bSTCW\b/i], ["MLC", /\bMLC\b|maritime labour|seafarers?'? (rights|wages|welfare)/i],
+  ["ISM", /\bISM\b/i], ["ISPS", /\bISPS\b/i], ["BWM", /\bBWM\b|ballast water/i], ["Polar Code", /polar code/i], ["IGF Code", /\bIGF\b/i], ["IMDG", /\bIMDG\b/i], ["COLREG", /\bCOLREG/i],
+  ["Load Lines", /load ?lines?/i], ["PSC", /\bPSC\b|port state control|\bdetention|\bMOU\b|inspection campaign/i], ["FuelEU", /FuelEU/i], ["EU ETS", /\bETS\b/i], ["Cyber", /cyber/i],
+  ["IMSBC", /IMSBC/i], ["IBC Code", /\bIBC\b/i], ["IGC Code", /\bIGC\b/i], ["Bunkers", /bunker/i], ["HKC", /hong kong convention|ship recycling/i], ["AFS", /anti-?fouling|\bAFS\b/i], ["FAL", /\bFAL\b/i], ["LSA/FSS", /\bLSA\b|\bFSS\b/i]];
+const sxTags = text => SX_TAGS.filter(([, re]) => re.test(text)).map(([t]) => t).slice(0, 5);
+const SX_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const sxDate = ms => { const d = new Date(ms); return d.getUTCDate() + " " + SX_MON[d.getUTCMonth()] + " " + d.getUTCFullYear(); };
+const sxDecode = s => String(s || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&#8217;/g, "’").replace(/&#8211;/g, "–").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+const sxPlain = s => cleanText(sxDecode(sxDecode(s)).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(), 700);
+function sxParseFeed(xml) {
+  const out = [], blocks = String(xml || "").match(/<(item|entry)[\s>][\s\S]*?<\/\1>/gi) || [];
+  for (const b of blocks.slice(0, 40)) {
+    const tag = n => { const m = new RegExp("<" + n + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + n + ">", "i").exec(b); return m ? m[1] : ""; };
+    let link = sxDecode(tag("link")).trim(); if (!link) { const m = /<link[^>]*href="([^"]+)"/i.exec(b); link = m ? sxDecode(m[1]) : ""; }
+    const t = Date.parse(sxDecode(tag("pubDate") || tag("published") || tag("updated") || tag("dc:date")));
+    const title = sxPlain(tag("title")); if (!title || !/^https:\/\//.test(link)) continue;
+    out.push({title, link, at: Number.isFinite(t) ? t : 0, text: sxPlain(tag("description") || tag("summary") || tag("content:encoded") || tag("content"))});
+  }
+  return out;
+}
+function sxParseImo(html) {
+  const seen = new Set(), out = [];
+  for (const m of String(html || "").matchAll(/<a[^>]+href="((?:https:\/\/www\.imo\.org)?\/en\/(?:MediaCentre\/(?:PressBriefings|MeetingSummaries)\/Pages)\/[^"#?]+\.aspx)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const href = m[1].startsWith("http") ? m[1] : "https://www.imo.org" + m[1], title = sxPlain(m[2]);
+    if (/\/default\.aspx$/i.test(href) || title.length < 12 || seen.has(href)) continue; seen.add(href); out.push({title, link: href, at: 0, text: "", page: true});
+  }
+  return out.slice(0, 12);
+}
+function sxParseFedReg(txt) {
+  let j; try { j = JSON.parse(txt); } catch { return []; }
+  return (j.results || []).filter(r => r && r.title && /^https:\/\//.test(r.html_url || "")).map(r => ({title: sxPlain(r.title), link: r.html_url, at: Date.parse(r.publication_date) || 0, text: sxPlain(r.abstract || "")}));
+}
+async function sxGet(url) {
+  const r = await fetch(url, {headers: {"User-Agent": "Mozilla/5.0 (compatible; MaxSeaLex/1.0)", "Accept": "text/html,application/xml,application/json,*/*"}, redirect: "follow", signal: AbortSignal.timeout(12000)});
+  if (!r.ok) throw new Error("HTTP " + r.status); return (await r.text()).slice(0, 600000);
+}
+// IMO pages carry the date and a short description in the page itself
+async function sxReadImoPage(item) {
+  try {
+    const h = await sxGet(item.link), d = /(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December) (20\d\d)/.exec(h);
+    if (d) item.at = Date.parse(d[1] + " " + d[2] + " " + d[3] + " 12:00 UTC") || 0;
+    const og = /og:description"\s+content="([^"]*)"/i.exec(h); item.text = sxPlain(og ? og[1] : "");
+    const body = /<(?:article|main)[\s\S]*?<\/(?:article|main)>/i.exec(h); item.body = body ? sxPlain(body[0]).slice(0, 700) : "";
+  } catch {}
+  return item;
+}
+async function sxAsk(env, items) {
+  const list = items.map((it, i) => `#${i}: ${it.title}\n${(it.text + " " + (it.body || "")).slice(0, 600)}`).join("\n\n");
+  const r = await brainAsk(env, "You summarise maritime regulation news for a ship officer (Philippines). Use ONLY the text given. Never invent dates, numbers or entry-into-force dates.",
+    `For each item say whether it concerns maritime rules, regulation, inspections, certification, crew or compliance for merchant ships. Reply as {"items":[{"i":0,"relevant":true,"lead":"1-2 plain sentences","points":["up to 3 short facts from the text"],"onboard":["up to 2 short things a ship officer should do or know, only if the text says so"],"status":"in force|adopted|pending|guidance"}]}.\n\n${list}`, 3000);
+  return r.data && Array.isArray(r.data.items) ? r.data.items : [];
+}
+async function sxDeskRun(env, deskId, opts = {}) {
+  const desk = SX_DESKS.find(d => d.id === deskId); if (!desk) return {error: "unknown desk"};
+  const known = await setting(env, "sx_updates", []), have = new Set(known.map(u => u.id)), haveTitle = new Set(known.map(u => String(u.title).toLowerCase().slice(0, 70)));
+  const errors = [], fresh = [], cutoff = Date.now() - (opts.days || 21) * 864e5;
+  for (const s of desk.sources) {
+    let items = [];
+    try { const txt = await sxGet(s.u); items = s.t === "imo" ? sxParseImo(txt) : s.t === "fedreg" ? sxParseFedReg(txt) : sxParseFeed(txt); if (!items.length) errors.push(s.n + ": nothing readable"); }
+    catch (e) { errors.push(s.n + ": " + String(e.message || e).slice(0, 60)); continue; }
+    const official = s.official ?? desk.official; let n = 0;
+    for (const it of items) {
+      const id = "sx-" + (await sha256hex(it.link)).slice(0, 12);
+      if (have.has(id) || haveTitle.has(it.title.toLowerCase().slice(0, 70))) continue;
+      if (it.page) { if (n >= 5) continue; await sxReadImoPage(it); }
+      if (it.at && it.at < cutoff) continue;
+      if (!official && !SX_TOPIC.test(it.title + " " + it.text)) continue;
+      if (!it.at) it.at = Date.now();
+      have.add(id); n++; fresh.push({id, it, src: s.n, official, tags: sxTags(it.title + " " + it.text + " " + (it.body || ""))});
+    }
+  }
+  fresh.sort((a, b) => b.it.at - a.it.at); const take = fresh.slice(0, opts.max || 12);
+  let ai = [], aiNote2 = "no AI used";
+  try { if (take.length && opts.ai !== false) { ai = await sxAsk(env, take.map(x => x.it)); aiNote2 = ai.length ? "summarised by a free AI" : "AI gave nothing, plain headlines kept"; } } catch (e) { aiNote2 = "AI failed, plain headlines kept"; }
+  const added = [];
+  take.forEach((x, i) => {
+    const a = ai.find(v => Number(v.i) === i) || {};
+    if (a.relevant === false && !x.official) return;
+    const codes = [...new Set([...(x.tags), ...((Array.isArray(a.codes) ? a.codes : []).map(String))])].slice(0, 5);
+    const st = String(a.status || "guidance"), cls = /force/.test(st) ? "s-force" : /adopt/.test(st) ? "s-adopted" : /pend/.test(st) ? "s-pending" : "s-guid";
+    added.push({id: x.id, title: cleanText(x.it.title, 220), date: sxDate(x.it.at), sort: x.it.at, status: ["New", cls], codes,
+      lead: cleanText(a.lead || x.it.text || x.it.body || "Read the source for details.", 420), points: cl(a.points, 3, 220), onboard: cl(a.onboard, 2, 220), src: [[x.src, x.it.link]],
+      ap: {}, desk: desk.id, official: !!x.official, at: Date.now(), summarisedBy: a.lead ? "ai" : "headline"});
+  });
+  const all = [...added, ...known].sort((a, b) => (b.sort || 0) - (a.sort || 0)).slice(0, 250);
+  await srvSetting(env, "sx_updates", JSON.stringify(all));
+  const runs = await setting(env, "sx_runs", {}); runs[desk.id] = {at: Date.now(), found: fresh.length, added: added.length, errors, ai: aiNote2}; await srvSetting(env, "sx_runs", JSON.stringify(runs));
+  let forwarded = null; if (added.length) forwarded = await sxForward(env, added).catch(e => ({error: String(e.message || e).slice(0, 100)}));
+  await logAct(env, {dept: "notes", kind: "sealex team", text: `SeaLex ${desk.name}: ${added.length} new update${added.length === 1 ? "" : "s"}${errors.length ? " (" + errors.length + " source problem" + (errors.length === 1 ? "" : "s") + ")" : ""}`, detail: added.slice(0, 5).map(u => u.title).join("; ").slice(0, 280), source: opts.manual ? "manual" : "schedule"});
+  return {desk: desk.id, found: fresh.length, added: added.length, errors, ai: aiNote2, forwarded};
+}
+// Which of Mark's notes talk about the thing an update is about?
+function sxRelatedNotes(notes, u) {
+  const out = [];
+  for (const n of notes) {
+    if (n.deleted || !/^Maritime/i.test(n.category || "") || /SeaLex/.test(n.category || "")) continue;
+    const t = String(n.title || "").toLowerCase();
+    if ((u.codes || []).some(c => { const k = String(c).toLowerCase().replace(/ code$/, ""); return k.length > 2 && (t === k || t.startsWith(k + " ") || t.startsWith(k + "-") || t.startsWith(k + "/") || t.includes(" " + k + " ")); })) out.push(n);
+  }
+  return out.slice(0, 3);
+}
+async function sxForward(env, added) {
+  const db = env.MAX_MEMORY; if (!db) return {error: "no database"};
+  const all = await setting(env, "sx_updates", []), notes = await listNotes(db), checks = await setting(env, "max_srv_notecheck", {});
+  const html = ['<h1>SeaLex — latest regulation updates</h1><p>Found each week by SeaLex\'s own research desks and forwarded to Max. Newest first. Official-source updates are also added to the related note under "Recent changes (SeaLex)".</p>'];
+  for (const u of all.slice(0, 80)) html.push(`<h3>${esc2(u.date)} — ${esc2(u.title)}</h3><p>${esc2(u.lead)}</p>` + (u.points?.length ? "<ul>" + u.points.map(p => `<li>${esc2(p)}</li>`).join("") + "</ul>" : "") + `<p><i>Source: <a href="${esc2(u.src?.[0]?.[1] || "")}">${esc2(u.src?.[0]?.[0] || "source")}</a>${u.official ? " (official)" : " (news — not verified)"}${u.codes?.length ? " · " + esc2(u.codes.join(", ")) : ""}</i></p>`);
+  const now = Date.now(), st = upsertNoteStmt(db, {id: "sealex-weekly-updates", title: "SeaLex weekly updates", category: "Maritime › SeaLex › Updates", tags: ["sealex", "updates", "regulation"], body: html.join(""), createdAt: now, updatedAt: now});
+  if (st) await st.run();
+  const res = {note: "SeaLex weekly updates", related: []};
+  for (const u of added) {
+    const rel = sxRelatedNotes(notes, u), rec = {update: u.title, notes: []};
+    for (const n of rel) {
+      let action = "marked for fact-check";
+      if (u.official && !String(n.body).includes(`data-sx="${u.id}"`)) {
+        const line = `<li data-sx="${esc2(u.id)}">${esc2(u.date)} — ${esc2(u.title)} <i>(${esc2(u.src[0][0])})</i></li>`;
+        let body = String(n.body || "");
+        if (/<h2>Recent changes \(SeaLex\)<\/h2><ul>/.test(body)) body = body.replace(/(<h2>Recent changes \(SeaLex\)<\/h2><ul>)/, "$1" + line);
+        else body += `<h2>Recent changes (SeaLex)</h2><ul>${line}</ul>`;
+        await noteVersionSave(db, n.id, n.body, "before SeaLex recent-change line");
+        await db.prepare("UPDATE max_notes SET body = ?, updated_at = ? WHERE id = ?").bind(body, Date.now(), n.id).run(); action = "line added + marked for fact-check";
+      }
+      delete checks[n.id]; rec.notes.push({id: n.id, title: n.title, action});
+    }
+    u.check = rec.notes; res.related.push(rec);
+  }
+  await srvSetting(env, "max_srv_notecheck", JSON.stringify(checks));
+  const keep = await setting(env, "sx_updates", []); for (const u of added) { const k = keep.find(x => x.id === u.id); if (k) k.check = u.check; } await srvSetting(env, "sx_updates", JSON.stringify(keep));
+  return res;
+}
+async function sxCron(env, now = Date.now()) {
+  const runs = await setting(env, "sx_runs", {});
+  const due = SX_DESKS.filter(d => !runs[d.id] || now - runs[d.id].at > 6.5 * 864e5).sort((a, b) => (runs[a.id]?.at || 0) - (runs[b.id]?.at || 0))[0];
+  if (!due) return "no desk due"; const r = await sxDeskRun(env, due.id); return due.id + ": " + (r.added ?? 0) + " new";
+}
+// ---- conventions and codes built from Mark's own notes (his notes are the master) ----
+const SX_COLORS = ["#e0533d", "#4f5bd5", "#16996a", "#0b8a90", "#d4860b", "#c23f78", "#1d6fd1", "#8a5a2b", "#6a5acd", "#2b8a9e", "#7a3fa0", "#13996f"];
+const sxHtmlText = h => cleanText(sxDecode(String(h || "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim(), 600);
+function noteToSealexEntry(n) {
+  const cat = String(n.category || ""); if (!/Maritime › (IMO › (Conventions|Codes)|ILO)/.test(cat)) return null;
+  const title = String(n.title || "").trim(), parts = title.split(/\s+[—–-]\s+/), head = parts[0].trim(), body = String(n.body || "");
+  const ab = head.replace(/\s*\([^)]*\)\s*$/, "").replace(/\s+(19|20)\d\d$/, "").trim(), nm = (parts[1] || head).trim();
+  const secs = body.split(/<h2>/i).slice(1).map(s => { const m = /^([\s\S]*?)<\/h2>([\s\S]*)$/.exec(s); return m ? {h: sxHtmlText(m[1]), html: m[2]} : null; }).filter(Boolean);
+  const glance = secs.find(s => /at a glance/i.test(s.h)), rows = glance ? [...glance.html.matchAll(/<tr><td>([\s\S]*?)<\/td><td>([\s\S]*?)<\/td>/gi)].map(m => [sxHtmlText(m[1]), sxHtmlText(m[2])]) : [];
+  const get = re => (rows.find(r => re.test(r[0])) || [])[1] || "";
+  const yr = [get(/^adopted/i) && "Adopted " + get(/^adopted/i), get(/^in force/i) && "In force " + get(/^in force/i)].filter(Boolean).join(" · ") || "See notes";
+  const first = secs.find(s => /^what is|^purpose|^overview/i.test(s.h)) || secs.find(s => !/at a glance/i.test(s.h)), fli = first ? sxHtmlText((/<li>([\s\S]*?)(?:<\/li>|<ul>)/i.exec(first.html) || [])[1] || "") : "";
+  const hist = secs.find(s => /^history/i.test(s.h)), history = hist ? [...hist.html.matchAll(/<li><b>([^<]{2,40}?):?<\/b>:?\s*([\s\S]*?)<\/li>/gi)].map(m => ({y: sxHtmlText(m[1]).replace(/:$/, ""), e: sxHtmlText(m[2])})).slice(0, 14) : [];
+  const groups = secs.filter(s => !/at a glance|^history|^what is|^purpose|^overview/i.test(s.h)).slice(0, 8).map(s => {
+    const items = [...s.html.matchAll(/<tr><td>([\s\S]*?)<\/td><td>([\s\S]*?)<\/td>(?:<td>([\s\S]*?)<\/td>)?/gi)].map(m => ({k: sxHtmlText(m[1]), t: sxHtmlText(m[2]), s: sxHtmlText(m[3] || "")}));
+    if (!items.length) for (const m of s.html.matchAll(/<li>([\s\S]*?)(?:<\/li>|<ul>)/gi)) items.push({k: "", t: sxHtmlText(m[1]), s: ""});
+    return {label: s.h, items: items.filter(i => i.t).slice(0, 14)};
+  }).filter(g => g.items.length);
+  const hash = [...ab].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  return {ab, badge: ab.replace(/[^A-Za-z]/g, "").slice(0, 4).toUpperCase() || "NOTE", color: SX_COLORS[hash % SX_COLORS.length], cat: /Conventions|ILO/.test(cat) ? "conv" : "code", nm, yr, summary: fli || nm,
+    facts: rows.filter(r => !/^adopted|^in force/i.test(r[0])).slice(0, 4).map(r => r[0] + ": " + r[1]).map(x => x.slice(0, 90)), history, groups, tags: [ab, nm].filter(Boolean), checked: "From your notes", fromNote: n.id, noteTitle: title,
+    adopted: get(/^adopted/i), inForce: get(/^in force/i)};
+}
+async function sxData(env) {
+  const notes = env.MAX_MEMORY ? (await listNotes(env.MAX_MEMORY)).filter(n => !n.deleted) : [];
+  const entries = notes.map(noteToSealexEntry).filter(Boolean);
+  return {updates: await setting(env, "sx_updates", []), runs: await setting(env, "sx_runs", {}), codes: entries, at: Date.now()};
+}
+
 async function agentAsk(env, id, prompt, opts = {}) {
   if (!(await budgetOk(env, id))) return {error: "today's brain budget for this agent is used up"};
   const payload = {contents: [{role: "user", parts: [{text: prompt}]}], generationConfig: {temperature: opts.temp ?? 0.3, maxOutputTokens: 8192, ...(opts.search ? {} : {responseMimeType: "application/json"})}, ...(opts.search ? {tools: [{google_search: {}}]} : {})};
@@ -3154,6 +3335,7 @@ async function agentsCron(env, when) {
   const d = new Date(when || Date.now()), day = d.getUTCDay(), hour = d.getUTCHours(), out = [];
   const once = async (key, fn) => { const k = "max_srv_once_" + key, stamp = d.toISOString().slice(0, 13); if ((await srvSetting(env, k)) === stamp) return; await srvSetting(env, k, stamp); out.push(key + ": " + await fn().catch(e => "failed " + e.message)); };
   if (hour === 21 && day !== 6) await once("notescheck", () => notesDailyCheck(env, 8));
+  if (hour === 2) await once("sealexteam", () => sxCron(env, d.getTime()));   // SeaLex research team: one desk a day, each desk once a week
   if (hour === 1) await once("investguide", async () => "guide: " + ((await refreshGuide(env)).updated.join(",") || "no change"));   // 9 am Manila, every day
   if (hour === 20 && day === 6) await once("tradeideas", () => tradingIdeasJob(env));
   // 22 Nov 2026 (Mark): no weekly reports and no Sunday summary email any more (they also used up the AI quota)
@@ -4913,7 +5095,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -5294,6 +5476,15 @@ export default {
       const q = cleanText(body.product, 120), urls = (Array.isArray(body.urls) ? body.urls : []).map(u => cleanText(u, 500)).filter(Boolean);
       if (!q || !urls.length) return json({error:"Which product and which store links?"}, 400, origin, env);
       return json({product: q, results: await dealCheck(q, urls)}, 200, origin, env);
+    }
+    if (url.pathname === "/api/sealex/data" && request.method === "GET") {
+      try { return json(await sxData(env), 200, origin, env); } catch (e) { return json({error: "SeaLex data failed: " + String(e.message || e).slice(0, 120)}, 500, origin, env); }
+    }
+    if (url.pathname === "/api/sealex/run" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const want = String(body.desk || "next"), runs = await setting(env, "sx_runs", {});
+      const id = want === "next" ? [...SX_DESKS].sort((a, b) => (runs[a.id]?.at || 0) - (runs[b.id]?.at || 0))[0].id : want;
+      try { return json(await sxDeskRun(env, id, {manual: true, ai: body.ai !== false}), 200, origin, env); } catch (e) { return json({error: "SeaLex run failed: " + String(e.message || e).slice(0, 120)}, 500, origin, env); }
     }
     if (url.pathname === "/api/price/compare" && request.method === "POST") {
       let body; try { body = await request.json(); } catch { return json({error:"Invalid JSON body."}, 400, origin, env); }
