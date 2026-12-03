@@ -24,7 +24,7 @@ const cases = [
   ["write a blog post for Hobby Isle about gunpla tools", "web"], ["check my website security headers", "web"],
   ["remind me tomorrow at 9 to call the agency", "schedule"], ["any important emails?", "email"], ["paalala bukas 8am", "schedule"],
   ["summarize my notes about ballast water", "notes"], ["organize my vault folders", "notes"],
-  ["I want to start a workout habit", "training"], ["help me study for the MARINA exam", "training"],
+  
   ["what's the capital of Norway", "general"], ["tell me a joke", "general"]];
 for (const [q, want] of cases) { const r = await chat(q); ok(r.status === 200 && r.data.dept?.id === want, `"${q}" → ${want}`, JSON.stringify(r.data.dept)); }
 
@@ -44,7 +44,7 @@ ok(r.data.dept.id === "general", "…but without a recent desk it goes to Max in
 r = await chat("what's the capital of Norway");
 ok(!/SPECIALIST ON DUTY/.test(sysSeen), "general questions get plain Max (no specialist text)");
 r = await chat("hello", { coach: { name: "Fitness coach", brief: "b", file: "" } });
-ok(r.data.dept.id === "training", "a coaching session always goes to the coach desk");
+ok(r.data.dept.id !== "training", "coaching was deleted (Mark, 3 Dec 2026): no coach desk any more");
 r = await chat("remind me at 9 and how is my crypto", {});
 ok(r.status === 200 && ["schedule", "trading", "general"].includes(r.data.dept.id), "mixed requests still get answered", JSON.stringify(r.data.dept));
 
@@ -56,5 +56,5 @@ r = await chat("tell me a joke", {}, { ...base, GROQ_API_KEY: "g" });
 ok(r.status === 200 && r.data.reply === "Backup here." && groqCalls === 1 && /groq/.test(r.data.model), "an empty Gemini answer goes to a free backup brain instead of an error", JSON.stringify(r.data).slice(0, 200));
 gemMode = "ok";
 r = await call("/health", null, { ...base, GROQ_API_KEY: "g" }, "GET");
-ok(Array.isArray(r.data.brainChain) && r.data.brainChain[0] === "gemini-3.5-flash" && r.data.brainChain.some(m => m.startsWith("groq:")) && r.data.departments.length === 11, "health shows the full brain chain and the eleven desks", JSON.stringify(r.data.brainChain));
+ok(Array.isArray(r.data.brainChain) && r.data.brainChain[0] === "gemini-3.5-flash" && r.data.brainChain.some(m => m.startsWith("groq:")) && r.data.departments.length === 9, "health shows the full brain chain and the nine desks (Business and Coach deleted)", JSON.stringify(r.data.brainChain));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

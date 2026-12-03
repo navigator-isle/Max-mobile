@@ -23,7 +23,7 @@ ok(v.parts.length === 5 && v.total === 500000 && v.journal.filter(e => e.kind ==
 r = await T.investStep(env, iso(Date.now()));
 v = await T.investView(env);
 const p = k => v.parts.find(x => x.key === k);
-ok(Math.abs(p("mp2").php - 100000 * (1 + 0.0712 * 200 / 365)) < 30 && p("mp2").taxPaid === 0, "MP2 after 200 days: about +3.9%, tax-free", p("mp2").php);
+ok(Math.abs(p("mp2").accrued - 100000 * 0.0712 * 200 / 365) < 30 && p("mp2").php === 100000 && p("mp2").taxPaid === 0, "MP2 after 200 days: about +3.9% earned, tax-free — but it counts only when credited (yearly)", p("mp2").accrued);
 ok(Math.abs(p("hysa").php - 100000 * (1 + 0.035 * 0.8 * 200 / 365)) < 120 && p("hysa").taxPaid > 0, "savings after 200 days: 3.5% − 20% tax, paid monthly", p("hysa").php);
 ok(v.journal.some(e => e.kind === "MATURED" && e.book === "deposits") && v.journal.filter(e => e.kind === "OPEN" && e.book === "deposits").length === 2, "time deposit matured after 180 days → interest credited, rolled into the best deposit then", JSON.stringify(v.journal.filter(e => e.book === "deposits").map(e => e.kind)));
 ok(v.total - p("funds").php > 400000 && v.total - p("funds").php < 400000 * 1.04, "total grows like real interest (no magic)", v.total);

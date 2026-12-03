@@ -126,27 +126,9 @@ await say("remind me every day at 7am to log my workout");
 const ev = posts().at(-1).body;
 ok(JSON.stringify(ev.recurrence) === '["RRULE:FREQ=DAILY"]' && /repeating every day/.test(await answer()), "repeating reminder → daily in Google Calendar", JSON.stringify(ev) + " " + await answer());
 
-// coaches
+// coaches were deleted (Mark, 3 Dec 2026)
 await say("talk to my fitness coach");
-a = await answer();
-ok(/^Fitness coach here\. Let’s get to know your situation first/.test(a), "first session: the coach asks about you", a);
-await say("I want to do 10 push-ups a day");
-a = await answer();
-ok(/3 sets of 10 push-ups/.test(a) && /not medical advice/.test(coachSys.at(-1)) && /Fitness coach/.test(coachSys.at(-1)), "coach answers with his own rules (not medical advice)", a);
-const cn = await p.evaluate(() => JSON.parse(localStorage.getItem("max_notes_v3")).find(n => n.title === "Coach: Fitness coach"));
-ok(cn && /Goal: 10 push-ups a day/.test(cn.body) && /4-on 8-off/.test(cn.body) && cn.category === "Max › Coaches", "coach keeps your goals in your notes (Max › Coaches)", JSON.stringify(cn));
-ok(await p.evaluate(() => document.body.dataset.coach) === "🏋️ FITNESS COACH", "coach badge shown while in a session");
-await say("fitness coach, check in with me every evening at 8");
-const ci = posts().at(-1).body;
-ok(/Fitness coach check-in/.test(ci.summary) && /T20:00/.test(ci.start.dateTime) && JSON.stringify(ci.recurrence) === '["RRULE:FREQ=DAILY"]' && /check in every day at 20:00/.test(await answer()), "coach check-ins scheduled every evening", JSON.stringify(ci) + " " + await answer());
-await say("thanks coach");
-ok(/signing off/.test(await answer()) && !(await p.evaluate(() => document.body.dataset.coach)), "“thanks coach” → back to Max");
-await say("talk to my fitness coach");
-ok(/Last time: Works 4-on 8-off watches/.test(await answer()), "next session: the coach remembers", await answer());
-await say("thanks coach");
-await say("investment coach, should I buy more BDO?");
-ok(/never tell him to buy, sell or hold/.test(coachSys.at(-1)) && /not a licensed financial advisor/.test(coachSys.at(-1)), "investment coach: never tells you what to buy or sell");
-await say("thanks coach");
+ok(!(await p.evaluate(() => document.body.dataset.coach)), "no coach mode any more (Training deleted)");
 await home();
 
 // passage planner
@@ -163,9 +145,9 @@ await home();
 await say("what speed do I need from manila to singapore");
 ok(/you need 14\.1 knots/.test(await answer()), "speed needed to arrive on time", await answer());
 
-await say("show my crew");
+await p.evaluate(() => document.querySelector('[data-go="crew"]').click()); await p.waitForTimeout(300);
 const crew = await p.locator("#crewBody").textContent();
-ok(/Training & coaching/.test(crew) && /Fitness coach — last session today/.test(crew) && /Morning — 🔥 1 days/.test(crew), "crew screen: coaches and routines", crew.slice(0, 400));
+ok(!/Training & coaching/.test(crew) && /Morning — 🔥 1 days/.test(crew), "crew screen: routines, no coaches", crew.slice(0, 400));
 ok(errs.length === 0, "no script errors", errs.join(" | "));
 await ctx.close(); await b.close(); sW.close(); sP.close();
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -52,8 +52,10 @@ const answer = async () => (await vis("#homeAnswer")) ? p.locator("#homeAnswer")
 
 const disp = () => p.locator("#dispBody").textContent();
 await say("show my departments");
+ok(/eight departments/.test(await answer()), "“show my departments” → the eight department icons on the home screen", await answer());
+await p.evaluate(() => document.querySelector('[data-go="crew"]').click()); await p.waitForTimeout(300);
 const crew = await p.locator("#crewBody").textContent();
-ok(await vis("#crewScreen") && ["APPS", "WEBSITES", "TRADING", "NOTES", "SCHEDULE", "TRAINING", "MUSIC", "SECURITY", "RESEARCH", "INVESTMENTS", "BUSINESS", "EMAIL", "ACTIVITY"].every(x => crew.includes(x)), "“show my departments” → all of Max's agents and the activity log", crew.slice(0, 200));
+ok(await vis("#crewScreen") && ["APPS", "WEBSITES", "TRADING", "NOTES", "SCHEDULE", "MUSIC", "SECURITY", "RESEARCH", "INVESTMENTS", "EMAIL", "ACTIVITY"].every(x => crew.includes(x)) && !/TRAINING|BUSINESS/.test(crew), "menu › Crew → Max's agents and the activity log (Business and Training deleted)", crew.slice(0, 200));
 ok(/Passage Planner — on Google Play/.test(crew) && /Quick Draft Calculator — website only/.test(crew) && /SEO researcher/.test(crew) && /paper trader/.test(crew), "each lists its workers and apps");
 let g = gem.length;
 await say("check hobby isle security");

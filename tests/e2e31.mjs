@@ -55,20 +55,16 @@ const say = async t => { const n = await p.evaluate(() => window.__spoken.length
 const spoken = () => p.evaluate(() => window.__spoken.at(-1) || "");
 const text = s => p.evaluate(s => document.querySelector(s)?.innerText || "", s);
 
-await say("show my departments");
+await p.evaluate(() => document.querySelector('[data-go="crew"]').click());
 await p.waitForTimeout(800);
 const crew = await text("#crewBody");
-const order = ["NOTES", "RESEARCH", "WEBSITES", "APPS", "SECURITY", "TRADING", "INVESTMENTS", "BUSINESS", "MUSIC", "SCHEDULE", "EMAIL", "TRAINING", "ACTIVITY"];
+const order = ["NOTES", "RESEARCH", "WEBSITES", "APPS", "SECURITY", "TRADING", "INVESTMENTS", "MUSIC", "SCHEDULE", "EMAIL", "ACTIVITY"];
 const pos = order.map(x => crew.indexOf("\n" + x + "\n") >= 0 ? crew.indexOf("\n" + x + "\n") : crew.indexOf(x));
-ok(pos.every(x => x >= 0) && pos.every((x, i) => i === 0 || x > pos[i - 1]), "the agents screen: Notes, Researcher, Websites, Apps, Security, Trading, Investments, Business, Music, Schedule, Email (+ Coach, Activity)", JSON.stringify(pos));
+ok(pos.every(x => x >= 0) && pos.every((x, i) => i === 0 || x > pos[i - 1]), "the agents screen: Notes, Researcher, Websites, Apps, Security, Trading, Investments, Music, Schedule, Email, Activity (Business and Coach deleted)", JSON.stringify(pos));
 ok(/🗂 Notes & Attachments/.test(crew) && /fact-checker/.test(crew) && /Each site has its own team/.test(crew) && /Each app has its own team/.test(crew) && /forex/.test(crew), "each agent shows its sub-workers", crew.slice(0, 300));
-ok((crew.match(/📧 Weekly report: Sunday/g) || []).length === 11 && (crew.match(/📧 Report now/g) || []).length === 11, "every agent has its weekly report and a “Report now” button", (crew.match(/📧 Weekly report/g) || []).length);
-await say("show the business report");
-ok(/no Business report yet/i.test(await spoken()), "no report yet → Max says so and offers to make one", await spoken());
-await say("send me the business report now");
-const rep = await text("#dispBody");
-ok(/Business report ready/.test(await spoken()) && /STATUS/.test(rep) && /2 new ideas, none repeated/.test(rep) && /Water refilling station/.test(rep) && /Negosyo guide/.test(rep), "“send me the business report now” → the agent works and the full report shows (status, ideas table, sources)", rep.slice(0, 400));
-ok((await p.evaluate(() => document.getElementById("dispTitle").textContent)) === "🏪 Business report", "titled with the agent");
+ok((crew.match(/📧 Weekly report: Sunday/g) || []).length === 10 && (crew.match(/📧 Report now/g) || []).length === 10, "every agent has its weekly report and a “Report now” button", (crew.match(/📧 Weekly report/g) || []).length);
+await say("show the music report");
+ok(/no Music report yet/i.test(await spoken()), "no report yet → Max says so and offers to make one", await spoken());
 // the fact-check banner on a note
 await worker.fetch(new Request(WK + "/api/agents"), env).catch(() => {});
 sqlite.prepare("INSERT OR REPLACE INTO max_settings (key, value, updated_at) VALUES ('max_srv_notecheck', ?, 1)").run(JSON.stringify({ n1: { at: Date.now(), title: "MARPOL Annex VI — sulphur", verdict: "needs update", summary: "One limit is out of date.", expert: "Maritime expert", issues: [{ problem: "ECA limit shown as 0.5%", correct: "0.10% inside ECAs since 2015", source: "IMO" }], sources: [{ title: "IMO — sulphur 2020", url: "https://www.imo.org/x" }] } }));

@@ -72,7 +72,7 @@ sqlite.exec(`INSERT INTO max_notes (id,title,category,tags,body,analysis,created
  ('n4','SOLAS drills','Maritime › Job by Rank › Third Officer','[]','<p>Duplicate title on purpose for the librarian to find here.</p>',NULL,${now},${now},0)`);
 
 r = await call("/api/agents", { session });
-ok(r.status === 200 && r.data.agents.length === 12 && r.data.agents.some(a => a.id === "shopping") && r.data.agents.every(a => a.workers.length && /Sunday/.test(a.reportDay)), "12 agents (incl. Shopping), each with its sub-workers and a Sunday report slot", JSON.stringify(r.data?.agents?.map(a => a.id)));
+ok(r.status === 200 && r.data.agents.length === 11 && r.data.agents.some(a => a.id === "shopping") && r.data.agents.every(a => a.workers.length && /Sunday/.test(a.reportDay)), "11 agents, Business deleted (incl. Shopping), each with its sub-workers and a Sunday report slot", JSON.stringify(r.data?.agents?.map(a => a.id)));
 ok(r.data.budget.notes > r.data.budget.trading && r.data.budget.trading > r.data.budget.web, "brain budget: notes first, trading second, a small share for the rest", JSON.stringify(r.data.budget));
 r = await call("/api/agents");
 ok(r.status === 401, "agents and reports are private");
@@ -88,7 +88,7 @@ ok(!ck.n3 || ck.n3.verdict, "(other notes checked too)");
 
 // each weekly report, by hand
 const run = async id => { sent = []; const x = await call("/api/agents/run", { method: "POST", body: { agent: id }, session }); return x; };
-for (const id of ["notes", "research", "web", "apps", "security", "trading", "investments", "business", "music", "schedule", "email"]) {
+for (const id of ["notes", "research", "web", "apps", "security", "trading", "investments", "music", "schedule", "email"]) {
   r = await run(id);
   const mail = sent[0] || "";
   ok(r.status === 200 && r.data.report.status.length && /^not emailed/.test(r.data.report.emailed) && !mail, `${id}: report written, shown on the screen, not emailed (Mark, 22 Nov 2026)`, JSON.stringify(r.data?.report?.emailed || r.data).slice(0, 200));
@@ -113,13 +113,8 @@ mp2Rate = "7.10%"; r = await run("investments");
 const mp2 = r.data.report.tables.find(t => t.title === "Pag-IBIG MP2");
 ok(mp2 && mp2.rows[0][1] === "7.10%" && mp2.rows[0][2] === "was 7.03%", "investments: each rate with what changed since last week", JSON.stringify(mp2));
 ok(r.data.report.tables.length === 10 && prompts.filter(t => /Research the latest information on/.test(t)).length >= 20 && prompts.some(t => /Plan A\/B\/C/.test(t) && /Metrobank Online Time Deposit/.test(t)), "investments: MP2, savings, time deposits, promos, government savings, UITF, VUL, bonds, dividend stocks and warnings are each researched, and his ₱100,000 plan is checked", r.data.report.tables.map(t => t.title).join(", "));
-// business: never repeated
-r = await run("business");
-const biz = r.data.report.tables[0];
-ok(biz && biz.rows.length === 9 && !biz.rows.some(x => x[1] === "Water refilling station"), "business: 10 ideas a week, and an idea from an earlier week is never repeated", JSON.stringify(biz?.rows.map(x => x[1])));
-ok(prompts.filter(t => /boring" small businesses/.test(t)).at(-1).includes("Water refilling station"), "…the scout is told every earlier idea to avoid");
-r = await call("/api/agents/report?agent=business", { session });
-ok(r.status === 200 && r.data.report.agent === "business" && /Max Business — weekly report/.test(r.data.rendered.subject), "the last report of each agent can be opened on the phone", r.data?.rendered?.subject);
+r = await call("/api/agents/report?agent=trading", { session });
+ok(r.status === 200 && r.data.report.agent === "trading", "the last report of each agent can be opened on the phone", r.data?.rendered?.subject);
 // trading ideas → the paper trader (Saturday 20:45 UTC)
 await w.scheduled({ scheduledTime: Date.parse("2026-11-07T20:45:00Z") }, env, { waitUntil: p => p }); await new Promise(res => setTimeout(res, 300));
 const ideas = ghPut ? JSON.parse(Buffer.from(ghPut.content, "base64").toString()) : null;
@@ -151,6 +146,6 @@ else ok(subj10.length === 0, "after the one-time window the 10-minute trigger do
 // the router knows the new agents
 const chat = async m => (await call("/api/chat", { method: "POST", body: { message: m, allowActions: true }, session })).data;
 ok((await chat("how much is the MP2 dividend this year?")).dept.id === "investments", "“MP2 dividend” → 💰 Investments");
-ok((await chat("give me some small business ideas")).dept.id === "business", "“business ideas” → 🏪 Business");
+ok((await chat("give me some small business ideas")).dept.id !== "business", "Business desk deleted (Mark, 3 Dec 2026)");
 ok((await chat("any new emails in my inbox?")).dept.id === "email", "“emails in my inbox” → ✉️ Email");
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

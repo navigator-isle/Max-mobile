@@ -13,7 +13,7 @@ const fbPosts = Array.from({ length: 7 }, (_, i) => ({ id: "p" + i, message: "Po
   comments: { data: i === 0 ? [{ id: "c1", message: "Does MLC apply to fishing vessels?", from: { id: "u1", name: "Juan" }, created_time: new Date(now).toISOString() }, { id: "c2", message: "Earn $500 a day, DM me on WhatsApp", from: { id: "u2", name: "Spam Bot" }, created_time: new Date(now).toISOString() }] : [] } }));
 globalThis.fetch = async (u, o = {}) => { const url = String(u);
   if (url.includes("max-social.example/api/status")) return new Response(JSON.stringify({ ok: true, problems: [], counts: { held: 1, pending: 2, scheduled: 1 }, next_posts: [{ title: "MLC 2006 at a glance", when_utc: new Date(now + 3 * 864e5).toISOString() }] }));
-  if (url.includes("max-social.example/api/posts")) return new Response(JSON.stringify({ posts: [{ id: 1, title: "MLC 2006 at a glance", status: "scheduled" }, { id: 2, title: "SOLAS 1974 at a glance", status: "pending" }] }));
+  if (url.includes("max-social.example/api/posts")) return new Response(JSON.stringify({ posts: [{ id: 1, title: "MLC 2006 at a glance", status: "scheduled", scheduled_at: new Date(Date.UTC(2030, 0, 5, 12)).toISOString() }, { id: 2, title: "SOLAS 1974 at a glance", status: "pending" }] }));
   if (url.includes("graph.facebook.com") && o.method === "POST") { calls.fb.push([url, String(o.body)]); return new Response(JSON.stringify({ success: true, id: "x" })); }
   if (url.includes("graph.facebook.com")) return new Response(JSON.stringify({ data: fbPosts }));
   if (url.includes("generativelanguage")) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ reply: "MLC 2006 applies to ships ordinarily engaged in commercial activities; fishing vessels are excluded (they have ILO C188)." }) }] } }] }));
@@ -25,6 +25,8 @@ for (const [id, t] of [["n1", "SOLAS 1974 — Safety of Life at Sea"], ["n2", "M
 const r = await T.advDaily(env);
 ok(/Max-Social read/.test(r) && /7 page posts read/.test(r), "reads Max-Social and the Facebook page", r);
 const A = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='adv_state'").first()).value);
+const dates = await T.dispatchTake(env, "secretary", "date");
+ok(dates.some(d => d.from_dept === "advertising" && d.payload.date === "2030-01-05" && /Facebook post: MLC 2006/.test(d.payload.text)), "post schedule goes to the Secretary's Date collector (calendar still waits for your OK)", JSON.stringify(dates));
 ok(A.page.likes === 4 * 40 + 3 * 3 && A.page.shares === 20 && A.bestTime[0].slot === "Mon 20:00" || A.bestTime[0].avg > 50, "engagement counted and the best time learned (the evening posts did better)", JSON.stringify(A.bestTime));
 const q = A.comments.find(c => c.id === "c1"), sp = A.comments.find(c => c.id === "c2");
 ok(q.question && /fishing vessels are excluded/.test(q.draft) && sp.spam && !sp.draft, "comments: the question gets a draft answer, the spam is flagged", JSON.stringify(A.comments));

@@ -25,9 +25,7 @@ await ctx.addInitScript(([base]) => { if (!sessionStorage.getItem("s")) { sessio
 const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
 await p.goto(B + "/"); await p.waitForTimeout(1500);
 await p.click('#deptL [data-dept="finance"]'); await p.waitForTimeout(300);
-ok(await p.locator(".dept-card", { hasText: "Prices" }).count() === 1, "Prices is a card in Finance (3 Dec 2026)");
-await p.locator(".dept-card", { hasText: "Prices" }).click(); await p.waitForTimeout(300);
-ok(await p.isVisible("#shopScreen"), "tapping it opens the price comparison screen"); await p.evaluate(() => document.getElementById("shopHome")?.click());
+ok(await p.locator(".dept-icons button", { hasText: "Prices" }).count() === 0, "Prices is no longer in Finance (Mark, 3 Dec 2026); still there by voice");
 await p.screenshot({ path: process.env.SHOT_DIR + "/shop-home.png" });
 await p.evaluate(() => document.getElementById("dockShop").click()); await p.waitForTimeout(400);
 ok(await p.isVisible("#shopScreen") && await p.isVisible("#shopInput"), "tapping it opens the price screen with a search box");

@@ -27,6 +27,6 @@ ok(sell && /trailing stop/.test(sell.why) && sell.pct > 0, "SELL by the trailing
 ok(S.coins.BTC.trades === 1 && S.coins.BTC.lastT === now - 2000, "one trade counted; it remembers where it stopped");
 const r2 = await T.scalpStep(env, now + 1200e3);
 ok(/BTC/.test(r2) && JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='max_scalp'").first()).value).coins.BTC.trades === 1, "next run continues from where it stopped (no double trades)", r2);
-const st = await T.deptStatus(env), risk = st.depts.find(d => d.id === "finance").subs.find(s => s.id === "risk");
+const st = await T.deptStatus(env), risk = st.depts.find(d => d.id === "finance").subs.find(s => s.id === "fund").parts.find(s => s.id === "risk");
 ok(risk && risk.info.some(x => /BTC: ₱/.test(x)) && risk.info.some(x => /lost 9%/.test(x)), "Finance window: Risk trade shows each coin and the honest test result");
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

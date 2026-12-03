@@ -31,6 +31,6 @@ ok((await T.usStep({}, S, { n: 0, max: 30 }, day)) === "us stocks: no new US day
 ok(S.bench.spy0 === 100 && S.bench.spy === 110, "S&P 500 kept as the holding to compare with", JSON.stringify(S.bench));
 const db = new D1(new DatabaseSync(":memory:")); await db.prepare("CREATE TABLE IF NOT EXISTS max_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)").run();
 S.plan = 4; await db.prepare("INSERT INTO max_settings VALUES ('max_paper', ?, 1)").bind(JSON.stringify(S)).run();
-const st = await T.deptStatus({ MAX_MEMORY: db }), fund = st.depts.find(d => d.id === "finance").subs.find(x => x.id === "fund");
+const st = await T.deptStatus({ MAX_MEMORY: db }), fund = st.depts.find(d => d.id === "finance").subs.find(x => x.id === "fund").parts.find(x => x.id === "moderate");
 ok(fund.info.some(x => /Scoreboard/.test(x)) && fund.info.some(x => /US stocks: \+\d.*vs S&P 500 \+10\.0%/.test(x)), "Finance window: scoreboard of each desk vs simply holding", JSON.stringify(fund.info.filter(x => /vs|Score/.test(x))));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

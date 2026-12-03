@@ -737,6 +737,7 @@ body.on-home .dept-rail{display:flex}
 .dept-hero .dept-ic{width:54px;height:54px;border-radius:18px;display:flex;align-items:center;justify-content:center;background:rgba(56,214,255,.12);border:1px solid rgba(56,214,255,.35);color:#8fe1ff;flex:none}
 .dept-hero .dept-ic .dept-svg{width:30px;height:30px}
 .dept-hero b{display:block;font-size:1.05rem}.dept-hero small{color:#9fb7cc;font-size:.8rem;line-height:1.35}
+.dept-hero.l-green-hero .dept-ic{color:#5ee6a0;border-color:rgba(51,209,122,.45)}.dept-hero.l-amber-hero .dept-ic{color:#f5c56a;border-color:rgba(245,184,61,.5)}.dept-hero.l-red-hero .dept-ic{color:#ff8fa5;border-color:rgba(255,92,122,.55)}
 .dept-pill{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:.74rem;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.06);color:#d8ecff}
 .dept-pill .dept-dot{position:static}
 .dept-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -755,6 +756,24 @@ details.dept-more{margin-top:10px}details.dept-more>summary{cursor:pointer;color
 .dept-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
 .dept-note{color:#8fa6bc;font-size:.74rem;margin:16px 2px 0;line-height:1.4}
 #notesScreen[data-lib] #hubTiles{display:none}
+.dept-icons{display:flex;flex-wrap:wrap;gap:6px 4px;justify-content:flex-start;margin:4px 0 2px}
+.dept-icons button{position:relative;width:68px;padding:4px 0;border:0;background:none;color:#cfe8ff;font:inherit;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer}
+.dept-icons .ic{width:44px;height:44px;border-radius:15px;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,rgba(30,78,118,.75),rgba(10,28,46,.8));border:1px solid rgba(90,200,255,.28);color:#8fe1ff}
+.dept-icons .ic .dept-svg{width:22px;height:22px}
+.dept-icons span.lbl{font-size:.66rem;line-height:1.15;text-align:center;max-width:66px}
+.dept-icons .dept-dot{top:2px;right:10px;width:9px;height:9px;border:2px solid #0a1726}
+.dept-icons button.later{opacity:.5}
+.dept-ov{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06);align-items:flex-start}
+.dept-ov:last-child{border-bottom:0}
+.dept-ov .ic{width:32px;height:32px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:rgba(56,214,255,.1);color:#8fe1ff;flex:none}
+.dept-ov .ic .dept-svg{width:18px;height:18px}
+.dept-ov .tx{flex:1;min-width:0}.dept-ov .tx b{font-size:.9rem;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.dept-ov .tx .st{font-size:.68rem;font-weight:500;color:#9fb4c8;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.dept-ov .tx .st .dept-dot{position:static;width:7px;height:7px}
+.dept-ov .tx p{margin:3px 0 0;font-size:.78rem;color:#a9bfd3;line-height:1.35}
+.dept-kv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:.84rem;line-height:1.35}
+.dept-kv:last-child{border-bottom:0}.dept-kv span:first-child{color:#9fb4c8;flex:0 0 42%}.dept-kv span:last-child{text-align:right;flex:1;min-width:0;color:#e8f3ff}
+
 </style>
 <script>if(/\.github\.io$/.test(location.hostname))document.getElementById('movedNote').hidden=false;</script>
 <script>
@@ -928,7 +947,7 @@ details.dept-more{margin-top:10px}details.dept-more>summary{cursor:pointer;color
   </main>
 
   <main id="crewScreen" class="section-screen">
-    <div class="notes-header"><div><h1>My departments</h1><p>Six teams working for you. Name one: “website team, check Hobby Isle”, “apps, show the Play Store”, “trading desk, how is it going”, “librarian, find duplicates”, “secretary, brief me”, “fitness coach, let’s talk”.</p></div></div>
+    <div class="notes-header"><div><h1>My departments</h1><p>Your teams. Name one: “website team, check Hobby Isle”, “apps, show the Play Store”, “trading desk, how is it going”, “librarian, find duplicates”, “secretary, brief me”, “fitness coach, let’s talk”.</p></div></div>
     <div id="crewBody" class="disp"></div>
   </main>
 
@@ -3234,14 +3253,6 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    if(has(/\b(new|create|add|make|set up)\b|\broutine (is|:)|\bmy \w+( \w+)? routine is\b/))return {type:'new_routine',query:raw};
    if(has(/^(show|list|what are|see|my)\b|\bwhat routines\b/))return {type:'show_routines'};
   }
-  // ---- coaches ----
-  if(coachActive()&&has(/^(thanks?( you)?,? coach|thank you coach|end (the )?session|that'?s all,? coach|back to max|bye coach|exit coach|stop coaching)\b/))return {type:'coach_end'};
-  {const cm=raw.match(/^\s*(?:(?:hey|ok|okay|max)[,\s]+)*(?:(?:talk to|ask|open|call|i want to talk to|let me talk to|get)\s+(?:my |the )?)?(investment|fitness|skills?|business|career|life)\s+coach\b[\s,:.-]*(.*)$/i)||raw.match(/^\s*(?:max,?\s+)?coach me (?:on|about|in|for) (?:my )?(investment|fitness|skills?|business|career|life|\w+)\b[\s,:.-]*(.*)$/i);
-   if(cm){const id=coachFor(cm[1]);if(id){const rest=cm[2].trim();
-    if(has(/\b(check in|check-in|checkin)\b/)&&!/\d/.test(n)&&!has(/\b(morning|evening|night|noon|daily|weekly|every)\b/))return {type:'coach_checkin',details:{coach:id},query:raw};
-    if(!rest)return {type:'coach_talk',details:{coach:id}};
-    activeCoach={id,at:Date.now()};coachStatus();return null;}}} // with a question: the coach answers through the brain
-  if(has(/\b(my coaches|show (me )?(the |my )?coaches|all coaches)\b/))return {type:'show_crew'};
   // ---- passage planner ----
   {const pm=raw.replace(/[?.!]+$/,'').match(/\b(?:distance|how far|how many (?:nautical )?miles|ilang milya)\b.*?\bfrom\s+(.+?)\s+to\s+(.+)$/i)||raw.replace(/[?.!]+$/,'').match(/\b(?:distance)\s+(.+?)\s+(?:to|-)\s+(.+)$/i);
    if(pm&&!has(/\b(eta|arrive|arrival|speed|knots?|leave|depart)\b/))return {type:'passage_distance',details:{from:pm[1].replace(/^(the )?port of /i,''),to:pm[2].replace(/^(the )?port of /i,'')}};}
@@ -3419,7 +3430,6 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   {id:'hobby',name:'Hobby Isle',url:'https://hobbyisle.com/',repo:'navigator-isle/hobbyisle',analytics:true,earns:true,site:true,niche:'Gundam / Gunpla model kits and anime collectibles — affiliate site with buying guides and lists',aliases:['hobbyisle','hobby site','gundam site','gunpla site','my website']},
   {id:'checklist',name:'Officer Checklist',url:'https://claude.ai/artifact/9j5SkqSG5sMiX8tpC2ieqS',repo:'',aliases:['checklist','officer checklist','ship app','inventory','ship checklist']},
   {id:'sealex',name:'SeaLex',url:'https://claude.ai/artifact/AzwR4SjQNGSKbBcZsiKm9E',repo:'',aliases:['sea lex','maritime hub','imo updates','info bank']},
-  {id:'reviewer',name:'Deck Board Reviewer',url:'https://claude.ai/artifact/BcWnWqHA29UWhb2V96yeDM',repo:'',earns:true,aliases:['reviewer','marina reviewer','exam reviewer','board reviewer']},
   {id:'voyage',name:'Voyage Abstract',url:'https://claude.ai/artifact/HQ89zGSMCcU5viJiVMJFbk',repo:'',aliases:['abstract','voyage abstract','noon report']},
   {id:'money',name:'PH Money Scanner',url:'https://claude.ai/artifact/6qUPgHhXpjdru9Usv8nadd',repo:'',aliases:['money scanner','pse','stock scanner','stocks','trading app']},
   {id:'sulit',name:'Sulit o Hindi',url:'https://claude.ai/artifact/6JCrJXetpmjKbEYHvoe54B',repo:'',earns:true,aliases:['sulit','deal finder','deals app','lazada app']}
@@ -4674,13 +4684,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
 
  // ================= COACHES =================
  const COACH_CAT='Max › Coaches';
- const COACHES={
-  investment:{name:'Investment coach',icon:'💰',words:'invest|investment|investing|money|finance|financial|savings?|budget|stocks?|portfolio',brief:'Focus: his money goals, budget, savings plan, emergency fund, understanding investing concepts, and keeping to the PSE strategy rules HE set (three tiers: blue chips, middle, speculative). Use his watchlist and sales log when relevant. RULES: you are not a licensed financial advisor — never tell him to buy, sell or hold a specific stock or coin, never predict prices, never promise returns; explain options, risks and questions to ask, and point him to a licensed advisor for personal recommendations.'},
-  fitness:{name:'Fitness coach',icon:'🏋️',words:'fitness|workout|exercise|gym|training|run|running|health|strength|push-?ups',brief:'Focus: workouts he can do on board (small spaces, no equipment, ship motion, watch schedules) and at home, consistency, sleep and energy around watchkeeping. RULES: not medical advice — for pain, injury, illness or medication, tell him to see a doctor; never suggest extreme dieting, fasting or rapid weight loss; keep progress positive and realistic.'},
-  skills:{name:'Skills coach',icon:'📚',words:'skills?|learn|learning|study|studying|exam|review|marina|course|practice',brief:'Focus: learning plans and daily practice — e.g. the MARINA deck officer exams, maritime conventions, coding, languages. Break goals into small daily steps, quiz him from his own notes when asked, track what he finished.'},
-  business:{name:'Business coach',icon:'📈',words:'business|side ?hustle|income|hobby isle|website|sales|marketing|apps?',brief:'Focus: his side businesses (Hobby Isle affiliate site, his apps), clear weekly targets, ideas to test, using real numbers (visitors, sales log) when he shares them. Practical, low-cost steps for someone who works at sea and builds from his phone.'},
-  career:{name:'Career coach',icon:'🧭',words:'career|promotion|rank|chief mate|captain|master|cv|resume|interview|contract|manning|sea ?time',brief:'Focus: his seafaring career — rank goals, sea time, certificates and their expiry, training, CV and interview practice, manning agency communication. Work with the Secretary for deadlines.'},
-  life:{name:'Life coach',icon:'🌱',words:'life|habits?|balance|family|goals?|motivation|stress|mindset|purpose',brief:'Focus: life goals, habits, balance between long contracts at sea and family, weekly reflection. Supportive and practical. RULES: not therapy — if he mentions serious distress, hopelessness or crisis, respond with care and encourage him to reach a trusted person or a professional, and keep that the priority.'}};
+ const COACHES={};   // 3 Dec 2026, Mark: Training (coaches) deleted
  const COACH_IDS=Object.keys(COACHES);
  let activeCoach=null;
  const coachActive=()=>!!(activeCoach&&Date.now()-activeCoach.at<15*60e3);
@@ -4696,7 +4700,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  function coachStatus(){if(!coachActive()){document.body.removeAttribute('data-coach');return}document.body.dataset.coach=COACHES[activeCoach.id].icon+' '+COACHES[activeCoach.id].name.toUpperCase()}
  function coachTalk(d){
   const id=d?.coach&&COACHES[d.coach]?d.coach:coachFor(d?.query||'');
-  if(!id){setSection('crew');return 'Which coach? Investment, fitness, skills, business, career or life.'}
+  if(!id)return 'Coaching was removed. Your departments are on the home screen.';
   activeCoach={id,at:Date.now()};coachStatus();
   const c=COACHES[id],file=coachFileText(id),last=file.split('\n').filter(Boolean).slice(-1)[0]||'';
   return c.name+' here. '+(file?'Last time: '+last.replace(/^\d{4}-\d\d-\d\d · /,'')+'. What do you want to work on today?':'Let’s get to know your situation first. What’s the one thing you most want to improve with your '+({investment:'money',fitness:'fitness',skills:'skills',business:'business',career:'career',life:'life'}[id])+' right now?');
@@ -4987,7 +4991,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    {key:'funds',title:'Funds (last 12 months, not guaranteed)',sub:'UITF / GFunds',items:sort(cat('funds'))}].filter(x=>x.items.length)}
  const rateRow=i=>'<details class="rate-row"><summary><span class="rate-name">'+dashE(i.name)+(i.promo?' <span class="badge-mini promo">promo'+(i.ends?' to '+dashE(i.ends.slice(5).replace('-','/')):'')+'</span>':'')+(i.change?' <span class="badge-mini">'+dashE(i.change)+'</span>':'')+'</span><span class="rate-pa">'+(+i.rateNum).toFixed(2)+'%</span><span class="rate-mo">'+dashPeso(perMonth(i))+'</span></summary>'+
    '<div class="muted small">'+dashE(i.rate)+' · '+dashE(i.withdraw||'')+' · '+dashE(i.safety||'')+(i.tax==='free'?' · tax-free':i.tax==='10%'?' · 10% tax':i.tax==='fund'?' · after fund fees':' · after 20% tax')+'</div>'+(i.conditions?'<div class="small">'+dashE(i.conditions)+'</div>':'')+(i.url?'<a class="small" href="'+dashE(i.url)+'" target="_blank" rel="noopener">source</a>':'')+'</details>';
- function virtualHtml(v){if(!v||!(v.parts||[]).length)return '<div class="st-row"><h3>Virtual investments (4 × ₱100,000)</h3><div class="small muted">Starts at Max\'s next daily check.</div></div>';
+ function virtualHtml(v){if(!v||!(v.parts||[]).length)return '<div class="st-row"><h3>Investment trade ('+v.parts.length+' × ₱100,000)</h3><div class="small muted">Starts at Max\'s next daily check.</div></div>';
   return '<div class="st-row"><h3>Virtual investments — '+dashPeso(v.total)+' <span class="'+dashCls(v.pct)+' small">'+(v.pct>=0?'+':'')+(+v.pct).toFixed(2)+'%</span></h3><div class="muted small">Pretend ₱100,000 in each since '+dashE(v.opened||'')+', interest counted daily after tax and fees.</div>'+
    v.parts.map(p=>'<details class="rate-row"><summary><span class="rate-name"><b>'+dashE(p.name)+'</b>'+(p.product?'<br><span class="muted small">'+dashE(p.product.name)+' · '+dashE(p.product.rateText||'')+(p.product.until?' · until '+dashE(p.product.until):'')+'</span>':'')+'</span><span class="rate-pa">'+dashPeso(p.php)+'</span><span class="rate-mo '+dashCls(p.pct)+'">+'+(+p.pct).toFixed(2)+'%</span></summary>'+
     '<div class="small">'+dashE(p.rule)+'</div><div class="muted small">About '+dashPeso(p.perYear||0)+' a year after tax · tax so far '+dashPeso(p.taxPaid)+(p.fees?' · fees '+dashPeso(p.fees):'')+'</div></details>').join('')+
@@ -5085,10 +5089,10 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  function tileGuide(g){const v=g.virtual,G=rateGroups(g),best=k=>G.find(x=>x.key===VGROUP[k])?.items[0];
   if(!v||!(v.parts||[]).length){const rows=[['MP2','gov'],['Savings','hysa'],['Time deposit','td']].map(([l,k])=>[l,G.find(x=>x.key===k)?.items[0]]).filter(r=>r[1]);   // before the virtual accounts start: the best rates
    return '<div class="tile-top"><span>💰 Investments</span></div><div class="tile-label muted small">Best rates now · per ₱100k a month</div><div class="tile-rows">'+rows.map(([l,i])=>'<div class="tile-row"><span>'+dashE(l)+'<br><span class="muted tile-best">'+dashE(i.name.replace(/\s*\(.*\)|\s*—.*/g,''))+'</span></span><span>'+(+i.rateNum).toFixed(2)+'%</span><span class="muted">'+dashPeso(perMonth(i))+'</span></div>').join('')+'</div><div class="muted small">Virtual accounts start at Max’s next daily check.</div>'}
-  return '<div class="tile-top"><span>💰 Investments</span></div><div class="tile-label muted small">'+dashPeso(v.start||400000)+' is now</div><div class="tile-total"><b>'+dashPeso(v.total)+'</b><span class="'+dashCls(v.pct)+'">'+(v.pct>=0?'+':'')+(+v.pct).toFixed(2)+'%</span></div>'+
+  return '<div class="tile-top"><span>💰 Investments</span></div><div class="tile-label muted small">'+dashPeso(v.start||500000)+' is now</div><div class="tile-total"><b>'+dashPeso(v.total)+'</b><span class="'+dashCls(v.pct)+'">'+(v.pct>=0?'+':'')+(+v.pct).toFixed(2)+'%</span></div>'+
    '<div class="tile-rows">'+v.parts.map(p=>{const b=best(p.key);return '<div class="tile-row"><span>'+dashE(VSHORT[p.key]||p.name)+(b?'<br><span class="muted tile-best">best '+(+b.rateNum).toFixed(2)+'%</span>':'')+'</span><span>'+dashPeso(p.php)+'</span><span class="'+dashCls(p.pct)+'">+'+(+p.pct).toFixed(2)+'%</span></div>'}).join('')+'</div>'}
  function ratesFull(g){const v=g.virtual,m=g.market||{},G=rateGroups(g);
-  const acc=v&&(v.parts||[]).length?'<section class="pv-sec"><h3>Overview</h3><div class="pv-total"><span class="muted small">'+dashPeso(v.start||400000)+' virtual money (4 × ₱100,000) is now</span><b>'+dashPeso(v.total)+'</b><span class="'+dashCls(v.pct)+'">'+(v.pct>=0?'+':'')+(+v.pct).toFixed(2)+'% since '+dashE(niceD(v.opened||'',1))+'</span></div>'+
+  const acc=v&&(v.parts||[]).length?'<section class="pv-sec"><h3>Overview</h3><div class="pv-total"><span class="muted small">'+dashPeso(v.start||500000)+' virtual money ('+((v.parts||[]).length||5)+' × ₱100,000) is now</span><b>'+dashPeso(v.total)+'</b><span class="'+dashCls(v.pct)+'">'+(v.pct>=0?'+':'')+(+v.pct).toFixed(2)+'% since '+dashE(niceD(v.opened||'',1))+'</span></div>'+
    '<table class="pv-tbl"><thead><tr><th>Account</th><th>Value</th><th>Change</th><th>Best rate now</th></tr></thead><tbody>'+v.parts.map(p=>{const b=G.find(x=>x.key===VGROUP[p.key])?.items[0];return '<tr><td>'+dashE(VSHORT[p.key]||p.name)+'</td><td>'+dashPeso(p.php)+'</td><td class="'+dashCls(p.pct)+'">+'+(+p.pct).toFixed(2)+'%</td><td class="small">'+(b?(+b.rateNum).toFixed(2)+'% '+dashE(b.name.replace(/\s*\(.*\)|\s*—.*/g,'')):'–')+'</td></tr>'}).join('')+'</tbody></table></section>'+
    '<section class="pv-sec"><h3>Investment value</h3>'+v.parts.map(p=>'<details class="pv-strat"><summary><b>'+dashE(p.name)+'</b><span>'+dashPeso(p.php)+'</span></summary>'+
     (p.product?'<div class="small"><b>'+dashE(p.product.name)+'</b> · '+dashE(p.product.rateText||'')+(p.product.until?' · until '+dashE(p.product.until):'')+'</div>':'')+
@@ -5891,9 +5895,6 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    {badge:'SCHEDULE',title:'📅 Schedule & reminders',meta:'secretary · routines',
     lines:[...(dl.length?dl.slice(0,3).map(x=>({text:(x.days<0?'⚠ ':'⏰ ')+x.what+' — '+whenText(x.date),cls:x.days<=7?'miss':''})):['No deadlines in the next 30 days.']),...routines().slice(0,3).map(r=>'🔁 '+r.name+' — 🔥 '+(rstate()[r.id]?.streak||0)+' days')],
     buttons:[['Brief me',run('briefing')],['Today',run('list_schedule',{range:'today'})],['Deadlines',run('deadlines')]]},
-   {badge:'TRAINING',badgeClass:'badge-note',title:'🎯 Training & coaching',meta:'investment · fitness · skills · business · career · life',
-    lines:[...COACH_IDS.map(id=>{const n=coachNote(id);return COACHES[id].icon+' '+COACHES[id].name+(n?' — last session '+whenText(localDate(new Date(n.updatedAt))):' — not started')}),...(skills.length?['Skills: '+skills.map(n=>n.title.replace(/^Skill:\s*/,'')).join(', ')]:['No skills yet — open a note with steps and say “make this a skill”.'])],
-    buttons:[...COACH_IDS.map(id=>[COACHES[id].icon+' '+COACHES[id].name.replace(' coach',''),()=>{const t=coachTalk({coach:id});setSub('',t);speak(t)}]),...skills.slice(0,4).map(n=>['▶ '+n.title.replace(/^Skill:\s*/,''),()=>{const t=walkThrough({name:n.title.replace(/^Skill:\s*/,'')});setSub('',t);speak(t)}])]},
    {badge:'MUSIC',badgeClass:'badge-res',title:'🎵 Music desk',meta:'DJ · YouTube songs · internet radio',
     lines:[MUSIC.mode?'Now playing: '+((MUSIC.list[MUSIC.i]||{}).title||(MUSIC.list[MUSIC.i]||{}).name||MUSIC.q):'Say “play Ben&Ben”, “play some chill music”, or “play jazz radio”.','Songs play in a small player; radio keeps playing with the screen off.','The music turns down by itself while I listen or talk.'],
     buttons:[['🎧 My songs',run('my_songs')],['▶ Chill',run('play_music',{query:'chill lofi mix'})],['📻 OPM radio',run('play_music',{query:'opm',mode:'radio'})],['📻 Jazz radio',run('play_music',{query:'jazz',mode:'radio'})],...(MUSIC.mode?[['⏹ Stop',run('music_control',{op:'stop'})]]:[])]},
@@ -5919,10 +5920,9 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    {badge:'RESEARCH',badgeClass:'badge-res',title:'🔎 Researcher',meta:'your research topics · detailed but simple, short structure, with data',lines:[...(watch.length?['Watching: '+watch.map(t=>t.topic).join(', ')]:['No topics yet — say “watch IMO amendments” or “research …”.']),...(inbox.length?[{text:inbox.length+' finding'+(inbox.length===1?'':'s')+' waiting for you',cls:'miss'}]:[])],
     buttons:[['Check topics now',run('check_watch')],...(inbox.length?[['Findings',run('research_inbox')]]:[])]},
    {badge:'EMAIL',badgeClass:'badge-res',title:'✉️ Email',meta:'inbox manager · replies in your voice (sent only with your yes) · organize · mailing list (when you set one up)',lines:['Deleting moves mail to Trash (recoverable for 30 days) — never permanent.'],buttons:[['Check inbox',run('check_email')]]},
-   {badge:'INVESTMENTS',badgeClass:'badge-note',title:'💰 Investments',meta:'MP2 · high-yield savings · UITF · VUL · bonds · dividend stocks — researched weekly, not financial advice',lines:['Your holdings: not set up yet — tell me what you hold (e.g. “I have ₱50,000 in MP2”).','Each week: current rates, what changed, new perks, catches, sources.']},
-   {badge:'BUSINESS',badgeClass:'badge-note',title:'🏪 Business',meta:'standing by for your business · 10 new simple, boring, earning ideas every week (never repeated)',lines:['Costs and profits in PHP, risks, permits, how to run it while at sea, first steps.']}];
-  const ORDER=['NOTES','RESEARCH','WEBSITES','APPS','SECURITY','TRADING','INVESTMENTS','BUSINESS','SHOPPING','MUSIC','SCHEDULE','EMAIL','TRAINING','ACTIVITY'];
-  const AGB={NOTES:'notes',RESEARCH:'research',WEBSITES:'web',APPS:'apps',SECURITY:'security',TRADING:'trading',INVESTMENTS:'investments',BUSINESS:'business',MUSIC:'music',SCHEDULE:'schedule',EMAIL:'email'};
+   {badge:'INVESTMENTS',badgeClass:'badge-note',title:'💰 Investments',meta:'MP2 · high-yield savings · UITF · VUL · bonds · dividend stocks — researched weekly, not financial advice',lines:['Your holdings: not set up yet — tell me what you hold (e.g. “I have ₱50,000 in MP2”).','Each week: current rates, what changed, new perks, catches, sources.']}];
+  const ORDER=['NOTES','RESEARCH','WEBSITES','APPS','SECURITY','TRADING','INVESTMENTS','SHOPPING','MUSIC','SCHEDULE','EMAIL','ACTIVITY'];
+  const AGB={NOTES:'notes',RESEARCH:'research',WEBSITES:'web',APPS:'apps',SECURITY:'security',TRADING:'trading',INVESTMENTS:'investments',MUSIC:'music',SCHEDULE:'schedule',EMAIL:'email'};
   const info=jget(AG_KEY,null)?.data,allCards=[...depts,...extra],shown=ORDER.map(b=>allCards.find(c=>c.badge===b)).filter(Boolean);
   for(const c of shown){const id=AGB[c.badge];if(!id)continue;const a=info?.agents?.find(x=>x.id===id);
    c.lines=[...(c.lines||[]),{text:'📧 Weekly report: '+(a?a.reportDay:'Sunday')+(a?.lastReport?' · last one '+whenText(localDate(new Date(a.lastReport.at))):' · none yet'),cls:'agent-rep'}];
@@ -6285,7 +6285,8 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   calendar:'<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.6"/>',
   email:'<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/>',
   music:'<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
-  fund:'<path d="M4 20V10M9.5 20V4M15 20v-7M20.5 20V8"/>',
+  fund:'<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/><path d="M6 6l9-3 1.5 3"/>',
+  moderate:'<path d="M4 20V10M9.5 20V4M15 20v-7M20.5 20V8"/>',
   risk:'<path d="M13 2.5L4.5 13.5H11l-1 8L19.5 10H13z"/>',
   vinvest:'<ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5M5 11.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
   investments:'<circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/><path d="M18.5 5.5l-13 13"/>',
@@ -6307,7 +6308,9 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  const deptEl=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
  const deptIc=(id,cls)=>{const d=deptEl('div',cls);d.innerHTML=deptIcon(id);return d};
  // the extra Finance card for the price search (it lives on the phone)
- function deptSubs(id){const d=deptFind(id),subs=((d&&d.subs)||[]).slice();if(id==='finance'&&!subs.some(s=>s.id==='prices'))subs.push({id:'prices',name:'Prices',light:'green',checks:[],info:['Compare store prices for a product, with exact links'],open:'shop',problems:[]});return subs}
+ function deptSubs(id){const d=deptFind(id);return ((d&&d.subs)||[]).filter(s=>s.id!=='prices')}
+ // a sub-department can have its own parts (Finance › Virtual Fund › Moderate, Risk, Investment trade)
+ function deptLocate(subs,id){if(!id)return {};for(const s of subs){if(s.id===id)return {sub:s};const p=(s.parts||[]).find(x=>x.id===id);if(p)return {sub:p,parent:s}}return {}}
  function deptRails(){
   for(const side of ['L','R']){const nav=$('dept'+side);if(!nav)continue;nav.replaceChildren();
    for(const [id,name,mgr,sd] of DEPTS0){if(sd!==side)continue;const d=deptFind(id),b=document.createElement('button');b.dataset.dept=id;b.setAttribute('aria-label',name+(id==='sealex'?' app':' department'));b.innerHTML=deptIcon(id);b.append(deptEl('span','dept-lbl',name),deptEl('span','dept-dot l-'+((d&&d.light)||'grey')));b.onclick=()=>id==='sealex'?openSea():deptShow(id);nav.append(b)}}
@@ -6332,24 +6335,29 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  }
  const plainLine=t=>String(t||'').replace(/^(Analyst|Checker|SEO worker|Photo manager|Content idea|Email \(from Secretary\)):\s*/,'$1 — ');
  function deptHero(icon,title,sub,light,line){
-  const h=deptEl('div','dept-hero');h.append(deptIc(icon,'dept-ic'));const t=deptEl('div');t.append(deptEl('b',null,title),deptEl('small',null,sub));
-  const p=deptEl('span','dept-pill');p.append(deptEl('span','dept-dot l-'+light),deptEl('span',null,line||LIGHT_WORD[light]||''));t.append(p);h.append(t);return h}
+  const h=deptEl('div','dept-hero');h.append(deptIc(icon,'dept-ic'));const t=deptEl('div');t.append(deptEl('b',null,line||LIGHT_WORD[light]||''),deptEl('small',null,sub));
+  h.append(t);h.classList.add('l-'+light+'-hero');return h}
  function deptRows(lines,dots){const box=deptEl('div','dept-box'+(dots==='warn'?' warn':''));for(const l of lines){const r=deptEl('div','dept-row');if(dots)r.append(deptEl('span','dept-dot l-'+(dots==='warn'?'amber':dots)));r.append(deptEl('span',null,plainLine(l)));box.append(r)}return box}
+ function deptKV(lines){const box=deptEl('div','dept-box');for(const l0 of lines){const l=plainLine(l0).replace(/^\s+/,''),m=/^([^:—]{2,40}?)(?::| — )\s*(.+)$/.exec(l);const r=deptEl('div',m?'dept-kv':'dept-row');if(m)r.append(deptEl('span',null,m[1]),deptEl('span',null,m[2]));else r.append(deptEl('span',null,l));box.append(r)}return box}
  function deptActions(list,body){if(!list.length)return;const a=deptEl('div','dept-actions');for(const x of list){const b=deptEl('button','pill',x.label);b.onclick=async()=>{b.disabled=true;try{const res=await postJson(x.path,x.body,30000);b.textContent=res.r.ok?'Done':((res.data&&res.data.error)||'Failed')}catch(e){b.textContent=e.message}await deptRefresh()};a.append(b)}body.append(a)}
+ function deptGlance(list,body,openFn){
+  const g=deptEl('div','dept-icons');
+  for(const s of list){const c=deptEl('button',s.later?'later':'');c.dataset.sub=s.id;c.append(deptIc(s.id,'ic'),deptEl('span','lbl',s.name),deptEl('span','dept-dot l-'+s.light));c.onclick=()=>openFn(s);g.append(c)}
+  body.append(g,deptEl('div','dept-sec','At a glance'));const box=deptEl('div','dept-box');
+  for(const s of list){const r=deptEl('div','dept-ov');r.style.cursor='pointer';r.onclick=()=>openFn(s);r.append(deptIc(s.id,'ic'));const tx=deptEl('div','tx'),b=deptEl('b'),st=deptEl('span','st');st.append(deptEl('span','dept-dot l-'+s.light),deptEl('span',null,s.later?'Later':LIGHT_WORD[s.light]));b.append(deptEl('span',null,s.name),st);tx.append(b);
+   const lines=[s.summary||(s.later?'Later':s.info[0]||'')].concat(s.problems.length?['⚠ '+s.problems[0].replace(/^[^:]*:\s*/,'')]:[]);for(const l of lines.filter(Boolean).slice(0,2))tx.append(deptEl('p',null,plainLine(l)));r.append(tx);box.append(r)}
+  body.append(box)}
  function deptRender(){
   const meta=DEPTS0.find(x=>x[0]===deptOpen)||DEPTS0[0],d=deptFind(meta[0]),body=$('deptBody');body.replaceChildren();
-  const subs=deptSubs(meta[0]),sub=deptSubOpen&&subs.find(s=>s.id===deptSubOpen);
-  $('deptBackLbl').textContent=sub?meta[1]:'Home';$('deptTitle').textContent=sub?sub.name:meta[1];$('deptSub').textContent=sub?meta[1]:'Manager: '+meta[2];
+  const subs=deptSubs(meta[0]),{sub,parent}=deptLocate(subs,deptSubOpen);
+  $('deptBackLbl').textContent=parent?parent.name:sub?meta[1]:'Home';$('deptTitle').textContent=sub?sub.name:meta[1];$('deptSub').textContent=parent?meta[1]+' › '+parent.name:sub?meta[1]:'Manager: '+meta[2];
   const checked=d&&deptData?'checked '+new Date(deptData.at).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'not checked yet';
   if(!sub){
    const probs=(d&&d.problems)||[],light=(d&&d.light)||'grey';
-   body.append(deptHero(meta[0],meta[1],'Manager: '+meta[2]+' · '+checked,light,probs.length?probs.length+' thing'+(probs.length===1?'':'s')+' to look at':LIGHT_WORD[light]));
+   body.append(deptHero(meta[0],meta[1],'Checked '+checked.replace(/^checked /,''),light,probs.length?probs.length+' thing'+(probs.length===1?'':'s')+' to look at':LIGHT_WORD[light]));
    if(probs.length){body.append(deptEl('div','dept-sec','Needs your attention'),deptRows(probs.slice(0,6),'warn'))}
-   body.append(deptEl('div','dept-sec','Sub-departments'));
-   const g=deptEl('div','dept-grid');
-   for(const s of subs){const c=deptEl('button','dept-card'+(s.later?' later':''));c.dataset.sub=s.id;c.append(deptIc(s.id,''),deptEl('b',null,s.name),deptEl('span','dept-line',s.later?'Later':(s.problems[0]?s.problems[0].replace(/^[^:]*:\s*/,''):(s.info[0]||'All good'))),deptEl('span','dept-dot l-'+s.light));
-    c.onclick=()=>{if(meta[0]==='library'&&['research','notes','journal','todo'].includes(s.id)){libOpen(s.id);return}if(s.id==='prices'){deptOpenLink('shop');return}deptSubOpen=s.id;deptRender();try{$('deptScreen').scrollTop=0}catch(_q){maxQuiet(_q,'deptCard')}};g.append(c)}
-   if(!subs.length)body.append(deptEl('p','dept-note','No data yet. Tap “Check now”.'));else body.append(g);
+   const openSub=s=>{if(meta[0]==='library'&&['research','notes','journal','todo'].includes(s.id)){libOpen(s.id);return}deptSubOpen=s.id;deptRender();try{$('deptScreen').scrollTop=0}catch(_q){maxQuiet(_q,'deptCard')}};
+   if(!subs.length)body.append(deptEl('p','dept-note','No data yet. Tap “Check now”.'));else deptGlance(subs,body,openSub);
    if(meta[0]==='library'){
     const a=deptEl('div','dept-actions'),sb=deptEl('button','pill pill-ok','Search the Library');sb.onclick=()=>{libOpen('');libClose();setTimeout(()=>{try{$('notesSearch').focus()}catch(_q){maxQuiet(_q,'libSearch')}},150)};
     const st=deptEl('button','pill','Status of each part');st.onclick=()=>{deptSubOpen='research';deptRender()};a.append(sb,st);body.append(a);
@@ -6361,18 +6369,19 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    body.append(deptEl('p','dept-note','Each sub-department has an Analyst (feeds Max’s brain) and a Guard (checks for errors). They work on their own, so one failing never stops the others.'));
   }else{
    const okN=sub.checks.filter(c=>c.ok).length,bad=sub.checks.filter(c=>!c.ok);
-   body.append(deptHero(sub.id,sub.name,meta[1]+' · '+checked,sub.later?'grey':sub.light,bad.length?bad.length+' check'+(bad.length===1?'':'s')+' to look at':sub.later?'Later':LIGHT_WORD[sub.light]));
+   body.append(deptHero(sub.id,sub.name,(sub.summary?sub.summary+' · ':'')+checked,sub.later?'grey':sub.light,bad.length?bad.length+' check'+(bad.length===1?'':'s')+' to look at':sub.later?'Later':LIGHT_WORD[sub.light]));
    if(sub.open){const a=deptEl('div','dept-actions'),b=deptEl('button','pill pill-ok','Open '+sub.name);b.onclick=()=>deptOpenLink(sub.open);a.append(b);body.append(a)}
    if(bad.length||(sub.actions||[]).length){body.append(deptEl('div','dept-sec','Needs your attention'));if(bad.length)body.append(deptRows(bad.map(c=>c.name+' — '+c.detail),'warn'));deptActions(sub.actions||[],body)}
+   if((sub.parts||[]).length)deptGlance(sub.parts,body,s=>{deptSubOpen=s.id;deptRender();try{$('deptScreen').scrollTop=0}catch(_q){maxQuiet(_q,'deptPart')}});
    const info=sub.info.length?sub.info:['Nothing yet'];
-   body.append(deptEl('div','dept-sec','Summary'),deptRows(info.slice(0,4)));
-   if(info.length>4){const m=deptEl('details','dept-more');m.append(deptEl('summary',null,'More details ('+(info.length-4)+')'),deptRows(info.slice(4)));body.append(m)}
+   body.append(deptEl('div','dept-sec','Key facts'),deptKV(info.slice(0,5)));
+   if(info.length>5){const m=deptEl('details','dept-more');m.append(deptEl('summary',null,'More details ('+(info.length-5)+')'),deptKV(info.slice(5)));body.append(m)}
    if(sub.checks.length){const m=deptEl('details','dept-more');m.append(deptEl('summary',null,'Guard checks — '+okN+' of '+sub.checks.length+' OK'));const box=deptEl('div','dept-box');for(const c of sub.checks){const r=deptEl('div','dept-row');r.append(deptEl('span','dept-dot l-'+(c.grey||sub.later?'grey':c.ok?'green':c.soft?'amber':'red')),deptEl('span',null,c.name+(c.detail?' — '+c.detail:'')));box.append(r)}m.append(box);body.append(m)}
    if(meta[0]==='library'){const a=deptEl('div','dept-actions');for(const s of subs.filter(x=>x.id!==sub.id)){const b=deptEl('button','pill',s.name);b.onclick=()=>{deptSubOpen=s.id;deptRender()};a.append(b)}body.append(deptEl('div','dept-sec','Other parts'),a)}
   }
   const a2=deptEl('div','dept-actions'),r=deptEl('button','pill','Check now');r.onclick=async()=>{r.disabled=true;r.textContent='Checking…';await deptRefresh();r.disabled=false;r.textContent='Check now'};a2.append(r);body.append(a2);
  }
- $('deptBack').onclick=()=>{if(deptSubOpen){deptSubOpen=null;deptRender()}else setSection('home')};
+ $('deptBack').onclick=()=>{if(deptSubOpen){const {parent}=deptLocate(deptSubs(deptOpen),deptSubOpen);deptSubOpen=parent?parent.id:null;deptRender()}else setSection('home')};
  deptRails();setTimeout(()=>{if(apiBase()||workerBase())deptRefresh()},4000);
 
  $('seaHome').onclick=()=>setSection('home');
@@ -6631,9 +6640,9 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   return String(x.text||x.kind||'');
  }
  // ---------- Max's agents: weekly reports (since 10 Nov 2026: one Sunday summary email for all), shown on the phone too ----------
- const AGENTS_UI={notes:['🗂','Notes & Attachments'],research:['🔎','Researcher'],web:['🌐','Websites'],apps:['📱','Apps'],security:['🛡','Security'],trading:['📈','Trading'],investments:['💰','Investments'],business:['🏪','Business'],music:['🎵','Music'],schedule:['📅','Schedule'],email:['✉️','Email']};
+ const AGENTS_UI={notes:['🗂','Notes & Attachments'],research:['🔎','Researcher'],web:['🌐','Websites'],apps:['📱','Apps'],security:['🛡','Security'],trading:['📈','Trading'],investments:['💰','Investments'],music:['🎵','Music'],schedule:['📅','Schedule'],email:['✉️','Email']};
  const AGENT_ALIASES=[[/\b(notes?|librarian|attachments?|fact[- ]?check\w*)\b/,'notes'],[/\bresearch(er)?\b/,'research'],[/\b(web ?sites?|sites?|hobby isle|seo)\b/,'web'],[/\b(apps?|play store|passage planner)\b/,'apps'],[/\b(security|threats?|attacks?)\b/,'security'],
-  [/\b(trading|trades?|paper|stocks?|crypto|forex|strateg(y|ies))\b/,'trading'],[/\b(invest\w*|mp2|savings|uitf|vul|bonds?|dividends?)\b/,'investments'],[/\b(business(es)?|negosyo)\b/,'business'],[/\b(music|songs?)\b/,'music'],[/\b(schedule|calendar|tasks?|reminders?)\b/,'schedule'],[/\b(e-?mails?|inbox|gmail)\b/,'email']];
+  [/\b(trading|trades?|paper|stocks?|crypto|forex|strateg(y|ies))\b/,'trading'],[/\b(invest\w*|mp2|savings|uitf|vul|bonds?|dividends?)\b/,'investments'],[/\b(music|songs?)\b/,'music'],[/\b(schedule|calendar|tasks?|reminders?)\b/,'schedule'],[/\b(e-?mails?|inbox|gmail)\b/,'email']];
  const agentOf=t=>{for(const [re,id] of AGENT_ALIASES)if(re.test(t))return id;return ''};
  const AG_KEY='max_cache_agents';
  async function agentsInfo(fresh){
@@ -6810,7 +6819,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    case 'barge_setting':jset('max_barge',a.details?.on!=='off');return a.details?.on!=='off'?'Voice interrupt is on — say “stop” or just start talking while I speak.':'Voice interrupt is off. Tap the circle to stop me while I speak.';
    case 'whatsapp_draft':return whatsappDraft(a.details||{text:a.query});
    case 'deadlines':return deadlinesSay(a.details||{});
-   case 'show_crew':setSection('crew');return 'Here are my agents: notes and attachments, researcher, websites, apps, security, trading, investments, business, music, schedule and email — plus your coaches. Each has its own workers. Name one and tell them what you need.';
+   case 'show_crew':setSection('home');return 'Your eight departments are on the home screen: Library, Secretary, Finance and SeaLex on the left; Apps, Websites, Advertising and System on the right. Tap one to open it.';
    case 'watch_topic':return watchTopic(a.query||a.details?.topic);
    case 'unwatch_topic':return unwatchTopic(a.query||a.details?.topic);
    case 'check_watch':return await checkWatch(true);
