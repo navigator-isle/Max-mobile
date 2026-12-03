@@ -3220,7 +3220,8 @@ const MARK_TODOS = [
   ["2026-12-06", "Google Play: add Quick Draft's package name to PLAY_APPS (Quick Draft=com.your.package)"],
   ["2026-12-10", "Passage Planner: start the closed test with 12+ testers for 14 days, then tap 'Done: Closed test' in Apps"],
   ["2026-12-10", "Hobby Isle analytics: add CF_ANALYTICS_TOKEN (read-only Cloudflare token) and HOBBY_ZONE_ID to Max's server"],
-  ["2026-12-10", "Email: tell Claude when Max may read and route email again (paused now)"]];
+  ["2026-12-10", "Email: tell Claude when Max may read and route email again (paused now)"],
+  ["2026-12-10", "All about sea: add FB_PAGE_ID and FB_PAGE_TOKEN (page token that can read and manage comments) to Max's server for Facebook numbers and comments"]];
 async function markTodosSeed(env) {
   if ((await srvSetting(env, "mark_todos_v1").catch(() => null)) === "1") return "already added";
   const db = env.MAX_MEMORY, notes = await listNotes(db), now = Date.now();
@@ -3229,6 +3230,49 @@ async function markTodosSeed(env) {
   if (add) { if (n) await db.prepare("UPDATE max_notes SET body = ?, updated_at = ? WHERE id = ?").bind(body + add, now, n.id).run();
     else { const st = upsertNoteStmt(db, {id: "todo-list", title: "To-do list", category: "To-do", tags: ["to-do"], body: add, createdAt: now, updatedAt: now}); if (st) await st.run(); } }
   await srvSetting(env, "mark_todos_v1", "1"); return "added " + MARK_TODOS.length;
+}
+
+// ===== 📣 Advertising department (3 Dec 2026, Mark) =====
+// Facebook pages › All about sea. Max-Social (Mark's own worker) makes and posts; Max watches it, plans the 3 posts a week,
+// suggests content from Library › Research, learns the best time to post, and watches comments. With a Facebook page token
+// on Max's server (FB_PAGE_ID, FB_PAGE_TOKEN) he reads likes, comments and shares himself. Nothing is posted, answered or
+// hidden without Mark's OK.
+const FB = "https://graph.facebook.com/v21.0/";
+const ADV_SPAM = /(https?:\/\/|www\.|dm me|whatsapp|telegram|crypto|forex|invest(ment)? (plan|opportunity)|earn \$|\bbtc\b|click (here|link))/i;
+async function advDaily(env, now = Date.now()) {
+  const S = await setting(env, "adv_state", {}), out = [];
+  // 1) Max-Social: queue, held posts, posts that should have gone out
+  if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) {
+    try { const base = String(env.MAXSOCIAL_URL).replace(/\/+$/, ""), h = {Authorization: "Bearer " + env.MAXSOCIAL_TOKEN};
+      const st = await (await fetch(base + "/api/status", {headers: h, signal: AbortSignal.timeout(12000)})).json();
+      const ps = await (await fetch(base + "/api/posts", {headers: h, signal: AbortSignal.timeout(12000)})).json();
+      const posts = Array.isArray(ps?.posts) ? ps.posts : [];
+      S.social = {at: now, problems: st?.problems || [], warnings: st?.warnings || [], counts: st?.counts || {}, next: (st?.next_posts || []).map(p => ({title: p.title, when: p.when_utc})),
+        titles: posts.map(p => String(p.title || "")).slice(0, 100), late: posts.filter(p => p.status === "scheduled" && p.scheduled_at && Date.parse(p.scheduled_at) < now - 3600e3 && !p.fb_post_id).map(p => p.title)};
+      out.push("Max-Social read");
+    } catch (e) { S.social = {...(S.social || {}), err: String(e.message || e).slice(0, 100), at: now}; }
+  }
+  // 2) Facebook page: engagement per post, best time, comments
+  if (env.FB_PAGE_ID && env.FB_PAGE_TOKEN) {
+    try { const q = new URLSearchParams({fields: "id,message,created_time,permalink_url,shares,reactions.summary(total_count),comments.limit(10){id,message,from,created_time,is_hidden}", limit: "25", access_token: env.FB_PAGE_TOKEN});
+      const d = await (await fetch(FB + env.FB_PAGE_ID + "/posts?" + q, {signal: AbortSignal.timeout(15000)})).json();
+      if (d.error) throw new Error(d.error.message || "Facebook refused");
+      const posts = (d.data || []).map(p => ({id: p.id, at: Date.parse(p.created_time), text: cleanText(p.message || "", 80), likes: p.reactions?.summary?.total_count || 0, comments: (p.comments?.data || []).length, shares: p.shares?.count || 0}));
+      S.page = {at: now, posts: posts.slice(0, 25), likes: posts.reduce((s, p) => s + p.likes, 0), shares: posts.reduce((s, p) => s + p.shares, 0), comments: posts.reduce((s, p) => s + p.comments, 0)};
+      // best time: average engagement by weekday + hour (Manila time), once there are 6 posts or more
+      if (posts.length >= 6) { const g = {}; for (const p of posts) { const t = new Date(p.at + 8 * 3600e3), k = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][t.getUTCDay()] + " " + String(t.getUTCHours()).padStart(2, "0") + ":00"; (g[k] = g[k] || []).push(p.likes + 2 * p.comments + 3 * p.shares); }
+        const best = Object.entries(g).map(([k, v]) => [k, v.reduce((a, b) => a + b, 0) / v.length, v.length]).sort((a, b) => b[1] - a[1]); S.bestTime = best.slice(0, 3).map(([k, avg, n]) => ({slot: k, avg: +avg.toFixed(1), posts: n})); }
+      // comments watcher: questions get a draft answer (waits for OK), spam is suggested for hiding (waits for OK)
+      const seen = new Set((S.comments || []).map(c => c.id)); S.comments = S.comments || [];
+      for (const p of d.data || []) for (const c of p.comments?.data || []) { if (seen.has(c.id) || c.is_hidden || c.from?.id === env.FB_PAGE_ID) continue;
+        const text = cleanText(c.message || "", 300), item = {id: c.id, post: cleanText(p.message || "", 60), from: cleanText(c.from?.name || "Someone", 40), text, at: Date.parse(c.created_time), spam: ADV_SPAM.test(text), question: /\?/.test(text), draft: ""};
+        if (item.question && !item.spam) { try { const g = await brainAsk(env, "You answer questions on a maritime Facebook page for seafarers. Short, correct, friendly; if unsure say the reader should check the official text. No links.", `Post: ${item.post}\nQuestion: ${item.text}\nReply as {"reply": "..."}`, 300); item.draft = cleanText(g?.data?.reply || "", 300); } catch {} }
+        S.comments.unshift(item); }
+      S.comments = S.comments.slice(0, 40); delete S.pageErr; out.push((d.data || []).length + " page posts read");
+    } catch (e) { S.pageErr = String(e.message || e).slice(0, 120); }
+  }
+  await srvSetting(env, "adv_state", JSON.stringify(S));
+  return out.join("; ") || "nothing connected yet";
 }
 
 // ===== 🗓 Secretary department (3 Dec 2026, Mark) =====
@@ -3385,6 +3429,7 @@ async function deptCtx(env) {
   await tryi("guide", async () => await setting(env, "max_invest_guide", null));
   await tryi("apps", async () => await appsState(env));
   await tryi("web", async () => await setting(env, "web_state", {}));
+  await tryi("adv", async () => await setting(env, "adv_state", {}));
   await tryi("scalp", async () => scalpView(await setting(env, "max_scalp", null)));
   await tryi("sec_cal_pending", async () => await setting(env, "sec_cal_pending", []));
   await tryi("sec_email_on", async () => (await srvSetting(env, "sec_email_on")) === "1");
@@ -3510,12 +3555,29 @@ const DEPT_BUILD = {
     });
   },
   async advertising(env, ctx) {
-    let st = null, why = "";
-    if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) { try { const r = await fetch(String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/api/status", {headers: {Authorization: "Bearer " + env.MAXSOCIAL_TOKEN}, signal: AbortSignal.timeout(10000)}); st = r.ok ? await r.json() : null; if (!r.ok) why = "answered " + r.status; } catch (e) { why = String(e.message || e).slice(0, 60); } }
+    const A = ctx.adv || {}, so = A.social, now = ctx.now, notes = ctx.notes || [];
+    let live = null, why = "";
+    if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) { try { const r = await fetch(String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/api/status", {headers: {Authorization: "Bearer " + env.MAXSOCIAL_TOKEN}, signal: AbortSignal.timeout(10000)}); live = r.ok ? await r.json() : null; if (!r.ok) why = "answered " + r.status; } catch (e) { why = String(e.message || e).slice(0, 60); } }
     else why = "add MAXSOCIAL_URL and MAXSOCIAL_TOKEN to Max's server";
-    const probs = Array.isArray(st?.problems) ? st.problems : [];
-    return [deptSub("allaboutsea", "All about sea", [dc("Max-Social reachable", !!st, st ? "yes" : why, {soft: !env.MAXSOCIAL_URL}), ...probs.slice(0, 5).map(p => dc("Problem", false, typeof p === "string" ? p : (p.text || p.problem || JSON.stringify(p)) + (p.fix ? " — fix: " + p.fix : "")))],
-      [st ? JSON.stringify(st.counts || st.posts || "").slice(0, 160) : "", "Workers: SEO, content creator, fact checker, comments watcher, best-time finder", "You approve every post on the review page", ...(ctx.mail_advertising || []).slice(0, 4).map(m => "Email (from Secretary): " + m.subject)], env.MAXSOCIAL_URL ? "url:" + String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/review" : "")];
+    const probs = Array.isArray(live?.problems) ? live.problems : [], counts = live?.counts || so?.counts || {};
+    const next7 = (live?.next_posts || so?.next || []).filter(p => Date.parse(p.when_utc || p.when) - now < 7 * 864e5).length, slots = Math.max(0, 3 - next7);
+    const used = (so?.titles || []).map(t => t.toLowerCase());
+    const ideas = notes.filter(n => /^Maritime › (IMO|ILO)/.test(n.category || "")).map(n => String(n.title || "").split(" — ")[0]).filter(t => t && !used.some(u => u.includes(t.toLowerCase()))).slice(0, 6);
+    const checks = [dc("Max-Social reachable", !!live, live ? "yes" : why, {soft: !env.MAXSOCIAL_URL}), ...probs.slice(0, 5).map(p => dc("Max-Social problem", false, typeof p === "string" ? p : (p.text || p.problem || JSON.stringify(p)) + (p.fix ? " — fix: " + p.fix : ""))),
+      dc("No posts held", !(counts.held > 0), (counts.held || 0) + " held (a fact did not match)", {soft: true}), dc("Scheduled posts went out", !(so?.late || []).length, (so?.late || []).length ? "late: " + so.late.join(", ") : "none late"),
+      dc("3 posts planned for the next 7 days", slots === 0, next7 + " planned", {soft: true})];
+    if (env.FB_PAGE_ID && env.FB_PAGE_TOKEN) checks.push(dc("Facebook page token works", !A.pageErr, A.pageErr || "yes"));
+    const waitC = (A.comments || []).filter(c => !c.done && (c.question || c.spam));
+    const info = [
+      (counts.pending ? counts.pending + " post(s) wait for your approval on the review page" : "No posts waiting for approval"), slots ? `Post calendar: ${slots} slot(s) free this week — ideas from Library › Research: ${ideas.slice(0, 4).join(", ") || "none yet"}` : "Post calendar: this week is full (3 posts)",
+      A.page ? `Last 25 posts: ${A.page.likes} reactions, ${A.page.comments} comments, ${A.page.shares} shares` : (env.FB_PAGE_ID ? "Facebook numbers: first read tomorrow morning" : "Facebook numbers: add FB_PAGE_ID and FB_PAGE_TOKEN (page token) to Max's server"),
+      A.bestTime ? "Best time to post: " + A.bestTime.map(b => b.slot + " (" + b.posts + " posts)").join(", ") : "Best time to post: learned after 6 posts",
+      ...waitC.map(c => (c.spam ? "Looks like spam" : "Question") + ` from ${c.from}: “${c.text.slice(0, 100)}”` + (c.draft ? ` — draft answer: “${c.draft}”` : "")),
+      "Workers: SEO, content creator, fact checker (2+ websites, 1 official), comments watcher, best-time finder", "You approve every post; Max never posts, answers or hides by himself",
+      ...(ctx.mail_advertising || []).slice(0, 3).map(m => "Email (from Secretary): " + m.subject)];
+    const sub = deptSub("allaboutsea", "All about sea", checks, info, env.MAXSOCIAL_URL ? "url:" + String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/review" : "");
+    sub.actions = waitC.flatMap(c => [...(c.draft ? [{label: "Post answer to " + c.from, path: "/api/advertising/comment", body: {id: c.id, action: "reply"}}] : []), ...(c.spam ? [{label: "Hide spam from " + c.from, path: "/api/advertising/comment", body: {id: c.id, action: "hide"}}] : []), {label: "Skip", path: "/api/advertising/comment", body: {id: c.id, action: "skip"}}]);
+    return [sub];
   },
   system(env, ctx) {
     const meter = ctx.meter || [], failing = meter.filter(m => m.status === "failing"), resting = meter.filter(m => m.status === "resting");
@@ -3568,6 +3630,7 @@ async function genoDaily(env) {
   try { await finInvoices(env); } catch {}
   try { await appsDaily(env); } catch {}
   try { await markTodosSeed(env); } catch {}
+  try { await advDaily(env); } catch {}
   try { await libChecker(env); } catch {}
   try { await libFinanceChecker(env); } catch {}
   try { await libLeadAnalyst(env); } catch {}
@@ -5785,7 +5848,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -6175,6 +6238,17 @@ export default {
       if (b.action === "send") { if (!it.raw) return json({error: "Too big to keep — ask Max to send it again."}, 400, origin, env); await gmailSend(env, it.raw, "user"); }
       await srvSetting(env, "sec_outbox", JSON.stringify(box.filter(x => x.id !== it.id)));
       return json({ok: true, done: b.action === "send" ? "sent" : "discarded"}, 200, origin, env);
+    }
+    if (url.pathname === "/api/advertising/comment" && request.method === "POST") {
+      let b = {}; try { b = await request.json(); } catch {}
+      const S = await setting(env, "adv_state", {}), c = (S.comments || []).find(x => x.id === b.id);
+      if (!c) return json({error: "That comment is gone."}, 404, origin, env);
+      if ((b.action === "reply" || b.action === "hide") && !(env.FB_PAGE_ID && env.FB_PAGE_TOKEN)) return json({error: "Add FB_PAGE_ID and FB_PAGE_TOKEN to Max's server first."}, 400, origin, env);
+      if (b.action === "reply") { const r = await fetch(FB + c.id + "/comments", {method: "POST", body: new URLSearchParams({message: c.draft, access_token: env.FB_PAGE_TOKEN})}); const d = await r.json(); if (d.error) return json({error: "Facebook: " + d.error.message}, 502, origin, env); c.done = "answered"; }
+      else if (b.action === "hide") { const r = await fetch(FB + c.id, {method: "POST", body: new URLSearchParams({is_hidden: "true", access_token: env.FB_PAGE_TOKEN})}); const d = await r.json(); if (d.error) return json({error: "Facebook: " + d.error.message}, 502, origin, env); c.done = "hidden"; }
+      else c.done = "skipped";
+      await srvSetting(env, "adv_state", JSON.stringify(S));
+      return json({ok: true, done: c.done}, 200, origin, env);
     }
     if (url.pathname === "/api/apps/update" && request.method === "POST") {
       let b = {}; try { b = await request.json(); } catch {}
