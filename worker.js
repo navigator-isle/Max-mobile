@@ -3044,6 +3044,77 @@ async function libLeadAnalyst(env) {
   return "brief written";
 }
 
+// ===== ⚡ Risk trade: crypto scalping desk (3 Dec 2026, Mark chose "trade anyway, virtual") =====
+// Tested on 30 days of real 1-second Binance prices (BTC, ETH, SOL, Nov 2026): NO rule made money after fees (0.1% a side).
+// Mark chose to run the least-bad rule anyway with virtual money to watch it. Rule: buy when the price breaks the high of the
+// last 15 minutes on 3× normal volume; strict cut-loss; a trailing stop rides the winner; out after 1 hour at most.
+// Every 20 minutes Max replays the real 1-second prices since the last run, so it trades on true second-by-second data.
+const SCALP_FEE = 0.0011;   // 0.1% Binance fee + 0.01% slippage, each side
+const SCALP_COINS = {BTC: {sym: "BTCUSDT", php: 25000, sl: 0.002, tr: 0.01}, ETH: {sym: "ETHUSDT", php: 25000, sl: 0.0035, tr: 0.006}};
+const SCALP_N = 900, SCALP_VOLK = 3, SCALP_TOUT = 3600;
+const SCALP_TEST = "Tested 1–30 Nov 2026 on real 1-second prices: BTC lost 9% and ETH lost 11% on the last 10 days (after fees). Expect losses — this desk is for watching.";
+async function scalpKlines(sym, interval, startMs, limit) {
+  const u = "https://data-api.binance.vision/api/v3/klines?" + new URLSearchParams({symbol: sym, interval, limit: String(limit), ...(startMs ? {startTime: String(startMs)} : {})});
+  const r = await fetch(u, {headers: {"User-Agent": UA}, signal: AbortSignal.timeout(12000)}); if (!r.ok) throw new Error("Binance " + r.status);
+  return (await r.json()).map(k => ({t: +k[0], h: +k[2], l: +k[3], c: +k[4], v: +k[5]}));
+}
+function scalpReplay(C, cfg, bars, seedHigh, seedVolPerSec, fx, J) {
+  // seedHigh: highs of the 900 seconds before the first bar; seedVolPerSec: normal volume per second (last hour)
+  const hi = seedHigh.slice(-SCALP_N), v60 = []; let vsum = 0;
+  for (const b of bars) {
+    const prevHigh = hi.length ? Math.max(...hi) : Infinity;
+    if (C.pos) {
+      const P = C.pos; P.top = Math.max(P.top, b.h);
+      const stop = Math.max(P.entry * (1 - cfg.sl), P.top * (1 - cfg.tr)), late = b.t - P.at >= SCALP_TOUT * 1000;
+      if (b.l <= stop || late) {
+        const x = b.l <= stop ? stop : b.c, got = P.qty * x * (1 - SCALP_FEE), r = got / P.cost - 1;
+        C.cash += got; C.trades++; if (r > 0) C.wins++;
+        J({coin: C.coin, kind: "SELL", at: b.t, px: x, pct: +(r * 100).toFixed(2), php: Math.round((got - P.cost) * fx),
+          why: b.l <= stop ? (stop > P.entry * (1 - cfg.sl) + 1e-9 ? "trailing stop: the winner gave back " + (cfg.tr * 100).toFixed(1) + "% from its top" : "cut-loss at −" + (cfg.sl * 100).toFixed(2) + "%") : "time stop: 1 hour without a stop hit",
+          result: (r > 0 ? "gain " : "loss ") + (r * 100).toFixed(2) + "% after fees" + (r > 0 ? "" : " — fees (0.22% a round trip) are bigger than most 1-second moves")});
+        C.pos = null;
+      }
+    } else if (b.c > prevHigh && vsum / 60 > SCALP_VOLK * seedVolPerSec && v60.length >= 60 && C.cash > 10) {
+      const cost = C.cash, qty = cost * (1 - SCALP_FEE) / b.c;
+      C.pos = {entry: b.c, qty, cost, top: b.h, at: b.t}; C.cash = 0;
+      J({coin: C.coin, kind: "BUY", at: b.t, px: b.c, php: Math.round(cost * fx), why: `price broke the 15-minute high (${prevHigh}) with ${(vsum / 60 / seedVolPerSec).toFixed(1)}× normal volume`,
+        plan: `cut-loss ${(b.c * (1 - cfg.sl)).toFixed(2)} (−${(cfg.sl * 100).toFixed(2)}%), trailing stop ${(cfg.tr * 100).toFixed(1)}% below the top, out after 1 hour`});
+    }
+    hi.push(b.h); if (hi.length > SCALP_N) hi.shift();
+    v60.push(b.v); vsum += b.v; if (v60.length > 60) vsum -= v60.shift();
+    C.lastT = b.t;
+  }
+}
+async function scalpStep(env, now = Date.now()) {
+  if (!env.MAX_MEMORY) return "no database";
+  const S = await setting(env, "max_scalp", null) || {v: 1, opened: pD(now), coins: {}, journal: [], jid: 0};
+  let fx = 58; try { const P = await paperLoad(env); fx = P.usdphp || fx; } catch {}
+  const J = e => { e.id = ++S.jid; S.journal.push(e); if (S.journal.length > 400) S.journal.splice(0, S.journal.length - 400); };
+  const out = [];
+  for (const [coin, cfg] of Object.entries(SCALP_COINS)) {
+    try {
+      const C = S.coins[coin] = S.coins[coin] || {coin, cash: cfg.php / fx, startPhp: cfg.php, start: cfg.php / fx, pos: null, lastT: 0, trades: 0, wins: 0};
+      let from = C.lastT ? C.lastT + 1000 : now - 1200e3;
+      if (now - from > 2000e3) { out.push(coin + ": skipped a gap of " + Math.round((now - from) / 60e3) + " min"); from = now - 1200e3; }
+      const m1 = await scalpKlines(cfg.sym, "1m", from - 3600e3, 60);
+      const seedVol = m1.reduce((s, k) => s + k.v, 0) / Math.max(1, m1.length * 60), seedHigh = m1.slice(-15).flatMap(k => Array(60).fill(k.h));
+      let bars = await scalpKlines(cfg.sym, "1s", from, 1000);
+      if (bars.length === 1000) bars = bars.concat(await scalpKlines(cfg.sym, "1s", bars[999].t + 1000, 1000));
+      bars = bars.filter(b => b.t >= from && b.t < now - 1000);
+      scalpReplay(C, cfg, bars, seedHigh, seedVol || 1e-9, fx, J);
+      const last = bars.length ? bars[bars.length - 1].c : null; if (last) C.lastPx = last;
+      out.push(`${coin}: ${bars.length} s replayed`);
+    } catch (e) { out.push(coin + ": " + String(e.message || e).slice(0, 60)); S.error = {at: now, text: String(e.message || e).slice(0, 120)}; }
+  }
+  S.fx = fx; S.lastRun = now; await srvSetting(env, "max_scalp", JSON.stringify(S));
+  return out.join("; ");
+}
+function scalpView(S) {
+  if (!S) return null; const fx = S.fx || 58;
+  const coins = Object.values(S.coins || {}).map(C => { const val = C.pos ? C.pos.qty * (C.lastPx || C.pos.entry) : C.cash; return {coin: C.coin, php: Math.round(val * fx), pct: +((val / C.start - 1) * 100).toFixed(2), trades: C.trades, wins: C.wins, open: !!C.pos}; });
+  return {coins, total: coins.reduce((s, c) => s + c.php, 0), journal: (S.journal || []).slice(-8).reverse(), lastRun: S.lastRun, test: SCALP_TEST};
+}
+
 // ===== 🗓 Secretary department (3 Dec 2026, Mark) =====
 // Works on its own (its own hour, no AI): reads the inbox headers, routes mail to departments, finds deadlines, follow-ups,
 // checks calendar clashes, puts collected dates in the Calendar, and every email Max sends passes the Outbox gatekeeper.
@@ -3196,6 +3267,7 @@ async function deptCtx(env) {
   for (const k of ["sec_mail_log", "sec_followups", "sec_outbox", "sec_clashes", "fin_invoices"]) await tryi(k, async () => await setting(env, k, []));
   for (const k of ["mail_apps", "mail_websites", "mail_advertising"]) await tryi(k, async () => await setting(env, k, []));
   await tryi("guide", async () => await setting(env, "max_invest_guide", null));
+  await tryi("scalp", async () => scalpView(await setting(env, "max_scalp", null)));
   await tryi("sec_cal_pending", async () => await setting(env, "sec_cal_pending", []));
   await tryi("sec_email_on", async () => (await srvSetting(env, "sec_email_on")) === "1");
   await tryi("sec_senders", async () => await setting(env, "sec_senders", {}));
@@ -3251,7 +3323,11 @@ const DEPT_BUILD = {
     const rates = (g?.cats || []).flatMap(c => [(c.title || c.key) + " (checked " + (c.checked || "–") + "):", ...(c.items || []).slice(0, 3).map((x, n) => "  " + (n + 1) + ". " + x.name + " — " + x.rate)]);
     return [
       deptSub("fund", "Virtual Fund", [dc("Fund Manager ran recently", !S || !last || now - last < 3 * 864e5, last ? "last step " + dayAgo(last, now) + " day(s) ago" : "no step yet", {soft: true}), dc("Trading data readable", !!S, S ? "yes" : ctx.err_paper || "no")],
-        ["Moderate trade (₱" + PAPER_START.toLocaleString("en-US") + "):", ...desks, "Risk trade (scalping): crypto first — being built", "Every trade keeps its reason (rationale card); the Analyst compares each desk with simply holding"], "dash:paper"),
+        ["Moderate trade (₱" + PAPER_START.toLocaleString("en-US") + "):", ...desks, "Every trade keeps its reason (rationale card); the Analyst compares each desk with simply holding"], "dash:paper"),
+      (() => { const X = ctx.scalp, now2 = ctx.now;
+        return deptSub("risk", "Risk trade (scalping)", [dc("Ran in the last hour", !X || now2 - (X.lastRun || 0) < 3600e3, X ? Math.round((now2 - X.lastRun) / 60e3) + " min ago" : "first run within 20 minutes", {soft: true})],
+          [SCALP_TEST, "Crypto first (1-second prices): BTC and ETH, ₱25,000 each. Other markets (one-minute data) come later.", ...(X ? X.coins.map(c => `${c.coin}: ₱${c.php.toLocaleString("en-US")} (${c.pct >= 0 ? "+" : ""}${c.pct}%), ${c.trades} trades, ${c.wins} wins${c.open ? ", in a trade now" : ""}`) : []),
+           ...(X ? X.journal.slice(0, 6).map(e => `${new Date(e.at).toISOString().slice(5, 16).replace("T", " ")} ${e.coin} ${e.kind} ${e.px}${e.pct != null ? " (" + e.pct + "%)" : ""} — ${e.why}`) : [])], ""); })(),
       deptSub("vinvest", "Virtual investments", [dc("Virtual investments readable", V !== undefined, V ? "yes" : "not opened yet", {soft: !V})],
         ["₱100,000 each, best income only; gains show only when credited:", ...vb], "dash:guide"),
       deptSub("investments", "Investments (rates)", [dc("Researcher checked rates in the last 2 days", !g?.checked || (now - Date.parse(g.checked)) < 3 * 864e5, g?.checked ? "last " + g.checked : "not yet", {soft: true})],
@@ -5509,13 +5585,14 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
     if (env.MAX_MEMORY) ctx.waitUntil(ensureSchema(env.MAX_MEMORY).then(() => seedNotes(env)).then(() => seedTradingNotesV2(env)).catch(e => console.log("seed failed:", e.message)));
     if (env.MAX_MEMORY) ctx.waitUntil(srvSetting(env, "max_srv_last_cron", JSON.stringify({cron: event?.cron || "?", at: new Date().toISOString()})).catch(() => {}));
     // The 10-minute trigger only runs reports he asked for "now" (one agent per run, so each stays within Cloudflare's limits).
+    if (event && event.cron && event.cron !== "45 * * * *" && env.MAX_MEMORY) ctx.waitUntil(scalpStep(env, event.scheduledTime).then(r => console.log("scalp:", r)).catch(e => console.log("scalp failed:", e.message)));   // risk-trade desk every 20 minutes
     if (event && event.cron && event.cron !== "45 * * * *") { if (env.MAX_MEMORY) ctx.waitUntil(brainCron(env, event.scheduledTime).then(r => console.log("brain:", r)).catch(e => console.log("brain failed:", e.message))); ctx.waitUntil(agentsCatchup(env, 1, event.scheduledTime).then(r => { if (r) console.log("catch-up:", r); }).catch(e => console.log("catch-up failed:", e.message))); return; }
     ctx.waitUntil(agentsCatchup(env, 4, event && event.scheduledTime).then(r => { if (r) console.log("catch-up:", r); }).catch(e => console.log("catch-up failed:", e.message)));
     ctx.waitUntil(agentsCron(env, event && event.scheduledTime).then(r => { if (r !== "nothing due") console.log("agents:", r); }).catch(e => console.log("agents failed:", e.message)));
