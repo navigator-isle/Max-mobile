@@ -2837,6 +2837,7 @@ async function sxReadImoPage(item) {
 }
 async function sxAsk(env, items) {
   const list = items.map((it, i) => `#${i}: ${it.title}\n${(it.text + " " + (it.body || "")).slice(0, 600)}`).join("\n\n");
+  if (!(await aiAllow(env, "sealex"))) return [];   // Brain system budget
   const r = await brainAsk(env, "You summarise maritime regulation news for a ship officer (Philippines). Use ONLY the text given. Never invent dates, numbers or entry-into-force dates.",
     `For each item say whether it concerns maritime rules, regulation, inspections, certification, crew or compliance for merchant ships. Reply as {"items":[{"i":0,"relevant":true,"lead":"1-2 plain sentences","points":["up to 3 short facts from the text"],"onboard":["up to 2 short things a ship officer should do or know, only if the text says so"],"status":"in force|adopted|pending|guidance"}]}.\n\n${list}`, 3000);
   return r.data && Array.isArray(r.data.items) ? r.data.items : [];
@@ -3151,7 +3152,7 @@ async function playSync(env, id, a, st) {
   const seen = new Set((st.reviews || []).map(x => x.id)); st.reviews = st.reviews || [];
   for (const x of rv.reviews || []) { if (seen.has(x.reviewId)) continue; const c = x.comments?.[0]?.userComment || {}, dev = x.comments?.find(k => k.developerComment);
     const item = {id: x.reviewId, at: Date.now(), author: cleanText(x.authorName || "A user", 60), stars: c.starRating || 0, text: cleanText(c.text || "", 400), answered: !!dev, draft: ""};
-    if (!item.answered && item.text) { try { const g = await brainAsk(env, "You write short, polite replies from a solo app developer to Google Play reviews. Plain words, under 350 characters, no promises of dates, thank the user, address their exact point.", `App: ${a.name}. Review (${item.stars} stars): ${item.text}\nReply as {"reply": "..."}`, 400); item.draft = cleanText(g?.data?.reply || "", 350); } catch {} }
+    if (!item.answered && item.text && await aiAllow(env, "apps")) { try { const g = await brainAsk(env, "You write short, polite replies from a solo app developer to Google Play reviews. Plain words, under 350 characters, no promises of dates, thank the user, address their exact point.", `App: ${a.name}. Review (${item.stars} stars): ${item.text}\nReply as {"reply": "..."}`, 400); item.draft = cleanText(g?.data?.reply || "", 350); } catch {} }
     st.reviews.unshift(item); }
   st.reviews = st.reviews.slice(0, 40);
   // crash rate over the last full day (Android vitals)
@@ -3197,7 +3198,7 @@ async function webWeekly(env) {
         if (!r.ok) photo.push("Broken picture: " + new URL(src).pathname); else if (len > 400e3) photo.push("Heavy picture (" + Math.round(len / 1024) + " KB): " + new URL(src).pathname + " — compress it or use WebP"); } catch {} }
       st.seo = seo.slice(0, 30); st.photo = photo.slice(0, 30); st.checked = pick.length; st.at = Date.now(); st.titles = titles.filter(Boolean);
       // content worker: a few topic ideas a week (one small AI call; nothing is written on the site)
-      try { const g = await brainAsk(env, "You suggest blog topics for a hobby affiliate website. Plain words, specific, no dates you are not sure of.", `Website: ${w.name}. Some current page titles: ${st.titles.slice(0, 8).join(" | ")}.\nSuggest 5 new page ideas people search for that fit this site and are not already covered. Reply as {"ideas": ["..."]}.`, 600);
+      if (await aiAllow(env, "websites")) try { const g = await brainAsk(env, "You suggest blog topics for a hobby affiliate website. Plain words, specific, no dates you are not sure of.", `Website: ${w.name}. Some current page titles: ${st.titles.slice(0, 8).join(" | ")}.\nSuggest 5 new page ideas people search for that fit this site and are not already covered. Reply as {"ideas": ["..."]}.`, 600);
         if (Array.isArray(g?.data?.ideas)) st.ideas = g.data.ideas.map(x => cleanText(String(x), 140)).slice(0, 5); } catch {}
       // analytics (only when Mark adds a read-only Cloudflare token)
       const zone = env[w.zone]; if (env.CF_ANALYTICS_TOKEN && zone) { try {
@@ -3266,13 +3267,55 @@ async function advDaily(env, now = Date.now()) {
       const seen = new Set((S.comments || []).map(c => c.id)); S.comments = S.comments || [];
       for (const p of d.data || []) for (const c of p.comments?.data || []) { if (seen.has(c.id) || c.is_hidden || c.from?.id === env.FB_PAGE_ID) continue;
         const text = cleanText(c.message || "", 300), item = {id: c.id, post: cleanText(p.message || "", 60), from: cleanText(c.from?.name || "Someone", 40), text, at: Date.parse(c.created_time), spam: ADV_SPAM.test(text), question: /\?/.test(text), draft: ""};
-        if (item.question && !item.spam) { try { const g = await brainAsk(env, "You answer questions on a maritime Facebook page for seafarers. Short, correct, friendly; if unsure say the reader should check the official text. No links.", `Post: ${item.post}\nQuestion: ${item.text}\nReply as {"reply": "..."}`, 300); item.draft = cleanText(g?.data?.reply || "", 300); } catch {} }
+        if (item.question && !item.spam && await aiAllow(env, "advertising")) { try { const g = await brainAsk(env, "You answer questions on a maritime Facebook page for seafarers. Short, correct, friendly; if unsure say the reader should check the official text. No links.", `Post: ${item.post}\nQuestion: ${item.text}\nReply as {"reply": "..."}`, 300); item.draft = cleanText(g?.data?.reply || "", 300); } catch {} }
         S.comments.unshift(item); }
       S.comments = S.comments.slice(0, 40); delete S.pageErr; out.push((d.data || []).length + " page posts read");
     } catch (e) { S.pageErr = String(e.message || e).slice(0, 120); }
   }
   await srvSetting(env, "adv_state", JSON.stringify(S));
   return out.join("; ") || "nothing connected yet";
+}
+
+// ===== ⚙ System department (3 Dec 2026, Mark): GENO — Chief Guard, Brain system, Backup, Chief Analyst =====
+// Brain system: a daily AI budget per department, so the free AIs stay free for what matters most (notes first, trading second).
+const AI_BUDGET = {sealex: 6, apps: 10, websites: 2, advertising: 10};   // AI calls a day for the department jobs; notes and trading are not capped here
+async function aiAllow(env, dept) {
+  const day = new Date().toISOString().slice(0, 10), U = await setting(env, "ai_budget", {}); if (U.day !== day) { U.day = day; U.used = {}; }
+  const used = U.used[dept] || 0, cap = AI_BUDGET[dept] ?? 5; if (used >= cap) return false;
+  U.used[dept] = used + 1; await srvSetting(env, "ai_budget", JSON.stringify(U)); return true;
+}
+// Chief Guard: one register of every problem. Errors are reported at once; warnings only after 3 days in a row.
+async function chiefGuard(env, st, now = Date.now()) {
+  const R = await setting(env, "chief_register", {}), day = new Date(now).toISOString().slice(0, 10), seen = new Set(), report = [];
+  for (const d of st.depts) for (const s of d.subs) for (const c of s.checks || []) {
+    if (c.ok || s.later) continue;
+    const key = d.id + "|" + s.id + "|" + c.name, text = `${d.name} › ${s.name}: ${c.name} — ${c.detail}`; seen.add(key);
+    const r = R[key] || {first: day, days: 0, last: ""};
+    if (r.last !== day) r.days = r.last === new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10) ? r.days + 1 : 1;
+    r.last = day; r.text = text; r.hard = !c.soft;
+    if (!r.reported && (r.hard || r.days >= 3)) { r.reported = day; report.push(r); }
+    R[key] = r;
+  }
+  for (const k of Object.keys(R)) if (!seen.has(k)) delete R[k];   // fixed problems leave the register
+  await srvSetting(env, "chief_register", JSON.stringify(R));
+  for (const r of report) await logAct(env, {dept: "guard", kind: "chief guard", text: r.text.slice(0, 200), detail: r.hard ? "error" : "warning for " + r.days + " days in a row", source: "geno"}).catch(() => {});
+  // email only when Mark has switched email back on (paused since 3 Dec 2026); Guard errors are one of his four email kinds
+  if (report.length && (await srvSetting(env, "sec_email_on").catch(() => null)) === "1" && env.MAX_OWNER_EMAIL) {
+    try { const subject = "⚠ Max Chief Guard: " + report[0].text.slice(0, 70) + (report.length > 1 ? " (+" + (report.length - 1) + " more)" : "");
+      const raw = ["To: " + String(env.MAX_OWNER_EMAIL).trim(), "Subject: =?UTF-8?B?" + btoa(unescape(encodeURIComponent(subject))) + "?=", "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "", ...report.map(r => (r.hard ? "ERROR: " : "WARNING (" + r.days + " days): ") + r.text)].join("\r\n");
+      await gmailSend(env, raw, "guard"); } catch {} }
+  return report.length;
+}
+// Backup: a weekly count of what is kept. A big drop (notes or memories down by 20% or more) is an error — restore from
+// Cloudflare's database copies (D1 Time Travel) or the last "Download all".
+async function backupCheck(env, now = Date.now()) {
+  const db = env.MAX_MEMORY, c = async q => ((await db.prepare(q).first().catch(() => null)) || {}).n || 0;
+  const cur = {at: now, notes: await c("SELECT COUNT(*) n FROM max_notes WHERE deleted = 0"), memories: await c("SELECT COUNT(*) n FROM max_memories WHERE deleted = 0"), settings: await c("SELECT COUNT(*) n FROM max_settings")};
+  const B = await setting(env, "backup_state", {history: []}), last = B.history[0];
+  cur.drop = !!last && ((last.notes > 10 && cur.notes < last.notes * 0.8) || (last.memories > 10 && cur.memories < last.memories * 0.8));
+  if (!last || now - last.at > 6.5 * 864e5 || cur.drop) B.history.unshift(cur);
+  B.history = B.history.slice(0, 12); B.lastCheck = cur; await srvSetting(env, "backup_state", JSON.stringify(B));
+  return cur.drop ? "DROP" : "ok";
 }
 
 // ===== 🗓 Secretary department (3 Dec 2026, Mark) =====
@@ -3430,6 +3473,7 @@ async function deptCtx(env) {
   await tryi("apps", async () => await appsState(env));
   await tryi("web", async () => await setting(env, "web_state", {}));
   await tryi("adv", async () => await setting(env, "adv_state", {}));
+  for (const k of ["chief_register", "ai_budget", "backup_state"]) await tryi(k, async () => await setting(env, k, {}));
   await tryi("scalp", async () => scalpView(await setting(env, "max_scalp", null)));
   await tryi("sec_cal_pending", async () => await setting(env, "sec_cal_pending", []));
   await tryi("sec_email_on", async () => (await srvSetting(env, "sec_email_on")) === "1");
@@ -3580,15 +3624,21 @@ const DEPT_BUILD = {
     return [sub];
   },
   system(env, ctx) {
-    const meter = ctx.meter || [], failing = meter.filter(m => m.status === "failing"), resting = meter.filter(m => m.status === "resting");
+    const meter = ctx.meter || [], failing = meter.filter(m => m.status === "failing"), resting = meter.filter(m => m.status === "resting"), now = ctx.now;
+    const reg = Object.values(ctx.chief_register || {}), B = ctx.backup_state || {}, lc = B.lastCheck, U = ctx.ai_budget || {};
     return [
-      deptSub("chiefguard", "Chief Guard", [dc("Daily Guard ran", !ctx.guard || ctx.now - (ctx.guard.at || 0) < 2 * 864e5, ctx.guard ? dayAgo(ctx.guard.at, ctx.now) + " day(s) ago" : "not yet", {soft: !ctx.guard})],
-        [(ctx.guard?.problems || []).length + " problem(s) in the last daily check", "Errors are emailed through the Outbox; warnings only after 3 days"], "dash:status"),
+      deptSub("chiefguard", "Chief Guard", [dc("Daily Guard ran", !ctx.guard || now - (ctx.guard.at || 0) < 2 * 864e5, ctx.guard ? dayAgo(ctx.guard.at, now) + " day(s) ago" : "not yet", {soft: !ctx.guard}),
+        dc("No open errors in any department", !reg.some(r => r.hard), reg.filter(r => r.hard).length + " error(s)", {soft: true})],
+        [reg.length ? reg.length + " open problem(s) in the register:" : "Register: no open problems", ...reg.sort((a, b) => b.hard - a.hard || b.days - a.days).slice(0, 12).map(r => (r.hard ? "ERROR " : "warning ") + r.text + " (" + r.days + " day" + (r.days === 1 ? "" : "s") + ")"),
+         "Errors are reported at once, warnings after 3 days in a row; emails only when email is switched back on", "Lessons: each fix is saved in Max's lessons so it does not happen again"], "dash:status"),
       deptSub("brain", "Brain system", [dc("At least one AI working", !meter.length || meter.some(m => m.status === "ok" || m.status === "idle"), meter.map(m => m.label + ": " + m.status).join(", ") || "no meter"), dc("No AI failing", !failing.length, failing.map(m => m.label).join(", ") || "none", {soft: true})],
-        [resting.length ? "Resting: " + resting.map(m => m.label).join(", ") : "", "Budget: notes first, trading second, everything else small"], "brain"),
-      deptSub("backup", "Backup", [dc("Notes readable for backup", !!ctx.notes, ctx.notes ? ctx.notes.length + " notes" : "no")], ["Cloudflare keeps database copies", "Download everything: ⚙ Settings → Download all", "No backup email (your rule)"], ""),
-      deptSub("chiefanalyst", "Chief Analyst", [dc("Digest written in the last 2 days", !ctx.digestAt || ctx.now - ctx.digestAt < 2 * 864e5, ctx.digestAt ? dayAgo(ctx.digestAt, ctx.now) + " day(s) ago" : "first one tonight", {soft: true}), dc("Message board flowing", (ctx.board || 0) < 200, (ctx.board || 0) + " waiting", {soft: true})],
-        ["Writes the note “Max departments digest” every day; Max studies it as part of his brain"], "")];
+        [resting.length ? "Resting: " + resting.map(m => m.label).join(", ") : "", "Budget: notes first, trading second, everything else small",
+         "Department AI today: " + Object.entries(AI_BUDGET).map(([k, cap]) => k + " " + ((U.day === new Date(now).toISOString().slice(0, 10) && U.used?.[k]) || 0) + "/" + cap).join(", ")], "brain"),
+      deptSub("backup", "Backup", [dc("Notes readable for backup", !!ctx.notes, ctx.notes ? ctx.notes.length + " notes" : "no"), dc("No big drop in notes or memories", !lc?.drop, lc?.drop ? "notes or memories fell 20% or more — restore from Cloudflare's database copy or your last Download all" : "steady")],
+        [lc ? `Last count: ${lc.notes} notes, ${lc.memories} memories, ${lc.settings} settings (${new Date(lc.at).toISOString().slice(0, 10)})` : "First count tonight", ...(B.history || []).slice(1, 4).map(h => `${new Date(h.at).toISOString().slice(0, 10)}: ${h.notes} notes, ${h.memories} memories`),
+         "Cloudflare keeps copies of Max's database (Time Travel)", "Download everything: ⚙ Settings → Download all", "No backup email (your rule)"], ""),
+      deptSub("chiefanalyst", "Chief Analyst", [dc("Digest written in the last 2 days", !ctx.digestAt || now - ctx.digestAt < 2 * 864e5, ctx.digestAt ? dayAgo(ctx.digestAt, now) + " day(s) ago" : "first one tonight", {soft: true}), dc("Message board flowing", (ctx.board || 0) < 200, (ctx.board || 0) + " waiting", {soft: true})],
+        ["Chain: each sub-department Analyst → department (Lead Analyst) → Chief Analyst → Max", "Writes the note “Max departments digest” every day, and the Library Lead Analyst writes the “Library brief”; Max studies both as part of his brain"], "")];
   }
 };
 async function deptStatus(env) {
@@ -3634,18 +3684,16 @@ async function genoDaily(env) {
   try { await libChecker(env); } catch {}
   try { await libFinanceChecker(env); } catch {}
   try { await libLeadAnalyst(env); } catch {}
-  const st = await deptStatus(env), stamps = await setting(env, "dept_guard", {}), now = Date.now(); let newP = 0;
-  for (const d of st.depts) { const key = d.problems.join("|").slice(0, 500);
-    if (key && stamps[d.id] !== key) { newP++; await logAct(env, {dept: "guard", kind: "chief guard", text: `${d.name}: ${d.problems.length} problem${d.problems.length === 1 ? "" : "s"}`, detail: key.slice(0, 280), source: "geno"}).catch(() => {}); }
-    stamps[d.id] = key; }
-  await srvSetting(env, "dept_guard", JSON.stringify(stamps));
+  try { await backupCheck(env); } catch {}
+  const st = await deptStatus(env), now = Date.now(); let newP = 0;
+  try { newP = await chiefGuard(env, st, now); } catch {}
   const h = [`<h1>Max departments digest</h1><p>Written by the Chief Analyst on ${new Date(now).toISOString().slice(0, 10)}. One line per sub-department: what it holds and whether its Guard found a problem.</p>`];
   for (const d of st.depts) { h.push(`<h2>${esc2(d.name)} (${esc2(d.manager)}) — ${d.light}</h2><ul>`);
     for (const s of d.subs) h.push(`<li><b>${esc2(s.name)}</b>: ${esc2(s.later ? "later" : s.light)}. ${esc2(s.info.slice(0, 3).join(" · "))}${s.problems.length ? " <i>Problems: " + esc2(s.problems.join("; ")) + "</i>" : ""}</li>`);
     h.push("</ul>"); }
   if ((ctx0.notes || []).length) { const st2 = upsertNoteStmt(env.MAX_MEMORY, {id: "max-departments-digest", title: "Max departments digest", category: "Max › Departments", tags: ["departments", "digest"], body: h.join(""), createdAt: now, updatedAt: now}); if (st2) await st2.run(); }
   await srvSetting(env, "dept_digest_at", String(now));
-  return `${st.depts.length} departments, ${newP} with new problems, ${dates} dates`;
+  return `${st.depts.length} departments, ${newP} new problems reported, ${dates} dates`;
 }
 
 async function agentAsk(env, id, prompt, opts = {}) {
@@ -5848,7 +5896,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
