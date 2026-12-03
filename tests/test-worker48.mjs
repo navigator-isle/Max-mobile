@@ -30,8 +30,13 @@ const sqlite = new DatabaseSync(":memory:"), db = new D1(sqlite);
 const env = { MAX_MEMORY: db, GOOGLE_CLIENT_ID: "c", GOOGLE_CLIENT_SECRET: "s", MAX_OWNER_EMAIL: "mark@example.com" };
 ok(T.secRoute("Your invoice #22", "", "x")?.dept === "finance" && T.secRoute("New review", "", "Google Play Console")?.dept === "apps" && !T.secRoute("hello", "", "friend"), "routing rules: invoices to Finance, Play Console to Apps, others stay");
 ok(T.secDeadlines("Payment due " + futTxt)[0] === futIso, "deadline watcher reads a due date");
-// Outbox gatekeeper works even without Google
 await db.prepare("CREATE TABLE IF NOT EXISTS max_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)").run();
+// email is paused until Mark says so: nothing read, nothing held
+ok(/paused/.test(await T.secMail(env, now)), "email paused: the Secretary does not read the inbox");
+const r0 = await T.gmailSend(env, "To: a@b\r\nSubject: report\r\n\r\nhi", "report").catch(e => ({err: e.message}));
+ok(!r0.held, "email paused: the gatekeeper does not hold anything either");
+sqlite.prepare("INSERT OR REPLACE INTO max_settings VALUES ('sec_email_on', '1', 1)").run();
+// Outbox gatekeeper works even without Google
 const held = await T.gmailSend(env, "To: a@b\r\nSubject: =?UTF-8?B?" + Buffer.from("Weekly agent report").toString("base64") + "?=\r\n\r\nhi", "report");
 ok(held.held && calls.sent.length === 0, "a report email is held by the Outbox gatekeeper, not sent");
 // link Google the way the worker stores it
@@ -49,7 +54,9 @@ const log = JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key=
 ok(log.find(x => x.id === "m2").snippet && !log.find(x => x.id === "m3").snippet, "important email kept in full, the promo only as sender and subject");
 const inv = JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key='fin_invoices'").get().value);
 ok(inv.length === 1 && inv[0].amount === 1250 && inv[0].due === futIso, "Finance › Income and Expenses filed the bill with amount and due date", JSON.stringify(inv));
-ok(calls.events.length === 1 && calls.events[0].start.date === futIso && /^\[Max\]/.test(calls.events[0].summary), "the due date went into Google Calendar as a [Max] event", JSON.stringify(calls.events));
+ok(calls.events.length === 0, "nothing goes into Google Calendar without Mark's OK");
+const pend = JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key='sec_cal_pending'").get().value);
+ok(pend.length === 1 && pend[0].date === futIso, "the due date waits for approval", JSON.stringify(pend));
 const fu = JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key='sec_followups'").get().value);
 ok(fu.length === 1 && fu[0].subject === "My documents", "follow-up: no reply after 5 days is listed");
 const cl = JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key='sec_clashes'").get().value);
@@ -57,8 +64,19 @@ ok(cl.length === 1 && cl[0].a === "Meeting A", "calendar clash found");
 const snd = JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key='sec_senders'").get().value);
 ok(snd["crew@agency.ph"]?.score === 1, "important-sender list learns from mail Mark sent");
 await T.secDaily(env, now + 3600e3);
-ok(calls.events.length === 1 && JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key='fin_invoices'").get().value).length === 1, "running again adds nothing twice");
+ok(JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key='sec_cal_pending'").get().value).length === 1 && JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key='fin_invoices'").get().value).length === 1, "running again adds nothing twice");
 const st = await T.deptStatus(env), sec = st.depts.find(d => d.id === "secretary"), em = sec.subs.find(s => s.id === "email");
+const calS = sec.subs.find(s => s.id === "calendar");
+ok(calS.actions.length === 2 && /Add/.test(calS.actions[0].label), "Secretary window: Add / Skip for the waiting event");
 ok(em.actions.length === 2 && /Weekly agent report/.test(em.info.join(" ")), "Secretary window shows the held email with Send and Discard");
 ok(st.depts.find(d => d.id === "finance").subs.find(s => s.id === "income").info.some(x => /Meralco/.test(x)), "Finance window shows the filed invoice");
+const { default: W } = await import(process.argv[2]);
+const envW = { ...env, MAX_PASSCODE: "pw", ALLOWED_ORIGIN: "https://app.example" };
+const hex = async t => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))).toString("hex");
+sqlite.prepare("INSERT INTO max_sessions (id, email, created_at, expires_at, last_used) VALUES (?, 'mark@example.com', 1, ?, 1)").run(await hex("sess1"), Date.now() + 864e5);
+const key1 = JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key='sec_cal_pending'").get().value)[0].key;
+const resp = await W.fetch(new Request("https://w.example/api/secretary/calendar", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://app.example", "X-Max-Session": "sess1" }, body: JSON.stringify({ key: key1, action: "add" }) }), envW);
+const rj = await resp.json();
+ok(resp.status === 200 && calls.events.length === 1 && calls.events[0].start.date === futIso && /^\[Max\]/.test(calls.events[0].summary), "after Mark taps Add, the event goes into Google Calendar", JSON.stringify(rj));
+ok(JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key='sec_cal_pending'").get().value).length === 0, "and it is no longer waiting");
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -3058,6 +3058,7 @@ const SEC_DUE = /(due|deadline|expir\w*|valid until|renew\w*|departure|depart\w*
 function secRoute(subject, snippet, from) { const t = subject + " " + snippet + " " + from; for (const [dept, kind, re] of SEC_ROUTES) if (re.test(t)) return {dept, kind}; return null; }
 function secDeadlines(text) { const out = []; for (const m of String(text || "").matchAll(SEC_DUE)) for (const d of libDates(m[0])) out.push(d); return [...new Set(out)]; }
 async function secMail(env, now) {
+  if ((await srvSetting(env, "sec_email_on").catch(() => null)) !== "1") return "email paused (Mark: do not touch email until he says so)";   // 3 Dec 2026
   const row = await googleRow(env); if (!row || !hasGmail(row)) return "Gmail not linked";
   const seen = await setting(env, "sec_mail_seen", []), seenSet = new Set(seen), senders = await setting(env, "sec_senders", {}), log = await setting(env, "sec_mail_log", []);
   const list = await gapi(env, GMAIL + "/messages?" + new URLSearchParams({q: "in:inbox newer_than:3d", maxResults: "15"}));
@@ -3092,10 +3093,11 @@ async function secMail(env, now) {
 async function secCalendar(env, now) {
   const row = await googleRow(env); if (!row || !/calendar/.test(String(row.scopes || ""))) return "Calendar not linked";
   const dates = await setting(env, "dept_dates", []), made = await setting(env, "sec_cal_made", {}), today = new Date(now).toISOString().slice(0, 10), year = new Date(now + 365 * 864e5).toISOString().slice(0, 10);
-  let added = 0;
-  for (const d of dates) { const k = d.date + "|" + d.text.toLowerCase(); if (made[k] || d.date < today || d.date > year || added >= 5) continue;
-    try { const ev = await gapi(env, CAL, {method: "POST", body: JSON.stringify({summary: "[Max] " + d.text, description: "Added by Max's Secretary (Date collector) from " + d.from + ".", start: {date: d.date}, end: {date: addDays(d.date, 1)}, reminders: {useDefault: false, overrides: [{method: "popup", minutes: 1440}]}})});
-      made[k] = ev.id || "1"; added++; } catch {} }
+  // 3 Dec 2026 (Mark): every event is proposed first; it goes into Google Calendar only after he approves it in the Secretary window
+  const pend = await setting(env, "sec_cal_pending", []), pk = new Set(pend.map(x => x.key)); let added = 0;
+  for (const d of dates) { const k = d.date + "|" + d.text.toLowerCase(); if (made[k] || pk.has(k) || d.date < today || d.date > year) continue;
+    pend.push({key: k, date: d.date, text: d.text, from: d.from}); pk.add(k); added++; }
+  if (added) { await srvSetting(env, "sec_cal_pending", JSON.stringify(pend.slice(-40))); await logAct(env, {dept: "schedule", kind: "calendar approval", text: `Secretary: ${added} event${added === 1 ? "" : "s"} wait for your approval before going into the Calendar`, detail: pend.slice(-added).map(x => x.date + " " + x.text).join("; ").slice(0, 280), source: "secretary"}).catch(() => {}); }
   await srvSetting(env, "sec_cal_made", JSON.stringify(made));
   let clashes = [];
   try { const ev = await gapi(env, CAL + "?" + new URLSearchParams({timeMin: new Date(now).toISOString(), timeMax: new Date(now + 7 * 864e5).toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "50"}));
@@ -3104,7 +3106,7 @@ async function secCalendar(env, now) {
   const old = await setting(env, "sec_clashes", []), oldKeys = new Set(old.map(c => c.a + "|" + c.b + "|" + c.at)), newOnes = clashes.filter(c => !oldKeys.has(c.a + "|" + c.b + "|" + c.at));
   if (newOnes.length) await logAct(env, {dept: "schedule", kind: "calendar clash", text: `Calendar: ${newOnes.length} event${newOnes.length === 1 ? "" : "s"} overlap in the next 7 days`, detail: newOnes.map(c => c.a + " / " + c.b).join("; ").slice(0, 280), source: "secretary"}).catch(() => {});
   await srvSetting(env, "sec_clashes", JSON.stringify(clashes.slice(0, 20)));
-  return `${added} dates added to Calendar, ${clashes.length} clashes`;
+  return `${added} events waiting for approval, ${clashes.length} clashes`;
 }
 // Finance › Income and Expenses picks up the invoices the Secretary routed to it
 async function finInvoices(env) {
@@ -3193,6 +3195,8 @@ async function deptCtx(env) {
   await tryi("checkLog", async () => await setting(env, "lib_checker_log", []));
   for (const k of ["sec_mail_log", "sec_followups", "sec_outbox", "sec_clashes", "fin_invoices"]) await tryi(k, async () => await setting(env, k, []));
   for (const k of ["mail_apps", "mail_websites", "mail_advertising"]) await tryi(k, async () => await setting(env, k, []));
+  await tryi("sec_cal_pending", async () => await setting(env, "sec_cal_pending", []));
+  await tryi("sec_email_on", async () => (await srvSetting(env, "sec_email_on")) === "1");
   await tryi("sec_senders", async () => await setting(env, "sec_senders", {}));
   await tryi("sec_last", async () => Number(await srvSetting(env, "sec_last_run")) || 0);
   await tryi("paper", async () => await paperLoad(env));
@@ -3228,9 +3232,14 @@ const DEPT_BUILD = {
        top.length ? "Important senders: " + top.map(([e, v]) => v.name || e).join(", ") : "",
        "Outbox gatekeeper: trades, Guard errors, rate changes and money moves go out; anything else waits for you"], "");
     email.actions = box.flatMap(b => [{label: "Send: " + b.subj.slice(0, 40), path: "/api/secretary/outbox", body: {id: b.id, action: "send"}}, {label: "Discard", path: "/api/secretary/outbox", body: {id: b.id, action: "discard"}}]);
-    return [
-      deptSub("calendar", "Calendar and reminders", [dc("Google connected", !!g, g ? "linked as " + (g.email || "owner") : "not linked — ⚙ Settings → Connect Google"), dc("Calendar permission", !g || /calendar/.test(scopes), /calendar/.test(scopes) ? "yes" : "missing", {soft: true}), dc("No clashes this week", !clashes.length, clashes.length ? clashes.slice(0, 3).map(c => c.a + " / " + c.b).join("; ") : "none", {soft: true}), ran],
-        ["Date collector: " + dates.length + " date" + (dates.length === 1 ? "" : "s") + " from other departments and emails; new ones go to Google Calendar as [Max] events", ...soon.map(x => x.date + " — " + x.text + " (" + x.from + ")")], ""),
+    const pendC = ctx.sec_cal_pending || [];
+    if (!ctx.sec_email_on) { email.light = "grey"; email.later = true; email.problems = []; email.info.unshift("Paused: Max does not read or hold your email until you say so"); email.actions = []; }
+    const cal = deptSub("calendar", "Calendar and reminders", [dc("Google connected", !!g, g ? "linked as " + (g.email || "owner") : "not linked — ⚙ Settings → Connect Google"), dc("Calendar permission", !g || /calendar/.test(scopes), /calendar/.test(scopes) ? "yes" : "missing", {soft: true}), dc("No clashes this week", !clashes.length, clashes.length ? clashes.slice(0, 3).map(c => c.a + " / " + c.b).join("; ") : "none", {soft: true}), ran],
+        ["Date collector: " + dates.length + " date" + (dates.length === 1 ? "" : "s") + " from other departments; each new event waits for your OK before it goes into Google Calendar", ...pendC.map(x => "Waiting for your OK: " + x.date + " — " + x.text), ...soon.map(x => x.date + " — " + x.text + " (" + x.from + ")")], "");
+    if (pendC.length) cal.checks.push(dc("Events waiting for your OK", false, pendC.length + " waiting", {soft: true}));
+    { const t = deptSub("calendar", cal.name, cal.checks, cal.info, ""); cal.light = t.light; cal.problems = t.problems; }
+    cal.actions = pendC.slice(0, 8).flatMap(x => [{label: "Add " + x.date + ": " + x.text.slice(0, 30), path: "/api/secretary/calendar", body: {key: x.key, action: "add"}}, {label: "Skip", path: "/api/secretary/calendar", body: {key: x.key, action: "skip"}}]);
+    return [cal,
       email,
       deptSub("music", "Music", [], ["Later: phone music, YouTube, Spotify"], "", true)];
   },
@@ -4746,7 +4755,7 @@ function paperEmailText(S, entries, weekly) {
 // Every email Max sends goes through here (22 Nov 2026): the last 15 sends are kept — time, subject start, result, Gmail id — so /health shows whether emails really leave.
 async function gmailSend(env, raw, kind = "user") {
   let subj = ""; try { const m = /\r\nSubject: =\?UTF-8\?B\?([^?]+)\?=/.exec("\r\n" + raw.slice(0, 4000)); subj = m ? decodeURIComponent(escape(atob(m[1]))) : ""; } catch {}
-  if (!SEC_ALLOWED.has(kind)) return await secOutboxHold(env, kind, raw, subj);   // Outbox gatekeeper (3 Dec 2026)
+  if (!SEC_ALLOWED.has(kind) && (await srvSetting(env, "sec_email_on").catch(() => null)) === "1") return await secOutboxHold(env, kind, raw, subj);   // Outbox gatekeeper (3 Dec 2026) — off while email is paused
   const log = async (r, id) => { try { const L = (await setting(env, "max_srv_email_log", null)) || []; L.push({at: Date.now(), subj: cleanText(subj, 50), r, id: String(id || "").slice(0, 8)}); await srvSetting(env, "max_srv_email_log", JSON.stringify(L.slice(-15))); } catch {} };
   let res;
   try { res = await gapi(env, GMAIL + "/messages/send", {method: "POST", body: JSON.stringify({raw: b64url(raw)})}); }
@@ -5878,6 +5887,16 @@ export default {
       if (b.action === "send") { if (!it.raw) return json({error: "Too big to keep — ask Max to send it again."}, 400, origin, env); await gmailSend(env, it.raw, "user"); }
       await srvSetting(env, "sec_outbox", JSON.stringify(box.filter(x => x.id !== it.id)));
       return json({ok: true, done: b.action === "send" ? "sent" : "discarded"}, 200, origin, env);
+    }
+    if (url.pathname === "/api/secretary/calendar" && request.method === "POST") {
+      let b = {}; try { b = await request.json(); } catch {}
+      const pend = await setting(env, "sec_cal_pending", []), it = pend.find(x => x.key === b.key);
+      if (!it) return json({error: "That event is no longer waiting."}, 404, origin, env);
+      const made = await setting(env, "sec_cal_made", {});
+      if (b.action === "add") { const ev = await gapi(env, CAL, {method: "POST", body: JSON.stringify({summary: "[Max] " + it.text, description: "Added by Max's Secretary (Date collector) from " + it.from + ", approved by Mark.", start: {date: it.date}, end: {date: addDays(it.date, 1)}, reminders: {useDefault: false, overrides: [{method: "popup", minutes: 1440}]}})}); made[it.key] = ev.id || "1"; }
+      else made[it.key] = "skipped";
+      await srvSetting(env, "sec_cal_made", JSON.stringify(made)); await srvSetting(env, "sec_cal_pending", JSON.stringify(pend.filter(x => x.key !== it.key)));
+      return json({ok: true, done: b.action === "add" ? "added to Calendar" : "skipped"}, 200, origin, env);
     }
     if (url.pathname === "/api/secretary/run" && request.method === "POST") {
       try { return json({result: await secDaily(env)}, 200, origin, env); } catch (e) { return json({error: String(e.message || e).slice(0, 120)}, 500, origin, env); }
