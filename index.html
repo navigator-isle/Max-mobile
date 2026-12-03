@@ -6309,6 +6309,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    for(const c of (sub.checks.length?sub.checks:[{name:sub.later?'Not started yet':'No checks yet',ok:true,detail:'',grey:true}])){const li=deptEl('li');li.append(deptEl('span','dept-dot l-'+(c.grey||sub.later?'grey':c.ok?'green':c.soft?'amber':'red')),deptEl('span',null,c.name+(c.detail?' — '+c.detail:'')));ug.append(li)}
    body.append(ug);
    if(sub.open){const a=deptEl('div','dept-actions'),b=deptEl('button','pill pill-ok','Open '+sub.name);b.onclick=()=>deptOpenLink(sub.open);a.append(b);body.append(a)}
+   if((sub.actions||[]).length){const a=deptEl('div','dept-actions');for(const x of sub.actions){const b=deptEl('button','pill',x.label);b.onclick=async()=>{b.disabled=true;try{const res=await postJson(x.path,x.body,30000);b.textContent=res.r.ok?'Done':((res.data&&res.data.error)||'Failed')}catch(e){b.textContent=e.message}await deptRefresh()};a.append(b)}body.append(a)}
   }
   const a2=deptEl('div','dept-actions'),r=deptEl('button','pill','Check now');r.onclick=async()=>{r.disabled=true;r.textContent='Checking…';await deptRefresh();r.disabled=false;r.textContent='Check now'};a2.append(r);body.append(a2);
  }

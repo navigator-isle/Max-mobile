@@ -2128,7 +2128,7 @@ async function traderNotify(env) {
   const to = String(env.MAX_OWNER_EMAIL).trim();
   if (!/^[^\s@<>]+@[^\s@<>]+$/.test(to)) return "bad owner email";
   const raw = ["To: " + to, "Subject: =?UTF-8?B?" + btoa(unescape(encodeURIComponent(subject))) + "?=", "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: 8bit", "", lines.join("\n")].join("\r\n");
-  await gmailSend(env, raw);
+  await gmailSend(env, raw, "trade");
   await srvSetting(env, "max_srv_trader_last", Math.max(...fresh.map(e => e.id)));
   return "sent " + fresh.length;
 }
@@ -2660,7 +2660,7 @@ async function guardBackup(env) {
     ...(code ? ["--" + bound, `Content-Type: application/zip; name="max-code-${day}.zip"`, `Content-Disposition: attachment; filename="max-code-${day}.zip"`, "Content-Transfer-Encoding: base64", "", b64bytes(code.bytes)] : []),
     "--" + bound + "--", ""].join("\r\n");
   if (raw.length > 30e6) throw new Error("the notes alone are too big for one email (" + Math.round(raw.length / 1e6) + " MB)");
-  await gmailSend(env, raw);
+  await gmailSend(env, raw, "backup");
   await srvSetting(env, "max_srv_guard_backup", JSON.stringify(out)).catch(() => {});
   return out;
 }
@@ -2678,7 +2678,7 @@ async function guardEmail(env, report, weekly) {
   lines.push("", "Ask Max \"is everything OK?\" for the full report.");
   const subject = report.problems.length ? "⚠ Max Guard: " + report.problems[0].split("\n")[0].slice(0, 70) + (report.problems.length > 1 ? " (+" + (report.problems.length - 1) + " more)" : "") : "✓ Max Guard: all clear this week";
   const raw = ["To: " + String(env.MAX_OWNER_EMAIL).trim(), "Subject: =?UTF-8?B?" + btoa(unescape(encodeURIComponent(subject))) + "?=", "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: 8bit", "", lines.join("\n")].join("\r\n");
-  await gmailSend(env, raw);
+  await gmailSend(env, raw, "guard");
   return "emailed";
 }
 // The hourly cron calls this; it only does the work once a day, at 22:45 UTC (6:45 am in Manila).
@@ -3044,6 +3044,93 @@ async function libLeadAnalyst(env) {
   return "brief written";
 }
 
+// ===== 🗓 Secretary department (3 Dec 2026, Mark) =====
+// Works on its own (its own hour, no AI): reads the inbox headers, routes mail to departments, finds deadlines, follow-ups,
+// checks calendar clashes, puts collected dates in the Calendar, and every email Max sends passes the Outbox gatekeeper.
+const SEC_ALLOWED = new Set(["trade", "guard", "rates", "money", "user", "backup"]);   // Mark's 4 kinds + what he asks for himself
+const SEC_ROUTES = [
+  ["finance", "invoice", /\b(invoice|receipt|statement of account|billing statement|bill(ing)?|payment (due|received|confirmation)|amount due|official receipt|soa)\b/i],
+  ["apps", "store", /google play|play console|app store connect|firebase|android vitals/i],
+  ["websites", "site", /hobby ?isle|involve ?asia|lazada affiliate|shopee affiliate|cloudflare|search console|analytics/i],
+  ["advertising", "social", /facebook|meta for business|meta business|instagram/i],
+  ["secretary", "travel", /\b(flight|boarding|itinerary|booking (confirmation|confirmed)|e-?ticket|reservation)\b/i]];
+const SEC_DUE = /(due|deadline|expir\w*|valid until|renew\w*|departure|depart\w*|flight|check-?in|appointment|schedule[d]?)[^.;\n]{0,50}/gi;
+function secRoute(subject, snippet, from) { const t = subject + " " + snippet + " " + from; for (const [dept, kind, re] of SEC_ROUTES) if (re.test(t)) return {dept, kind}; return null; }
+function secDeadlines(text) { const out = []; for (const m of String(text || "").matchAll(SEC_DUE)) for (const d of libDates(m[0])) out.push(d); return [...new Set(out)]; }
+async function secMail(env, now) {
+  const row = await googleRow(env); if (!row || !hasGmail(row)) return "Gmail not linked";
+  const seen = await setting(env, "sec_mail_seen", []), seenSet = new Set(seen), senders = await setting(env, "sec_senders", {}), log = await setting(env, "sec_mail_log", []);
+  const list = await gapi(env, GMAIL + "/messages?" + new URLSearchParams({q: "in:inbox newer_than:3d", maxResults: "15"}));
+  const fresh = (list.messages || []).filter(x => !seenSet.has(x.id)).slice(0, 15);
+  const msgs = await Promise.all(fresh.map(x => gapi(env, GMAIL + "/messages/" + x.id + "?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date").catch(() => null)));
+  let routed = 0, dates = 0; const today = new Date(now).toISOString().slice(0, 10);
+  for (const m of msgs.filter(Boolean)) {
+    const from = hdr(m, "From"), fromEmail = emailOf(from), subject = cleanText(hdr(m, "Subject") || "(no subject)", 160), snippet = cleanText(String(m.snippet || "").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&"), 300);
+    const labels = m.labelIds || [], important = labels.includes("IMPORTANT") || labels.includes("STARRED") || (senders[fromEmail]?.score || 0) >= 2;
+    const r = secRoute(subject, snippet, from), entry = {id: m.id, at: Number(m.internalDate) || now, from: nameOf(from), fromEmail, subject, important, to: r?.dept || ""};
+    if (important || r) entry.snippet = snippet;          // important mail is kept in full (subject + text preview); the rest only sender and subject
+    log.unshift(entry); seenSet.add(m.id);
+    if (r && r.dept !== "secretary") { await dispatch(env, "secretary", r.dept, r.kind, {from: entry.from, fromEmail, subject, snippet, at: entry.at}); routed++; }
+    for (const d of secDeadlines(subject + ". " + snippet)) if (d >= today) { await dispatch(env, "secretary", "secretary", "date", {date: d, text: cleanText(subject, 100)}); dates++; }
+  }
+  // the important-sender list learns from mail Mark sent: people he writes to matter
+  try { const sent = await gapi(env, GMAIL + "/messages?" + new URLSearchParams({q: "in:sent newer_than:14d", maxResults: "10"}));
+    const sm = await Promise.all((sent.messages || []).slice(0, 10).map(x => gapi(env, GMAIL + "/messages/" + x.id + "?format=metadata&metadataHeaders=To&metadataHeaders=Subject").catch(() => null)));
+    const fu = [];
+    for (const s of sm.filter(Boolean)) { const to = emailOf(hdr(s, "To")); if (to) senders[to] = {score: Math.min(10, (senders[to]?.score || 0) + 1), name: nameOf(hdr(s, "To"))};
+      // follow-up: sent 3+ days ago and nobody answered in that thread
+      const age = now - (Number(s.internalDate) || now); if (age > 3 * 864e5 && s.threadId) fu.push({threadId: s.threadId, to: nameOf(hdr(s, "To")), subject: cleanText(hdr(s, "Subject"), 120), at: Number(s.internalDate)}); }
+    const out = [];
+    for (const f of fu.slice(0, 4)) { try { const t = await gapi(env, GMAIL + "/threads/" + f.threadId + "?format=minimal"); if ((t.messages || []).length <= 1) out.push(f); } catch {} }
+    await srvSetting(env, "sec_followups", JSON.stringify(out));
+  } catch {}
+  await srvSetting(env, "sec_senders", JSON.stringify(senders)); await srvSetting(env, "sec_mail_log", JSON.stringify(log.slice(0, 300)));
+  await srvSetting(env, "sec_mail_seen", JSON.stringify([...seenSet].slice(-500)));
+  return `${msgs.filter(Boolean).length} new emails, ${routed} routed, ${dates} dates found`;
+}
+// Calendar: put collected dates in Google Calendar (all-day, marked [Max]) and warn once about clashes in the next 7 days
+async function secCalendar(env, now) {
+  const row = await googleRow(env); if (!row || !/calendar/.test(String(row.scopes || ""))) return "Calendar not linked";
+  const dates = await setting(env, "dept_dates", []), made = await setting(env, "sec_cal_made", {}), today = new Date(now).toISOString().slice(0, 10), year = new Date(now + 365 * 864e5).toISOString().slice(0, 10);
+  let added = 0;
+  for (const d of dates) { const k = d.date + "|" + d.text.toLowerCase(); if (made[k] || d.date < today || d.date > year || added >= 5) continue;
+    try { const ev = await gapi(env, CAL, {method: "POST", body: JSON.stringify({summary: "[Max] " + d.text, description: "Added by Max's Secretary (Date collector) from " + d.from + ".", start: {date: d.date}, end: {date: addDays(d.date, 1)}, reminders: {useDefault: false, overrides: [{method: "popup", minutes: 1440}]}})});
+      made[k] = ev.id || "1"; added++; } catch {} }
+  await srvSetting(env, "sec_cal_made", JSON.stringify(made));
+  let clashes = [];
+  try { const ev = await gapi(env, CAL + "?" + new URLSearchParams({timeMin: new Date(now).toISOString(), timeMax: new Date(now + 7 * 864e5).toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "50"}));
+    const timed = (ev.items || []).filter(e => e.start?.dateTime && e.end?.dateTime).map(e => ({t: e.summary || "(no title)", s: Date.parse(e.start.dateTime), e: Date.parse(e.end.dateTime)}));
+    for (let i = 0; i < timed.length; i++) for (let j = i + 1; j < timed.length; j++) if (timed[j].s < timed[i].e) clashes.push({a: timed[i].t, b: timed[j].t, at: timed[j].s}); } catch {}
+  const old = await setting(env, "sec_clashes", []), oldKeys = new Set(old.map(c => c.a + "|" + c.b + "|" + c.at)), newOnes = clashes.filter(c => !oldKeys.has(c.a + "|" + c.b + "|" + c.at));
+  if (newOnes.length) await logAct(env, {dept: "schedule", kind: "calendar clash", text: `Calendar: ${newOnes.length} event${newOnes.length === 1 ? "" : "s"} overlap in the next 7 days`, detail: newOnes.map(c => c.a + " / " + c.b).join("; ").slice(0, 280), source: "secretary"}).catch(() => {});
+  await srvSetting(env, "sec_clashes", JSON.stringify(clashes.slice(0, 20)));
+  return `${added} dates added to Calendar, ${clashes.length} clashes`;
+}
+// Finance › Income and Expenses picks up the invoices the Secretary routed to it
+async function finInvoices(env) {
+  const got = await dispatchTake(env, "finance", "invoice", 50); if (!got.length) return 0;
+  const list = await setting(env, "fin_invoices", []);
+  for (const g of got) { const p = g.payload || {}, amt = /(?:₱|PHP|P)\s?([\d,]+(?:\.\d\d)?)/i.exec(p.subject + " " + p.snippet), due = secDeadlines(p.subject + ". " + p.snippet)[0] || "";
+    list.unshift({at: p.at || g.at, from: p.from, subject: p.subject, amount: amt ? Number(amt[1].replace(/,/g, "")) : null, due}); }
+  await srvSetting(env, "fin_invoices", JSON.stringify(list.slice(0, 300))); return got.length;
+}
+async function secDaily(env, now = Date.now()) {
+  const out = [];
+  try { out.push(await secMail(env, now)); } catch (e) { out.push("mail: " + String(e.message || e).slice(0, 60)); }
+  try { const ctx = {notes: (await listNotes(env.MAX_MEMORY)).filter(n => !n.deleted)}; await deptDates(env, ctx); } catch {}
+  try { out.push(await secCalendar(env, now)); } catch (e) { out.push("calendar: " + String(e.message || e).slice(0, 60)); }
+  try { out.push((await finInvoices(env)) + " invoices filed"); } catch {}
+  await srvSetting(env, "sec_last_run", String(now)).catch(() => {});
+  return out.join("; ");
+}
+// Outbox gatekeeper: Mark's four kinds of email (trades, Guard errors, rate changes, money moves) and anything he asks for go out;
+// anything else waits in the Secretary window for his OK. Every email is logged.
+async function secOutboxHold(env, kind, raw, subj) {
+  const box = await setting(env, "sec_outbox", []); const id = "ob" + Date.now().toString(36);
+  box.unshift({id, kind, subj: cleanText(subj, 120), at: Date.now(), raw: raw.length < 400000 ? raw : null});
+  await srvSetting(env, "sec_outbox", JSON.stringify(box.slice(0, 20))); return {held: true, id};
+}
+
 // ===== 🏢 Departments (3 Dec 2026, Mark): Library, Secretary, Finance, Apps, Websites, Advertising, System + SeaLex =====
 // Every department and every sub-department is checked in its own try/catch, so one failing never stops the others.
 // No AI is used here: the checks read data Max already has (cheap, free), so the AI brain is kept for important work.
@@ -3104,6 +3191,10 @@ async function deptCtx(env) {
   await tryi("sx", async () => await setting(env, "sx_runs", {}));
   await tryi("sxu", async () => (await setting(env, "sx_updates", [])).length);
   await tryi("checkLog", async () => await setting(env, "lib_checker_log", []));
+  for (const k of ["sec_mail_log", "sec_followups", "sec_outbox", "sec_clashes", "fin_invoices"]) await tryi(k, async () => await setting(env, k, []));
+  for (const k of ["mail_apps", "mail_websites", "mail_advertising"]) await tryi(k, async () => await setting(env, k, []));
+  await tryi("sec_senders", async () => await setting(env, "sec_senders", {}));
+  await tryi("sec_last", async () => Number(await srvSetting(env, "sec_last_run")) || 0);
   await tryi("paper", async () => await paperLoad(env));
   await tryi("invest", async () => await investView(env));
   await tryi("meter", async () => (await aiMeter(env)).list || []);
@@ -3126,13 +3217,21 @@ const DEPT_BUILD = {
     });
   },
   secretary(env, ctx) {
-    const g = ctx.google, scopes = String(g?.scopes || ""), dates = ctx.dates || [], now = ctx.now;
-    const soon = dates.filter(x => x.date >= new Date(now).toISOString().slice(0, 10)).slice(0, 6);
+    const g = ctx.google, scopes = String(g?.scopes || ""), dates = ctx.dates || [], now = ctx.now, last = ctx.sec_last || 0;
+    const soon = dates.filter(x => x.date >= new Date(now).toISOString().slice(0, 10)).slice(0, 6), mail = ctx.sec_mail_log || [], week = mail.filter(m => now - m.at < 7 * 864e5);
+    const ran = dc("Secretary ran today", !last || now - last < 2 * 864e5, last ? dayAgo(last, now) + " day(s) ago" : "first run at 11 am", {soft: true});
+    const clashes = ctx.sec_clashes || [], fu = ctx.sec_followups || [], box = ctx.sec_outbox || [], top = Object.entries(ctx.sec_senders || {}).sort((a, b) => b[1].score - a[1].score).slice(0, 5);
+    const email = deptSub("email", "Email", [dc("Gmail connected", !!g, g ? "yes" : "not linked"), dc("Send permission", !g || /gmail/.test(scopes), /gmail/.test(scopes) ? "yes" : "missing", {soft: true}), ran, dc("Outbox: nothing waiting", !box.length, box.length + " email(s) wait for your OK", {soft: true})],
+      [week.length + " emails this week · " + week.filter(m => m.important).length + " important · " + week.filter(m => m.to).length + " sent to other departments",
+       ...box.map(b => "Waiting for your OK: " + b.subj),
+       ...fu.map(f => "No reply yet: " + f.subject + " (to " + f.to + ")"),
+       top.length ? "Important senders: " + top.map(([e, v]) => v.name || e).join(", ") : "",
+       "Outbox gatekeeper: trades, Guard errors, rate changes and money moves go out; anything else waits for you"], "");
+    email.actions = box.flatMap(b => [{label: "Send: " + b.subj.slice(0, 40), path: "/api/secretary/outbox", body: {id: b.id, action: "send"}}, {label: "Discard", path: "/api/secretary/outbox", body: {id: b.id, action: "discard"}}]);
     return [
-      deptSub("calendar", "Calendar and reminders", [dc("Google connected", !!g, g ? "linked as " + (g.email || "owner") : "not linked — ⚙ Settings → Connect Google"), dc("Calendar permission", !g || /calendar/.test(scopes), /calendar/.test(scopes) ? "yes" : "missing", {soft: true})],
-        ["Date collector: " + dates.length + " date" + (dates.length === 1 ? "" : "s") + " from other departments", ...soon.map(x => x.date + " — " + x.text + " (" + x.from + ")")], ""),
-      deptSub("email", "Email", [dc("Gmail connected", !!g, g ? "yes" : "not linked"), dc("Send permission", !g || /gmail/.test(scopes), /gmail/.test(scopes) ? "yes" : "missing", {soft: true})],
-        ["Outbox gatekeeper: only trades, Guard errors, rate changes and money moves are emailed without asking", "Routing: invoices go to Finance"], ""),
+      deptSub("calendar", "Calendar and reminders", [dc("Google connected", !!g, g ? "linked as " + (g.email || "owner") : "not linked — ⚙ Settings → Connect Google"), dc("Calendar permission", !g || /calendar/.test(scopes), /calendar/.test(scopes) ? "yes" : "missing", {soft: true}), dc("No clashes this week", !clashes.length, clashes.length ? clashes.slice(0, 3).map(c => c.a + " / " + c.b).join("; ") : "none", {soft: true}), ran],
+        ["Date collector: " + dates.length + " date" + (dates.length === 1 ? "" : "s") + " from other departments and emails; new ones go to Google Calendar as [Max] events", ...soon.map(x => x.date + " — " + x.text + " (" + x.from + ")")], ""),
+      email,
       deptSub("music", "Music", [], ["Later: phone music, YouTube, Spotify"], "", true)];
   },
   finance(env, ctx) {
@@ -3143,7 +3242,8 @@ const DEPT_BUILD = {
         [books.length + " desks: " + books.join(", "), "Risk trade (scalping): crypto first — planned", "Every trade keeps its reason (rationale card)"], "dash:paper"),
       deptSub("investments", "Investments", [dc("Virtual investments readable", V !== undefined, V ? "yes" : "not opened yet", {soft: !V})],
         [V ? "Checked " + (V.checked ? new Date(V.checked).toISOString().slice(0, 10) : "—") : "", "Researcher watches rate changes and tells the Fund Manager"], "dash:guide"),
-      deptSub("income", "Income and Expenses", [], ["New: invoices from Email routing, app and affiliate income"], "", true)];
+      deptSub("income", "Income and Expenses", [dc("Invoices readable", !!ctx.fin_invoices, ctx.fin_invoices ? (ctx.fin_invoices.length + " filed") : "no")],
+        [(ctx.fin_invoices || []).length ? (ctx.fin_invoices || []).length + " invoices filed by the Secretary" : "Invoices from your email will appear here", ...(ctx.fin_invoices || []).slice(0, 6).map(v => (v.due ? "due " + v.due + " · " : "") + v.from + ": " + v.subject + (v.amount ? " · ₱" + v.amount.toLocaleString("en-US") : "")), "Income from apps and affiliates: after they earn"], "")];
   },
   sealex(env, ctx) {
     const sx = ctx.sx || {}, now = ctx.now, last = Math.max(0, ...Object.values(sx).map(r => r.at || 0));
@@ -3157,13 +3257,15 @@ const DEPT_BUILD = {
     const one = (id, name, re, extra) => { const s = sites.find(x => re.test(x.name + " " + x.url));
       return deptSub(id, name, [dc("App page online", !s || s.up, s ? (s.up ? "up" + (s.ms ? ", " + (s.ms / 1000).toFixed(1) + " s" : "") : "DOWN (" + s.status + ")") : "not checked yet", {soft: !s})],
         ["Stage: testing (analytics start at Production)", s ? s.url : "", at ? "Guard checked " + dayAgo(at, ctx.now) + " day(s) ago" : "", extra], "dash:apps"); };
-    return [one("passage", "Passage Planner", /passage/i, "Privacy page needed for Play Store"), one("quickdraft", "Quick Draft", /draft/i, "Code copy still needed")];
+    const r = [one("passage", "Passage Planner", /passage/i, "Privacy page needed for Play Store"), one("quickdraft", "Quick Draft", /draft/i, "Code copy still needed")];
+    for (const m of (ctx.mail_apps || []).slice(0, 4)) r[0].info.push("Email (from Secretary): " + m.subject);
+    return r;
   },
   websites(env, ctx) {
     const s = (ctx.guard?.sites || []).find(x => /hobbyisle/i.test(x.url || "")), h = ctx.guard?.hobby;
     return [deptSub("hobbyisle", "Hobby Isle", [dc("Site online", !s || s.up, s ? (s.up ? "up" : "DOWN") : "not checked yet", {soft: !s}), dc("Health page", !h || h.state === "ok", h ? h.state : "not checked yet", {soft: !h}),
       dc("Security and SEO score", !s || !Number.isFinite(s.score) || s.score >= 70, Number.isFinite(s?.score) ? s.score + "/100" : "not scored", {soft: true})],
-      ["Workers: SEO, content, photo manager", (h?.warnings || []).length ? h.warnings.length + " warning(s) being watched" : "", "Never changes DNS or settings"], "dash:sites")];
+      ["Workers: SEO, content, photo manager", (h?.warnings || []).length ? h.warnings.length + " warning(s) being watched" : "", "Never changes DNS or settings", ...(ctx.mail_websites || []).slice(0, 4).map(m => "Email (from Secretary): " + m.subject)], "dash:sites")];
   },
   async advertising(env, ctx) {
     let st = null, why = "";
@@ -3171,7 +3273,7 @@ const DEPT_BUILD = {
     else why = "add MAXSOCIAL_URL and MAXSOCIAL_TOKEN to Max's server";
     const probs = Array.isArray(st?.problems) ? st.problems : [];
     return [deptSub("allaboutsea", "All about sea", [dc("Max-Social reachable", !!st, st ? "yes" : why, {soft: !env.MAXSOCIAL_URL}), ...probs.slice(0, 5).map(p => dc("Problem", false, typeof p === "string" ? p : (p.text || p.problem || JSON.stringify(p)) + (p.fix ? " — fix: " + p.fix : "")))],
-      [st ? JSON.stringify(st.counts || st.posts || "").slice(0, 160) : "", "Workers: SEO, content creator, fact checker, comments watcher, best-time finder", "You approve every post on the review page"], env.MAXSOCIAL_URL ? "url:" + String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/review" : "")];
+      [st ? JSON.stringify(st.counts || st.posts || "").slice(0, 160) : "", "Workers: SEO, content creator, fact checker, comments watcher, best-time finder", "You approve every post on the review page", ...(ctx.mail_advertising || []).slice(0, 4).map(m => "Email (from Secretary): " + m.subject)], env.MAXSOCIAL_URL ? "url:" + String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/review" : "")];
   },
   system(env, ctx) {
     const meter = ctx.meter || [], failing = meter.filter(m => m.status === "failing"), resting = meter.filter(m => m.status === "resting");
@@ -3219,6 +3321,9 @@ async function deptDates(env, ctx) {
 async function genoDaily(env) {
   const ctx0 = {notes: null}; try { ctx0.notes = (await listNotes(env.MAX_MEMORY)).filter(n => !n.deleted); } catch {}
   let dates = 0; try { dates = await deptDates(env, ctx0); } catch {}
+  for (const [dept, kind] of [["apps", "store"], ["websites", "site"], ["advertising", "social"]]) { try { const got = await dispatchTake(env, dept, kind, 50);
+    if (got.length) { const L = await setting(env, "mail_" + dept, []); for (const g of got) L.unshift({at: g.payload?.at || g.at, from: g.payload?.from, subject: g.payload?.subject}); await srvSetting(env, "mail_" + dept, JSON.stringify(L.slice(0, 30))); } } catch {} }
+  try { await finInvoices(env); } catch {}
   try { await libChecker(env); } catch {}
   try { await libFinanceChecker(env); } catch {}
   try { await libLeadAnalyst(env); } catch {}
@@ -3293,7 +3398,7 @@ async function emailReport(env, rep) {
   const {subject, text, html} = renderReport(rep), b = "maxrep" + Math.random().toString(36).slice(2);
   const raw = ["To: " + String(env.MAX_OWNER_EMAIL).trim(), "Subject: =?UTF-8?B?" + btoa(unescape(encodeURIComponent(subject))) + "?=", "MIME-Version: 1.0", `Content-Type: multipart/alternative; boundary="${b}"`, "",
     "--" + b, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", b64lines(text), "--" + b, "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", b64lines(html), "--" + b + "--", ""].join("\r\n");
-  await gmailSend(env, raw);
+  await gmailSend(env, raw, "report");
   return "emailed";
 }
 let repReady = false;
@@ -3621,6 +3726,7 @@ async function agentsCron(env, when) {
   const d = new Date(when || Date.now()), day = d.getUTCDay(), hour = d.getUTCHours(), out = [];
   const once = async (key, fn) => { const k = "max_srv_once_" + key, stamp = d.toISOString().slice(0, 13); if ((await srvSetting(env, k)) === stamp) return; await srvSetting(env, k, stamp); out.push(key + ": " + await fn().catch(e => "failed " + e.message)); };
   if (hour === 21 && day !== 6) await once("notescheck", () => notesDailyCheck(env, 8));
+  if (hour === 3) await once("secretary", () => secDaily(env, d.getTime()));   // Secretary: inbox routing, deadlines, follow-ups, calendar (11 am Manila)
   if (hour === 23) await once("geno", () => genoDaily(env));   // GENO: departments check, Chief Guard, Chief Analyst digest (7 am Manila)
   if (hour === 2) await once("sealexteam", async () => { let r = ""; try { r = await sxRecheck(env) + "; "; } catch {} return r + await sxCron(env, d.getTime()); });   // SeaLex research team: one desk a day, each desk once a week
   if (hour === 1) await once("investguide", async () => "guide: " + ((await refreshGuide(env)).updated.join(",") || "no change"));   // 9 am Manila, every day
@@ -4638,8 +4744,9 @@ function paperEmailText(S, entries, weekly) {
   return L.join("\n");
 }
 // Every email Max sends goes through here (22 Nov 2026): the last 15 sends are kept — time, subject start, result, Gmail id — so /health shows whether emails really leave.
-async function gmailSend(env, raw) {
+async function gmailSend(env, raw, kind = "user") {
   let subj = ""; try { const m = /\r\nSubject: =\?UTF-8\?B\?([^?]+)\?=/.exec("\r\n" + raw.slice(0, 4000)); subj = m ? decodeURIComponent(escape(atob(m[1]))) : ""; } catch {}
+  if (!SEC_ALLOWED.has(kind)) return await secOutboxHold(env, kind, raw, subj);   // Outbox gatekeeper (3 Dec 2026)
   const log = async (r, id) => { try { const L = (await setting(env, "max_srv_email_log", null)) || []; L.push({at: Date.now(), subj: cleanText(subj, 50), r, id: String(id || "").slice(0, 8)}); await srvSetting(env, "max_srv_email_log", JSON.stringify(L.slice(-15))); } catch {} };
   let res;
   try { res = await gapi(env, GMAIL + "/messages/send", {method: "POST", body: JSON.stringify({raw: b64url(raw)})}); }
@@ -4653,7 +4760,7 @@ async function paperSendEmail(env, subject, text, gate = "max_srv_trader_email")
   if ((await srvSetting(env, gate)) === "off") return "emails off";
   const to = String(env.MAX_OWNER_EMAIL).trim(); if (!/^[^\s@<>]+@[^\s@<>]+$/.test(to)) return "bad owner email";
   const raw = ["To: " + to, "Subject: =?UTF-8?B?" + btoa(unescape(encodeURIComponent(subject))) + "?=", "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", b64lines(text)].join("\r\n");
-  await gmailSend(env, raw);
+  await gmailSend(env, raw, /invest_email/.test(gate) ? "rates" : /summary/.test(gate) ? "report" : /virtual|vinv/.test(gate) ? "money" : "trade");
   return "emailed";
 }
 async function paperEmails(env, S, today, dow) {
@@ -5382,7 +5489,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -5763,6 +5870,17 @@ export default {
       const q = cleanText(body.product, 120), urls = (Array.isArray(body.urls) ? body.urls : []).map(u => cleanText(u, 500)).filter(Boolean);
       if (!q || !urls.length) return json({error:"Which product and which store links?"}, 400, origin, env);
       return json({product: q, results: await dealCheck(q, urls)}, 200, origin, env);
+    }
+    if (url.pathname === "/api/secretary/outbox" && request.method === "POST") {
+      let b = {}; try { b = await request.json(); } catch {}
+      const box = await setting(env, "sec_outbox", []), it = box.find(x => x.id === b.id);
+      if (!it) return json({error: "That email is no longer waiting."}, 404, origin, env);
+      if (b.action === "send") { if (!it.raw) return json({error: "Too big to keep — ask Max to send it again."}, 400, origin, env); await gmailSend(env, it.raw, "user"); }
+      await srvSetting(env, "sec_outbox", JSON.stringify(box.filter(x => x.id !== it.id)));
+      return json({ok: true, done: b.action === "send" ? "sent" : "discarded"}, 200, origin, env);
+    }
+    if (url.pathname === "/api/secretary/run" && request.method === "POST") {
+      try { return json({result: await secDaily(env)}, 200, origin, env); } catch (e) { return json({error: String(e.message || e).slice(0, 120)}, 500, origin, env); }
     }
     if (url.pathname === "/api/depts" && request.method === "GET") {
       try { return json(await deptStatus(env), 200, origin, env); } catch (e) { return json({error: "Departments check failed: " + String(e.message || e).slice(0, 120)}, 500, origin, env); }
