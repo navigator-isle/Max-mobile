@@ -3162,6 +3162,75 @@ async function playSync(env, id, a, st) {
   return `${(rv.reviews || []).length} reviews read`;
 }
 
+// ===== 🌐 Websites department (3 Dec 2026, Mark) =====
+// One sub-department per website (Hobby Isle now). Workers: SEO, content, photo manager — they only CHECK and SUGGEST;
+// nothing on the website is changed by Max, and never its DNS or settings. Analytics come from Cloudflare when Mark adds
+// a read-only API token (CF_ANALYTICS_TOKEN) and the zone id (HOBBY_ZONE_ID).
+const SITES = {hobbyisle: {name: "Hobby Isle", url: "https://hobbyisle.com/", sitemap: "https://hobbyisle.com/sitemap.xml", zone: "HOBBY_ZONE_ID"}};
+function webPageCheck(url, html) {
+  const seo = [], photo = [], t = (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html) || [])[1] || "", d = (/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)/i.exec(html) || [])[1] || "";
+  const path = new URL(url).pathname, h1 = (html.match(/<h1[\s>]/gi) || []).length;
+  if (!t.trim()) seo.push(path + ": no page title"); else if (t.length > 65) seo.push(path + ": title too long (" + t.length + " letters; Google shows about 60)");
+  if (!d.trim()) seo.push(path + ": no meta description"); else if (d.length < 70 || d.length > 165) seo.push(path + ": description " + d.length + " letters (best 70–160)");
+  if (h1 !== 1) seo.push(path + ": " + h1 + " main headings (H1); best is exactly 1");
+  if (!/<link[^>]+rel=["']canonical/i.test(html)) seo.push(path + ": no canonical link");
+  const imgs = [...html.matchAll(/<img\b[^>]*>/gi)].map(m => m[0]);
+  const noAlt = imgs.filter(i => !/\balt=["'][^"']+["']/i.test(i)).length, noSize = imgs.filter(i => !/\bwidth=/i.test(i) || !/\bheight=/i.test(i)).length, eager = imgs.slice(2).filter(i => !/loading=["']lazy/i.test(i)).length;
+  if (noAlt) photo.push(path + ": " + noAlt + " picture(s) without alt text");
+  if (noSize) photo.push(path + ": " + noSize + " picture(s) without width/height (page jumps while loading)");
+  if (eager > 3) photo.push(path + ": " + eager + " pictures below the top load at once (add loading=\"lazy\")");
+  const srcs = imgs.map(i => (/\bsrc=["']([^"']+)/i.exec(i) || [])[1]).filter(Boolean).map(s => new URL(s, url).href);
+  return {title: cleanText(t, 120), seo, photo, srcs, imgs: imgs.length};
+}
+async function webWeekly(env) {
+  const S = await setting(env, "web_state", {}), out = [];
+  for (const [id, w] of Object.entries(SITES)) {
+    const st = S[id] = S[id] || {};
+    try {
+      let pages = [w.url]; try { const sm = await (await fetch(w.sitemap, {signal: AbortSignal.timeout(10000)})).text(); const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1].trim()).filter(u => u.startsWith(w.url)); if (locs.length) pages = [...new Set([w.url, ...locs])]; st.pagesTotal = locs.length; } catch {}
+      // check 8 pages a week, in turn, so every page gets looked at over the weeks
+      const start = (st.cursor || 0) % pages.length, pick = [...pages.slice(start), ...pages.slice(0, start)].slice(0, 8); st.cursor = start + pick.length;
+      const seo = [], photo = [], titles = [], imgs = new Set();
+      for (const u of pick) { try { const r = await fetch(u, {redirect: "follow", signal: AbortSignal.timeout(12000)}); if (!r.ok) { seo.push(new URL(u).pathname + ": page answered " + r.status); continue; }
+        const c = webPageCheck(u, await r.text()); seo.push(...c.seo); photo.push(...c.photo); titles.push(c.title); c.srcs.slice(0, 3).forEach(x => imgs.add(x)); } catch (e) { seo.push(new URL(u).pathname + ": did not load"); } }
+      for (const src of [...imgs].slice(0, 8)) { try { const r = await fetch(src, {method: "HEAD", signal: AbortSignal.timeout(8000)}); const len = +r.headers.get("content-length") || 0;
+        if (!r.ok) photo.push("Broken picture: " + new URL(src).pathname); else if (len > 400e3) photo.push("Heavy picture (" + Math.round(len / 1024) + " KB): " + new URL(src).pathname + " — compress it or use WebP"); } catch {} }
+      st.seo = seo.slice(0, 30); st.photo = photo.slice(0, 30); st.checked = pick.length; st.at = Date.now(); st.titles = titles.filter(Boolean);
+      // content worker: a few topic ideas a week (one small AI call; nothing is written on the site)
+      try { const g = await brainAsk(env, "You suggest blog topics for a hobby affiliate website. Plain words, specific, no dates you are not sure of.", `Website: ${w.name}. Some current page titles: ${st.titles.slice(0, 8).join(" | ")}.\nSuggest 5 new page ideas people search for that fit this site and are not already covered. Reply as {"ideas": ["..."]}.`, 600);
+        if (Array.isArray(g?.data?.ideas)) st.ideas = g.data.ideas.map(x => cleanText(String(x), 140)).slice(0, 5); } catch {}
+      // analytics (only when Mark adds a read-only Cloudflare token)
+      const zone = env[w.zone]; if (env.CF_ANALYTICS_TOKEN && zone) { try {
+        const since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), q = `{viewer{zones(filter:{zoneTag:"${zone}"}){httpRequests1dGroups(limit:8,filter:{date_geq:"${since}"}){dimensions{date}sum{requests pageViews}uniq{uniques}}}}}`;
+        const r = await fetch("https://api.cloudflare.com/client/v4/graphql", {method: "POST", headers: {"Content-Type": "application/json", Authorization: "Bearer " + env.CF_ANALYTICS_TOKEN}, body: JSON.stringify({query: q})});
+        const d = await r.json(), g = d?.data?.viewer?.zones?.[0]?.httpRequests1dGroups || [];
+        st.analytics = {days: g.length, pageViews: g.reduce((s, x) => s + (x.sum?.pageViews || 0), 0), visitors: g.reduce((s, x) => s + (x.uniq?.uniques || 0), 0), at: Date.now()}; delete st.analyticsErr;
+      } catch (e) { st.analyticsErr = String(e.message || e).slice(0, 100); } }
+      out.push(`${w.name}: ${pick.length} pages, ${seo.length} SEO, ${photo.length} picture notes`);
+    } catch (e) { out.push(w.name + ": " + String(e.message || e).slice(0, 60)); }
+  }
+  await srvSetting(env, "web_state", JSON.stringify(S));
+  return out.join("; ");
+}
+// ---- Mark's own to-dos from the build (3 Dec 2026: "keep me reminded and put them in To-do") ----
+const MARK_TODOS = [
+  ["2026-12-06", "Max: add MAXSOCIAL_URL and MAXSOCIAL_TOKEN to Max's server (Cloudflare › max-ai-backend › Settings › Variables)"],
+  ["2026-12-06", "Max-Social: make a new token (the old one was shared in chat) and put it in both Max-Social and Max"],
+  ["2026-12-06", "Google Play: check the PLAY_SERVICE_ACCOUNT secret is on Max's server (store reviews and crash rate)"],
+  ["2026-12-06", "Google Play: add Quick Draft's package name to PLAY_APPS (Quick Draft=com.your.package)"],
+  ["2026-12-10", "Passage Planner: start the closed test with 12+ testers for 14 days, then tap 'Done: Closed test' in Apps"],
+  ["2026-12-10", "Hobby Isle analytics: add CF_ANALYTICS_TOKEN (read-only Cloudflare token) and HOBBY_ZONE_ID to Max's server"],
+  ["2026-12-10", "Email: tell Claude when Max may read and route email again (paused now)"]];
+async function markTodosSeed(env) {
+  if ((await srvSetting(env, "mark_todos_v1").catch(() => null)) === "1") return "already added";
+  const db = env.MAX_MEMORY, notes = await listNotes(db), now = Date.now();
+  let n = notes.find(x => !x.deleted && x.title === "To-do list" && /^To-?do/i.test(x.category || ""));
+  const body = String(n?.body || ""), add = MARK_TODOS.filter(([, t]) => !body.includes(t.slice(0, 40))).map(([d, t]) => `<p>☐ ${esc2(t)} (due ${d})</p>`).join("");
+  if (add) { if (n) await db.prepare("UPDATE max_notes SET body = ?, updated_at = ? WHERE id = ?").bind(body + add, now, n.id).run();
+    else { const st = upsertNoteStmt(db, {id: "todo-list", title: "To-do list", category: "To-do", tags: ["to-do"], body: add, createdAt: now, updatedAt: now}); if (st) await st.run(); } }
+  await srvSetting(env, "mark_todos_v1", "1"); return "added " + MARK_TODOS.length;
+}
+
 // ===== 🗓 Secretary department (3 Dec 2026, Mark) =====
 // Works on its own (its own hour, no AI): reads the inbox headers, routes mail to departments, finds deadlines, follow-ups,
 // checks calendar clashes, puts collected dates in the Calendar, and every email Max sends passes the Outbox gatekeeper.
@@ -3315,6 +3384,7 @@ async function deptCtx(env) {
   for (const k of ["mail_apps", "mail_websites", "mail_advertising"]) await tryi(k, async () => await setting(env, k, []));
   await tryi("guide", async () => await setting(env, "max_invest_guide", null));
   await tryi("apps", async () => await appsState(env));
+  await tryi("web", async () => await setting(env, "web_state", {}));
   await tryi("scalp", async () => scalpView(await setting(env, "max_scalp", null)));
   await tryi("sec_cal_pending", async () => await setting(env, "sec_cal_pending", []));
   await tryi("sec_email_on", async () => (await srvSetting(env, "sec_email_on")) === "1");
@@ -3423,10 +3493,21 @@ const DEPT_BUILD = {
     });
   },
   websites(env, ctx) {
-    const s = (ctx.guard?.sites || []).find(x => /hobbyisle/i.test(x.url || "")), h = ctx.guard?.hobby;
-    return [deptSub("hobbyisle", "Hobby Isle", [dc("Site online", !s || s.up, s ? (s.up ? "up" : "DOWN") : "not checked yet", {soft: !s}), dc("Health page", !h || h.state === "ok", h ? h.state : "not checked yet", {soft: !h}),
-      dc("Security and SEO score", !s || !Number.isFinite(s.score) || s.score >= 70, Number.isFinite(s?.score) ? s.score + "/100" : "not scored", {soft: true})],
-      ["Workers: SEO, content, photo manager", (h?.warnings || []).length ? h.warnings.length + " warning(s) being watched" : "", "Never changes DNS or settings", ...(ctx.mail_websites || []).slice(0, 4).map(m => "Email (from Secretary): " + m.subject)], "dash:sites")];
+    const W = ctx.web || {}, now = ctx.now;
+    return Object.entries(SITES).map(([id, w]) => {
+      const s = (ctx.guard?.sites || []).find(x => (x.url || "").includes(new URL(w.url).host)), h = ctx.guard?.hobby, st = W[id] || {};
+      const checks = [dc("Site online", !s || s.up, s ? (s.up ? "up" : "DOWN") : "not checked yet", {soft: !s}), dc("Health page", !h || h.state === "ok", h ? h.state : "not checked yet", {soft: !h}),
+        dc("Security and SEO score", !s || !Number.isFinite(s.score) || s.score >= 70, Number.isFinite(s?.score) ? s.score + "/100" : "not scored", {soft: true}),
+        dc("Weekly page check ran", !st.at || now - st.at < 9 * 864e5, st.at ? dayAgo(st.at, now) + " day(s) ago" : "first check on Sunday", {soft: true})];
+      if (st.photo?.some(x => /^Broken picture/.test(x))) checks.push(dc("No broken pictures", false, st.photo.filter(x => /^Broken/.test(x)).length + " broken"));
+      const info = [
+        st.analytics ? `Analytics (7 days): ${st.analytics.pageViews.toLocaleString("en-US")} page views, ${st.analytics.visitors.toLocaleString("en-US")} visitors` : (env.CF_ANALYTICS_TOKEN && env[w.zone] ? "Analytics: first read on Sunday" + (st.analyticsErr ? " (last try failed: " + st.analyticsErr + ")" : "") : "Analytics: add CF_ANALYTICS_TOKEN and " + w.zone + " to Max's server"),
+        st.at ? `Last check: ${st.checked} pages of ${st.pagesTotal || "?"} (8 a week, in turn)` : "",
+        ...(st.seo || []).slice(0, 8).map(x => "SEO worker: " + x), ...(st.photo || []).slice(0, 8).map(x => "Photo manager: " + x), ...(st.ideas || []).map(x => "Content idea: " + x),
+        (h?.warnings || []).length ? h.warnings.length + " warning(s) being watched" : "", "Max only checks and suggests — he never changes the site, its DNS or settings",
+        ...(ctx.mail_websites || []).slice(0, 4).map(m => "Email (from Secretary): " + m.subject)];
+      return deptSub(id, w.name, checks, info, "dash:sites");
+    });
   },
   async advertising(env, ctx) {
     let st = null, why = "";
@@ -3486,6 +3567,7 @@ async function genoDaily(env) {
     if (got.length) { const L = await setting(env, "mail_" + dept, []); for (const g of got) L.unshift({at: g.payload?.at || g.at, from: g.payload?.from, subject: g.payload?.subject}); await srvSetting(env, "mail_" + dept, JSON.stringify(L.slice(0, 30))); } } catch {} }
   try { await finInvoices(env); } catch {}
   try { await appsDaily(env); } catch {}
+  try { await markTodosSeed(env); } catch {}
   try { await libChecker(env); } catch {}
   try { await libFinanceChecker(env); } catch {}
   try { await libLeadAnalyst(env); } catch {}
@@ -3888,6 +3970,7 @@ async function agentsCron(env, when) {
   const d = new Date(when || Date.now()), day = d.getUTCDay(), hour = d.getUTCHours(), out = [];
   const once = async (key, fn) => { const k = "max_srv_once_" + key, stamp = d.toISOString().slice(0, 13); if ((await srvSetting(env, k)) === stamp) return; await srvSetting(env, k, stamp); out.push(key + ": " + await fn().catch(e => "failed " + e.message)); };
   if (hour === 21 && day !== 6) await once("notescheck", () => notesDailyCheck(env, 8));
+  if (hour === 5 && day === 0) await once("websites", () => webWeekly(env));   // Websites: SEO, pictures, ideas, analytics (Sunday 1 pm Manila)
   if (hour === 3) await once("secretary", () => secDaily(env, d.getTime()));   // Secretary: inbox routing, deadlines, follow-ups, calendar (11 am Manila)
   if (hour === 23) await once("geno", () => genoDaily(env));   // GENO: departments check, Chief Guard, Chief Analyst digest (7 am Manila)
   if (hour === 2) await once("sealexteam", async () => { let r = ""; try { r = await sxRecheck(env) + "; "; } catch {} return r + await sxCron(env, d.getTime()); });   // SeaLex research team: one desk a day, each desk once a week
@@ -5702,7 +5785,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {

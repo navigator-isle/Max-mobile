@@ -79,6 +79,7 @@ run "Phone: note editor — indent, autosave, place, attachments in note" tests/
 run "Phone: Prices icon and price comparison screen" tests/e2e53.mjs "$PWD/index.html"
 run "Phone: SeaLex inside Max" tests/e2e54.mjs "$PWD/index.html"
 run "Phone: departments" tests/e2e56.mjs "$PWD/index.html" "$TMP/worker.mjs"
+run "Websites department and Mark's to-dos (server)" tests/test-worker52.mjs "$TMP/worker.mjs"
 run "Apps department (server)" tests/test-worker51.mjs "$TMP/worker.mjs"
 run "US stocks and scoreboard (server)" tests/test-worker50.mjs "$TMP/worker.mjs"
 run "Risk trade scalping (server)" tests/test-worker49.mjs "$TMP/worker.mjs"

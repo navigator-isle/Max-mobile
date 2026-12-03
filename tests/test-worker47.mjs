@@ -19,6 +19,8 @@ await add("c", "My SMS", "Maritime › SMS", "<p>own words</p>");
 await add("d", "3 Dec · Wed", "Journal", "<p>day</p>");
 const fut = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
 await add("e", "To-do list", "To-do", `<p>☐ Renew COC (due ${fut})</p><p>☑ Done thing</p>`);
+await db.prepare("CREATE TABLE IF NOT EXISTS max_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)").run();
+await db.prepare("INSERT OR REPLACE INTO max_settings VALUES ('mark_todos_v1', '1', 1)").run();   // Mark's own to-dos are tested in test-worker52
 const st = await T.deptStatus(env);
 ok(st.depts.length === 8, "8 departments (7 + SeaLex)", st.depts.map(d => d.id).join(","));
 const lib = st.depts.find(d => d.id === "library"), res = lib.subs.find(s => s.id === "research");
