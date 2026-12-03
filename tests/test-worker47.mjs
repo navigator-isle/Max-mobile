@@ -63,4 +63,19 @@ ok(rr === "1 rechecked" && /Corrected/.test(ups2[0].lead) && ups2[0].date === "2
 await T.libLeadAnalyst(env);
 const br = await db.prepare("SELECT body FROM max_notes WHERE id='max-library-brief'").first();
 ok(br && /Checker/.test(br.body) && /Research/.test(br.body) && !/day<\/li>/.test(br.body), "Library brief written for Max (Journal titles stay private)");
+
+// ---- Finance data in Research: the Checker flags a big jump, the next daily search settles it ----
+const setS = (k, v) => db.prepare("INSERT OR REPLACE INTO max_settings (key, value, updated_at) VALUES (?, ?, 1)").bind(k, JSON.stringify(v)).run();
+const today = new Date().toISOString().slice(0, 10);
+await setS("max_invest_guide", {cats: [{key: "savings", title: "Savings", checked: today, items: [{name: "Bank A", rate: "8% a year", rateNum: 8}, {name: "Bank B", rate: "4% a year", rateNum: 4}]}]});
+await setS("max_srv_inv_hist", {"savings-bank-a": [["2026-12-01", "4% a year", 4], [today, "8% a year", 8]], "savings-bank-b": [["2026-12-01", "4% a year", 4]]});
+const f1 = await T.libFinanceChecker(env);
+ok(f1 === "1 flagged, 0 settled", "Checker flags Bank A's jump from 4% to 8%, not Bank B", f1);
+const flags = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='lib_fin_flags'").first()).value);
+flags["savings-bank-a"].day = "2026-12-01"; await setS("lib_fin_flags", flags);   // a day later…
+await setS("max_invest_guide", {cats: [{key: "savings", title: "Savings", checked: today, items: [{name: "Bank A", rate: "4% a year", rateNum: 4}, {name: "Bank B", rate: "4% a year", rateNum: 4}]}]});
+const f2 = await T.libFinanceChecker(env);
+const log2 = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='lib_checker_log'").first()).value);
+ok(f2 === "0 flagged, 1 settled" && /first reading was wrong/.test(log2[0].result), "second search went back to 4%: the first reading is marked wrong", f2 + " " + log2[0].result);
+ok(T.libSubOf({category: "Investments › Savings (HYSA)"}) === "research", "Finance's Investments notes count as Library › Research");
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

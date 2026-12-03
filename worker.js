@@ -2989,6 +2989,36 @@ async function libChecker(env, max = 12) {
   if (mismatches) await logAct(env, {dept: "notes", kind: "library checker", text: `Library Checker: ${mismatches} date mismatch${mismatches === 1 ? "" : "es"} — notes queued for web fact-check, SeaLex re-reads its sources`, source: "library"}).catch(() => {});
   return `${compared} compared, ${mismatches} mismatches`;
 }
+// Finance data also feeds Library › Research (the Investments notes). The Checker compares each new rate with the last one.
+// A big jump, or a rate that is hard to believe, is flagged; the next daily search by the Finance researcher is the second look:
+// the same figure again → confirmed; back to the old figure → the first reading was wrong and is already corrected.
+async function libFinanceChecker(env) {
+  const g = await setting(env, "max_invest_guide", null), hist = await setting(env, "max_srv_inv_hist", {}), flags = await setting(env, "lib_fin_flags", {}), log = await setting(env, "lib_checker_log", []);
+  if (!g || !Array.isArray(g.cats)) return "no finance data yet";
+  const day = new Date().toISOString().slice(0, 10); let flagged = 0, settled = 0;
+  for (const c of g.cats) for (const i of c.items || []) {
+    const slug = c.key + "-" + invSlug(i.name), h = hist[slug] || [], cur = Number(i.rateNum), f = flags[slug];
+    if (!Number.isFinite(cur)) continue;
+    if (f && f.day !== day) {
+      const result = cur === f.flagged ? "confirmed by the second search" : cur === f.prev ? "first reading was wrong — back to " + i.rate : "changed again to " + i.rate + " — watching";
+      log.unshift({id: "fin-" + slug + "-" + day, at: Date.now(), update: `${i.name} (${c.title || c.key}): ${f.prevText} → ${f.flaggedText}`, source: "Finance researcher", notes: [], result});
+      if (/watching/.test(result)) flags[slug] = {...f, flagged: cur, flaggedText: i.rate, day}; else { delete flags[slug]; settled++; }
+      continue;
+    }
+    if (f) continue;
+    const prev = h.length > 1 ? h[h.length - 2] : null, prevNum = prev ? Number(prev[2]) : NaN;
+    const jump = Number.isFinite(prevNum) && (Math.abs(cur - prevNum) >= 2 || (prevNum > 0 && Math.abs(cur - prevNum) / prevNum >= 0.5));
+    const odd = c.key !== "promos" && cur >= 20;
+    if ((jump && h[h.length - 1]?.[0] === (c.checked || day)) || odd) {
+      flags[slug] = {day, prev: prevNum, prevText: prev ? prev[1] : "–", flagged: cur, flaggedText: i.rate};
+      log.unshift({id: "fin-" + slug + "-" + day + "-f", at: Date.now(), update: `${i.name} (${c.title || c.key}): ${prev ? prev[1] : "–"} → ${i.rate}`, source: "Finance researcher", notes: [], result: odd ? "hard to believe — searching again" : "big change — searching again"});
+      flagged++;
+    }
+  }
+  await srvSetting(env, "lib_fin_flags", JSON.stringify(flags)); await srvSetting(env, "lib_checker_log", JSON.stringify(log.slice(0, 200)));
+  if (flagged) await logAct(env, {dept: "notes", kind: "library checker", text: `Library Checker: ${flagged} finance rate${flagged === 1 ? "" : "s"} to look at again tomorrow`, source: "library"}).catch(() => {});
+  return `${flagged} flagged, ${settled} settled`;
+}
 // SeaLex side of "search again": re-read the source page and refresh the update's text and date
 async function sxRecheck(env) {
   const msgs = await dispatchTake(env, "sealex", "recheck", 5); if (!msgs.length) return "nothing to recheck";
@@ -3025,7 +3055,7 @@ function libSubOf(n) {
   const c = String(n.category || "");
   if (/^Max › /.test(c)) return "system";
   if (/^Journal/i.test(c)) return "journal"; if (/^To-?do/i.test(c)) return "todo"; if (/^Books/i.test(c)) return "books";
-  if (/^Maritime › (IMO|ILO|SeaLex)/.test(c) || /^Research(\s|›|$)/.test(c)) return "research";
+  if (/^Maritime › (IMO|ILO|SeaLex)/.test(c) || /^(Research|Investments)(\s|›|$)/.test(c)) return "research";
   return "notes";
 }
 const libPlain = h => String(h || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
@@ -3190,6 +3220,7 @@ async function genoDaily(env) {
   const ctx0 = {notes: null}; try { ctx0.notes = (await listNotes(env.MAX_MEMORY)).filter(n => !n.deleted); } catch {}
   let dates = 0; try { dates = await deptDates(env, ctx0); } catch {}
   try { await libChecker(env); } catch {}
+  try { await libFinanceChecker(env); } catch {}
   try { await libLeadAnalyst(env); } catch {}
   const st = await deptStatus(env), stamps = await setting(env, "dept_guard", {}), now = Date.now(); let newP = 0;
   for (const d of st.depts) { const key = d.problems.join("|").slice(0, 500);
@@ -5351,7 +5382,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
