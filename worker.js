@@ -3107,6 +3107,9 @@ async function scalpStep(env, now = Date.now()) {
     } catch (e) { out.push(coin + ": " + String(e.message || e).slice(0, 60)); S.error = {at: now, text: String(e.message || e).slice(0, 120)}; }
   }
   S.fx = fx; S.lastRun = now; await srvSetting(env, "max_scalp", JSON.stringify(S));
+  if (!S.noted) { try { const st = upsertNoteStmt(env.MAX_MEMORY, {id: "trading-scalping-tests", title: "Scalping test results (Nov 2026)", category: "Trading › Scalping", tags: ["trading", "scalping", "tested"], createdAt: now, updatedAt: now,
+    body: "<h1>Scalping test results (Nov 2026)</h1><p>Tested by Claude for Mark on 3 Dec 2026 with 30 days of real 1-second Binance prices (BTC, ETH, SOL, 1–30 Nov 2026). First 20 days to choose the settings, last 10 days to judge them.</p><h2>What was tested</h2><ul><li>Breakout: buy when the price breaks the high of the last 2, 5 or 15 minutes (with and without a volume surge), cut-loss 0.2–0.5%, trailing stop 0.3–1%, time stop 15–60 minutes — 162 settings per coin.</li><li>Buy the dip in an uptrend, fixed target and cut-loss — and slower breakouts over 1–4 hours.</li><li>Costs: Binance fee 0.1% a side plus 0.01% slippage (0.22% a round trip).</li></ul><h2>Result</h2><ul><li>No setting made money after fees on the first 20 days, for any coin; most lost 7–30%.</li><li>Even with almost zero fees, none stayed profitable on the last 10 days.</li><li>Reason: most 1-second moves are smaller than the fees; breakouts often fail and the cut-loss is hit.</li></ul><h2>Decision</h2><ul><li>Mark chose to run the least-bad rule with virtual money (BTC and ETH, ₱25,000 each) to watch it: 15-minute high breakout on 3× volume, strict cut-loss, trailing stop rides the winner, out after 1 hour.</li></ul>"});
+    if (st) await st.run(); S.noted = true; await srvSetting(env, "max_scalp", JSON.stringify(S)); } catch {} }
   return out.join("; ");
 }
 function scalpView(S) {
