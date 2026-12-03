@@ -41,4 +41,26 @@ const act = await db.prepare("SELECT COUNT(*) c FROM max_activity WHERE kind='ch
 ok(act.c >= 1, "Chief Guard logged the new problem once", act.c);
 const st3 = await T.deptStatus(env); const sec = st3.depts.find(d => d.id === "secretary").subs[0];
 ok(sec.info.some(x => /Renew COC/.test(x)), "Secretary › Calendar shows the collected date");
+
+// ---- Library build: Checker compares SeaLex updates with Research notes; both sides search again on a mismatch ----
+await db.prepare("UPDATE max_notes SET body = ? WHERE id = 'a'").bind("<p>The amendments enter into force on 1 January 2028.</p>").run();
+const ups = [{id: "sx-1", title: "SOLAS amendments adopted", lead: "The SOLAS amendments will enter into force on 1 July 2028.", points: [], codes: ["SOLAS"], src: [["IMO press briefings", "https://www.imo.org/x"]], official: true},
+  {id: "sx-2", title: "SOLAS rule news", lead: "Enters into force on 1 January 2028 as planned.", points: [], codes: ["SOLAS"], src: [["IMO", "https://www.imo.org/y"]], official: true},
+  {id: "sx-3", title: "Port news", lead: "Nothing about rules", points: [], codes: [], src: [["x", "https://x.com"]]}];
+await db.prepare("INSERT OR REPLACE INTO max_settings (key, value, updated_at) VALUES ('sx_updates', ?, 1)").bind(JSON.stringify(ups)).run();
+await db.prepare("INSERT OR REPLACE INTO max_settings (key, value, updated_at) VALUES ('max_srv_notecheck', ?, 1)").bind(JSON.stringify({a: {at: Date.now()}, b: {at: Date.now()}})).run();
+const cr = await T.libChecker(env);
+ok(/3 compared, 1 mismatch/.test(cr), "Checker compared 3 updates and found 1 date mismatch", cr);
+const log = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='lib_checker_log'").first()).value);
+ok(log.find(r => r.id === "sx-1").result.startsWith("mismatch") && log.find(r => r.id === "sx-2").result === "agrees with your notes" && log.find(r => r.id === "sx-3").result === "no related note", "Checker log: mismatch, agrees, no related note", JSON.stringify(log.map(r => r.result)));
+const ck = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='max_srv_notecheck'").first()).value);
+ok(!ck.a, "the note goes to the front of the web fact-check (its check stamp removed)");
+ok((await T.libChecker(env)) === "0 compared, 0 mismatches", "an update is compared only once");
+globalThis.fetch = async u => new Response(`<html><meta property="og:description" content="Corrected: enters into force on 1 January 2028." />2 December 2026</html>`);
+const rr = await T.sxRecheck(env);
+const ups2 = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='sx_updates'").first()).value);
+ok(rr === "1 rechecked" && /Corrected/.test(ups2[0].lead) && ups2[0].date === "2 Dec 2026", "SeaLex re-read its source after the mismatch", JSON.stringify(ups2[0]));
+await T.libLeadAnalyst(env);
+const br = await db.prepare("SELECT body FROM max_notes WHERE id='max-library-brief'").first();
+ok(br && /Checker/.test(br.body) && /Research/.test(br.body) && !/day<\/li>/.test(br.body), "Library brief written for Max (Journal titles stay private)");
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

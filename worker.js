@@ -128,6 +128,8 @@ const LESSONS = [
     title: "CSS was inserted inside a JavaScript string", cause: "Searching for the last </style> hit one inside a script string.", fix: "Insert CSS before the </style> that comes just before <body>.", you: "", prevent: "Run node --check on the script after every edit to index.html."},
   {id: "tests-overlap", kind: "code", match: /EADDRINUSE|address already in use/i,
     title: "Two test runs at the same time", cause: "A second run started while the first still used the same ports.", fix: "Wait for one run to finish before starting another.", you: "", prevent: "Never start a second tests/run.sh while one is running."},
+  {id: "sealex-page-date", kind: "code", match: /wrong date|page date/i,
+    title: "SeaLex took a date from the description instead of the page date", cause: "When reading an IMO page, SeaLex used the first date anywhere in the page. The description in the page head can quote another date (like an entry-into-force date), so an update could show 1 Jan 2028 instead of the day it was published (found by the Library Checker test, 3 Dec 2026).", fix: "SeaLex now skips the page head and meta tags and reads the date from the page body only.", you: "", prevent: "When reading a date from a web page, never take it from the head or meta description; use the published date in the body."},
 ];
 const lessonPublic = l => ({id: l.id, kind: l.kind, title: l.title, cause: l.cause, fix: l.fix, you: l.you || "", prevent: l.prevent || ""});
 function lessonFor(text, name = "") {
@@ -2826,7 +2828,7 @@ async function sxGet(url) {
 // IMO pages carry the date and a short description in the page itself
 async function sxReadImoPage(item) {
   try {
-    const h = await sxGet(item.link), d = /(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December) (20\d\d)/.exec(h);
+    const h = await sxGet(item.link), d = /(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December) (20\d\d)/.exec(h.replace(/<head[\s\S]*?<\/head>|<meta[^>]*>/gi, " "));   // the page date, not a date quoted in the description
     if (d) item.at = Date.parse(d[1] + " " + d[2] + " " + d[3] + " 12:00 UTC") || 0;
     const og = /og:description"\s+content="([^"]*)"/i.exec(h); item.text = sxPlain(og ? og[1] : "");
     const body = /<(?:article|main)[\s\S]*?<\/(?:article|main)>/i.exec(h); item.body = body ? sxPlain(body[0]).slice(0, 700) : "";
@@ -2950,6 +2952,68 @@ async function sxData(env) {
   return {updates: await setting(env, "sx_updates", []), runs: await setting(env, "sx_runs", {}), codes: entries, at: Date.now()};
 }
 
+// ---- 📚 Library build (3 Dec 2026, Mark) ----
+// Checker: compares each new SeaLex update with the related Research notes. If the dates differ, BOTH sides search again:
+// the note goes to the front of the daily web fact-check (which corrects it with proof and keeps the old version),
+// and SeaLex re-reads its source page. Every comparison is written in the Checker log. No AI is used for the comparison.
+const LIB_MON = {jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11};
+function libDates(text) {
+  const out = new Set(), t = String(text || "");
+  for (const m of t.matchAll(/\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+((?:19|20)\d\d)\b/gi)) out.add(`${m[3]}-${String(LIB_MON[m[2].slice(0, 3).toLowerCase()] + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`);
+  return out;
+}
+// the dates near "entry into force" / "in force" / "applies from" are the ones that matter
+function libForceDates(text) {
+  const out = new Set(), t = String(text || "");
+  for (const m of t.matchAll(/(?:enter(?:s|ed)? into force|entry into force|in force|effective|appl(?:y|ies) from|from)[^.;]{0,60}/gi)) for (const d of libDates(m[0])) out.add(d);
+  return out;
+}
+async function libChecker(env, max = 12) {
+  const db = env.MAX_MEMORY, ups = await setting(env, "sx_updates", []), notes = (await listNotes(db)).filter(n => !n.deleted);
+  const log = await setting(env, "lib_checker_log", []), seen = new Set(log.map(x => x.id)), checks = await setting(env, "max_srv_notecheck", {});
+  let compared = 0, mismatches = 0;
+  for (const u of ups.filter(u => !seen.has(u.id)).slice(0, max)) {
+    const rel = sxRelatedNotes(notes, u), uText = [u.title, u.lead, ...(u.points || [])].join(" "), uF = libForceDates(uText);
+    const row = {id: u.id, at: Date.now(), update: cleanText(u.title, 160), source: u.src?.[0]?.[0] || "", notes: [], result: "no related note"};
+    for (const n of rel) {
+      const nF = libForceDates(plainText(n.body)), shared = [...uF].filter(d => nF.has(d)), clash = uF.size && nF.size && !shared.length;
+      row.notes.push({id: n.id, title: n.title, result: clash ? "dates differ" : uF.size ? "dates agree" : "nothing to compare"});
+      if (clash) { mismatches++; delete checks[n.id];
+        if (u.src?.[0]?.[1]) await dispatch(env, "library", "sealex", "recheck", {id: u.id, link: u.src[0][1]}).catch(() => {}); }
+    }
+    if (rel.length) row.result = row.notes.some(x => x.result === "dates differ") ? "mismatch: both sides search again" : row.notes.some(x => x.result === "dates agree") ? "agrees with your notes" : "related, nothing to compare";
+    log.unshift(row); compared++;
+  }
+  if (mismatches) await srvSetting(env, "max_srv_notecheck", JSON.stringify(checks));
+  await srvSetting(env, "lib_checker_log", JSON.stringify(log.slice(0, 200)));
+  if (mismatches) await logAct(env, {dept: "notes", kind: "library checker", text: `Library Checker: ${mismatches} date mismatch${mismatches === 1 ? "" : "es"} — notes queued for web fact-check, SeaLex re-reads its sources`, source: "library"}).catch(() => {});
+  return `${compared} compared, ${mismatches} mismatches`;
+}
+// SeaLex side of "search again": re-read the source page and refresh the update's text and date
+async function sxRecheck(env) {
+  const msgs = await dispatchTake(env, "sealex", "recheck", 5); if (!msgs.length) return "nothing to recheck";
+  const ups = await setting(env, "sx_updates", []); let n = 0;
+  for (const m of msgs) { const u = ups.find(x => x.id === m.payload?.id); if (!u) continue;
+    try { const it = await sxReadImoPage({link: u.src[0][1], title: u.title, text: "", at: 0});
+      if (it.text) u.lead = cleanText(it.text, 420); if (it.at) { u.sort = it.at; u.date = sxDate(it.at); } u.rechecked = Date.now(); n++; } catch {} }
+  await srvSetting(env, "sx_updates", JSON.stringify(ups));
+  const log = await setting(env, "lib_checker_log", []); for (const m of msgs) log.unshift({id: m.payload?.id + "-re", at: Date.now(), update: "SeaLex re-read its source", source: m.payload?.link || "", notes: [], result: "source re-read"}); await srvSetting(env, "lib_checker_log", JSON.stringify(log.slice(0, 200)));
+  return n + " rechecked";
+}
+// Lead Analyst: what changed in each sub-department this week, written as a note Max studies (Journal stays private: only counts)
+async function libLeadAnalyst(env) {
+  const notes = (await listNotes(env.MAX_MEMORY)).filter(n => !n.deleted), since = Date.now() - 7 * 864e5, now = Date.now(), log = await setting(env, "lib_checker_log", []);
+  const h = [`<h1>Library brief</h1><p>Written by the Library Lead Analyst on ${new Date(now).toISOString().slice(0, 10)}: what changed in each part of the Library in the last 7 days.</p>`];
+  for (const [id, name] of LIB_SUBS) { const list = notes.filter(n => libSubOf(n) === id), fresh = list.filter(n => (n.updatedAt || 0) > since);
+    h.push(`<h2>${esc2(name)}</h2><p>${list.length} notes, ${fresh.length} changed this week.</p>`);
+    if (fresh.length && id !== "journal") h.push("<ul>" + fresh.slice(0, 15).map(n => `<li>${esc2(n.title || "Untitled")} <i>(${esc2(n.category || "")})</i></li>`).join("") + "</ul>"); }
+  const recent = log.filter(x => x.at > since);
+  h.push(`<h2>Checker</h2><p>${recent.length} comparisons this week, ${recent.filter(x => /mismatch/.test(x.result)).length} mismatches.</p>`);
+  if (recent.length) h.push("<ul>" + recent.slice(0, 12).map(x => `<li>${esc2(x.update)} — ${esc2(x.result)}</li>`).join("") + "</ul>");
+  const st = upsertNoteStmt(env.MAX_MEMORY, {id: "max-library-brief", title: "Library brief", category: "Max › Departments", tags: ["library", "brief"], body: h.join(""), createdAt: now, updatedAt: now}); if (st) await st.run();
+  return "brief written";
+}
+
 // ===== 🏢 Departments (3 Dec 2026, Mark): Library, Secretary, Finance, Apps, Websites, Advertising, System + SeaLex =====
 // Every department and every sub-department is checked in its own try/catch, so one failing never stops the others.
 // No AI is used here: the checks read data Max already has (cheap, free), so the AI brain is kept for important work.
@@ -2961,7 +3025,7 @@ function libSubOf(n) {
   const c = String(n.category || "");
   if (/^Max › /.test(c)) return "system";
   if (/^Journal/i.test(c)) return "journal"; if (/^To-?do/i.test(c)) return "todo"; if (/^Books/i.test(c)) return "books";
-  if (/^Maritime › (IMO|ILO|SeaLex)/.test(c)) return "research";
+  if (/^Maritime › (IMO|ILO|SeaLex)/.test(c) || /^Research(\s|›|$)/.test(c)) return "research";
   return "notes";
 }
 const libPlain = h => String(h || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
@@ -3009,6 +3073,7 @@ async function deptCtx(env) {
   await tryi("google", async () => await googleRow(env));
   await tryi("sx", async () => await setting(env, "sx_runs", {}));
   await tryi("sxu", async () => (await setting(env, "sx_updates", [])).length);
+  await tryi("checkLog", async () => await setting(env, "lib_checker_log", []));
   await tryi("paper", async () => await paperLoad(env));
   await tryi("invest", async () => await investView(env));
   await tryi("meter", async () => (await aiMeter(env)).list || []);
@@ -3025,6 +3090,8 @@ const DEPT_BUILD = {
       const checks = id === "books" ? [] : LIB_GUARDS[id](list, {now, sxRuns: ctx.sx || {}}).map(c => dc(c.name, c.ok, c.detail, {soft: !!c.soft}));
       if (!ctx.notes) checks.unshift(dc("Notes database readable", false, ctx.err_notes || "not readable"));
       const info = [list.length + " note" + (list.length === 1 ? "" : "s"), list.length ? "Analyst: Max has studied " + studied + " of " + list.length : "", ...libFolders(list).slice(0, 6).map(f => f.name + " (" + f.count + ")")];
+      if (id === "research") for (const x of (ctx.checkLog || []).slice(0, 5)) info.push("Checker: " + x.update + " — " + x.result);
+      if (id === "research" && ctx.checkLog) checks.push(dc("Checker ran", ctx.checkLog.length > 0 || !ctx.sxu, ctx.checkLog.length ? "last " + new Date(ctx.checkLog[0].at).toISOString().slice(0, 10) : "waiting for SeaLex updates", {soft: true}));
       return deptSub(id, name, checks, info, id === "books" ? "" : "notes:" + id, id === "books");
     });
   },
@@ -3122,6 +3189,8 @@ async function deptDates(env, ctx) {
 async function genoDaily(env) {
   const ctx0 = {notes: null}; try { ctx0.notes = (await listNotes(env.MAX_MEMORY)).filter(n => !n.deleted); } catch {}
   let dates = 0; try { dates = await deptDates(env, ctx0); } catch {}
+  try { await libChecker(env); } catch {}
+  try { await libLeadAnalyst(env); } catch {}
   const st = await deptStatus(env), stamps = await setting(env, "dept_guard", {}), now = Date.now(); let newP = 0;
   for (const d of st.depts) { const key = d.problems.join("|").slice(0, 500);
     if (key && stamps[d.id] !== key) { newP++; await logAct(env, {dept: "guard", kind: "chief guard", text: `${d.name}: ${d.problems.length} problem${d.problems.length === 1 ? "" : "s"}`, detail: key.slice(0, 280), source: "geno"}).catch(() => {}); }
@@ -3522,7 +3591,7 @@ async function agentsCron(env, when) {
   const once = async (key, fn) => { const k = "max_srv_once_" + key, stamp = d.toISOString().slice(0, 13); if ((await srvSetting(env, k)) === stamp) return; await srvSetting(env, k, stamp); out.push(key + ": " + await fn().catch(e => "failed " + e.message)); };
   if (hour === 21 && day !== 6) await once("notescheck", () => notesDailyCheck(env, 8));
   if (hour === 23) await once("geno", () => genoDaily(env));   // GENO: departments check, Chief Guard, Chief Analyst digest (7 am Manila)
-  if (hour === 2) await once("sealexteam", () => sxCron(env, d.getTime()));   // SeaLex research team: one desk a day, each desk once a week
+  if (hour === 2) await once("sealexteam", async () => { let r = ""; try { r = await sxRecheck(env) + "; "; } catch {} return r + await sxCron(env, d.getTime()); });   // SeaLex research team: one desk a day, each desk once a week
   if (hour === 1) await once("investguide", async () => "guide: " + ((await refreshGuide(env)).updated.join(",") || "no change"));   // 9 am Manila, every day
   if (hour === 20 && day === 6) await once("tradeideas", () => tradingIdeasJob(env));
   // 22 Nov 2026 (Mark): no weekly reports and no Sunday summary email any more (they also used up the AI quota)
@@ -5282,7 +5351,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {

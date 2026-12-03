@@ -2219,7 +2219,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  $('editorAnalyze').onclick=()=>{closeEdMenus();const n=saveCurrent();if(n){$('editorScreen').querySelector('.ed-extra').open=true;analyze(n)}};
  $('editorDelete').onclick=()=>{
   if(!activeNoteId){if(dirty&&!confirm('Discard this unsaved note?'))return;clearEditor();setSection('notes');return}
-  if(confirm('Delete this note?')){putNotes(loadAll().map(n=>n.id===activeNoteId?{...n,deleted:true,body:'',analysis:null,updatedAt:Date.now()}:n));clearEditor();setSection('notes');status('Note deleted.')}
+  if(confirm('Delete this note?')){putNotes(loadAll().map(n=>n.id===activeNoteId?{...n,deleted:true,analysis:null,updatedAt:Date.now()}:n));clearEditor();setSection('notes');status('Note deleted.')}
  };
  $('notesSearch').oninput=renderList;
  $('organizeBtn').onclick=()=>organizeAll();
@@ -6295,6 +6295,13 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    if(!subs.length)body.append(deptEl('p','dept-note','No data yet. Tap “Check now”.'));else body.append(g);
    const probs=(d&&d.problems)||[];
    if(probs.length){body.append(deptEl('div','dept-sec','Guard found'));const ul=deptEl('ul','dept-list');for(const p of probs.slice(0,12)){const li=deptEl('li');li.append(deptEl('span','dept-dot l-red'),deptEl('span',null,p));ul.append(li)}body.append(ul)}
+   if(meta[0]==='library'){
+    const a=deptEl('div','dept-actions'),sb=deptEl('button','pill pill-ok','Search the Library');sb.onclick=()=>{setSection('notes');try{setHub('notes')}catch(_q){maxQuiet(_q,'libSearch')}setTimeout(()=>{try{$('notesSearch').focus()}catch(_q){maxQuiet(_q,'libSearch')}},150)};a.append(sb);body.append(a);
+    const gone=loadAll().filter(n=>n.deleted&&(n.title||plain(n.body||'').trim())).sort((x,y)=>(y.updatedAt||0)-(x.updatedAt||0)).slice(0,10);
+    body.append(deptEl('div','dept-sec','Trash'));
+    if(!gone.length)body.append(deptEl('p','dept-note','Nothing in the Trash.'));
+    else{const ul=deptEl('ul','dept-list');for(const n of gone){const li=deptEl('li');const t=deptEl('span',null,(n.title||'Untitled')+(n.category?' · '+n.category:''));t.style.flex='1';const rb=deptEl('button','pill','Restore');rb.onclick=()=>{const all=loadAll(),x=all.find(z=>z.id===n.id);if(x){x.deleted=false;x.updatedAt=Date.now();putNotes(all);try{syncNotes()}catch(_q){maxQuiet(_q,'libRestore')}}deptRender()};li.append(t,rb);ul.append(li)}body.append(ul)}
+   }
    body.append(deptEl('p','dept-note','Every sub-department has an Analyst (feeds Max’s brain) and a Guard (checks errors). They work on their own, so one failing never stops the others.'));
   }else{
    body.append(deptEl('div','dept-sec','Analyst'));const ui=deptEl('ul','dept-list');for(const t of (sub.info.length?sub.info:['Nothing yet'])){const li=deptEl('li');li.append(deptEl('span',null,t));ui.append(li)}body.append(ui);
