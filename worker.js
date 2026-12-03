@@ -3195,6 +3195,7 @@ async function deptCtx(env) {
   await tryi("checkLog", async () => await setting(env, "lib_checker_log", []));
   for (const k of ["sec_mail_log", "sec_followups", "sec_outbox", "sec_clashes", "fin_invoices"]) await tryi(k, async () => await setting(env, k, []));
   for (const k of ["mail_apps", "mail_websites", "mail_advertising"]) await tryi(k, async () => await setting(env, k, []));
+  await tryi("guide", async () => await setting(env, "max_invest_guide", null));
   await tryi("sec_cal_pending", async () => await setting(env, "sec_cal_pending", []));
   await tryi("sec_email_on", async () => (await srvSetting(env, "sec_email_on")) === "1");
   await tryi("sec_senders", async () => await setting(env, "sec_senders", {}));
@@ -3244,13 +3245,17 @@ const DEPT_BUILD = {
       deptSub("music", "Music", [], ["Later: phone music, YouTube, Spotify"], "", true)];
   },
   finance(env, ctx) {
-    const S = ctx.paper, V = ctx.invest, now = ctx.now, books = S?.books ? Object.keys(S.books) : [];
-    const last = S?.lastStep?.at || 0;
+    const S = ctx.paper, V = ctx.invest, now = ctx.now, last = S?.lastStep?.at || 0, g = ctx.guide;
+    const desks = Object.entries(PCAT).map(([k, c]) => c.name + " ₱" + c.php.toLocaleString("en-US") + ": " + Object.values(PBOOK).filter(b => b.cat === k).map(b => b.name).join(", "));
+    const vb = Object.entries(VBOOK).map(([k, b]) => { const B = V?.books?.[k]; return b.name + ": " + (B?.product ? B.product.name + " " + (B.product.rateText || "") + " · " + (CREDIT_WORDS[B.product.credit] || B.product.credit || "") : "opens when the Researcher finds a product"); });
+    const rates = (g?.cats || []).flatMap(c => [(c.title || c.key) + " (checked " + (c.checked || "–") + "):", ...(c.items || []).slice(0, 3).map((x, n) => "  " + (n + 1) + ". " + x.name + " — " + x.rate)]);
     return [
       deptSub("fund", "Virtual Fund", [dc("Fund Manager ran recently", !S || !last || now - last < 3 * 864e5, last ? "last step " + dayAgo(last, now) + " day(s) ago" : "no step yet", {soft: true}), dc("Trading data readable", !!S, S ? "yes" : ctx.err_paper || "no")],
-        [books.length + " desks: " + books.join(", "), "Risk trade (scalping): crypto first — planned", "Every trade keeps its reason (rationale card)"], "dash:paper"),
-      deptSub("investments", "Investments", [dc("Virtual investments readable", V !== undefined, V ? "yes" : "not opened yet", {soft: !V})],
-        [V ? "Checked " + (V.checked ? new Date(V.checked).toISOString().slice(0, 10) : "—") : "", "Researcher watches rate changes and tells the Fund Manager"], "dash:guide"),
+        ["Moderate trade (₱" + PAPER_START.toLocaleString("en-US") + "):", ...desks, "Risk trade (scalping): crypto first — being built", "Every trade keeps its reason (rationale card); the Analyst compares each desk with simply holding"], "dash:paper"),
+      deptSub("vinvest", "Virtual investments", [dc("Virtual investments readable", V !== undefined, V ? "yes" : "not opened yet", {soft: !V})],
+        ["₱100,000 each, best income only; gains show only when credited:", ...vb], "dash:guide"),
+      deptSub("investments", "Investments (rates)", [dc("Researcher checked rates in the last 2 days", !g?.checked || (now - Date.parse(g.checked)) < 3 * 864e5, g?.checked ? "last " + g.checked : "not yet", {soft: true})],
+        ["Every rate goes to Library › Research (Investments folders) and the Checker watches big jumps", ...rates.slice(0, 40)], "dash:guide"),
       deptSub("income", "Income and Expenses", [dc("Invoices readable", !!ctx.fin_invoices, ctx.fin_invoices ? (ctx.fin_invoices.length + " filed") : "no")],
         [(ctx.fin_invoices || []).length ? (ctx.fin_invoices || []).length + " invoices filed by the Secretary" : "Invoices from your email will appear here", ...(ctx.fin_invoices || []).slice(0, 6).map(v => (v.due ? "due " + v.due + " · " : "") + v.from + ": " + v.subject + (v.amount ? " · ₱" + v.amount.toLocaleString("en-US") : "")), "Income from apps and affiliates: after they earn"], "")];
   },
@@ -3707,7 +3712,7 @@ async function runAgentReport(env, id, opts = {}) {
   else if (id === "security") { const f = await factsSecurity(env); rep = await writeReport(env, id, f, {search: true, brief: "First report what the daily checks found this week and how each problem was or should be solved. Then search the web for NEW threats this week relevant to his setup (Cloudflare Workers and sites, GitHub Pages and Actions, Android apps on Play, Google/Gmail accounts, phishing aimed at seafarers and Filipinos) and say exactly what to do about each."}); }
   else if (id === "trading") { const f = await factsTrading(env), S = await paperLoad(env), T = paperTotals(S);
     rep = await writeReport(env, id, f, {brief: "Cover the ₱250,000 paper account (since 11 Nov 2026: 5 categories × ₱50,000 — PSE stocks, Forex = gold trend + currencies, Crypto = swing + Bitcoin trend, Copy trading = 10 steady Hyperliquid traders, US stocks/ETF) and each part: value, this week and since start, every trade this week with why, what is waiting, risks, and how it compares with the tested results. Pretend money only; never tell him to buy or sell for real."});
-    rep.tables = [{title: "₱250,000 paper account (5 × ₱50,000)", head: ["Part", "Category", "Value now", "Since start", "Open"], rows: [...T.parts.map(p => [p.name, PCAT[p.cat]?.name || "", peso(p.php), sgn(p.pct), p.open]), ...T.cats.map(c => ["= " + c.name, "category", peso(c.php), sgn(c.pct), ""]), ["Total", "", peso(T.total), sgn(T.pct), T.parts.reduce((s, p) => s + p.open, 0)]]},
+    rep.tables = [{title: "₱300,000 paper account (6 × ₱50,000)", head: ["Part", "Category", "Value now", "Since start", "Open"], rows: [...T.parts.map(p => [p.name, PCAT[p.cat]?.name || "", peso(p.php), sgn(p.pct), p.open]), ...T.cats.map(c => ["= " + c.name, "category", peso(c.php), sgn(c.pct), ""]), ["Total", "", peso(T.total), sgn(T.pct), T.parts.reduce((s, p) => s + p.open, 0)]]},
       {title: "Trades this week", head: ["Date", "What", "Result"], rows: S.journal.filter(e => e.at >= weekAgo() && (e.kind === "BUY" || e.kind === "SELL" || e.kind === "DIVIDEND")).slice(-20).map(e => [e.d || "", e.text, e.pnlPhp != null ? (e.pnlPhp >= 0 ? "+" : "−") + peso(Math.abs(e.pnlPhp)) : ""])}]; }
   else if (id === "investments") { const f = await factsInvestments(env); rep = await writeReport(env, id, {plan: f.plan, yourHoldings: f.facts.yourHoldings, research: f.sections.map(s => ({topic: s.key, rows: s.rows, news: s.news, watchOut: s.watchOut}))}, {brief: "Be detailed. FIRST: Mark's ₱100,000 plan (in facts.plan) — do today's rates still support Plan A/B/C? If a better option appeared or a rate in the plan dropped, say exactly which part to move, where, and how many pesos a year it changes; list promos ending soon. Then for each area (MP2, high-yield savings, time deposits, promos, government savings, UITF, VUL, bonds, dividend stocks, warnings): the current rates, what CHANGED since last week (the 'change' field), new perks, and the catches. Then compare them simply (safety, liquidity, return, tax). Not financial advice."});
     const T = {mp2: "Pag-IBIG MP2", hysa: "High-yield savings (PH)", uitf: "UITF", vul: "VUL", bonds: "Bonds", promos: "Promos (Maya, GCash, banks)", timedeposits: "Time deposits", government: "Government savings (SSS, RTB, Premyo)", warnings: "Warnings (SEC, BSP, app problems)", dividends: "Dividend stocks (PSE)"};
@@ -4012,17 +4017,17 @@ async function priceOnDate(env, sym, kind, date) {
 // The work is cut into small steps that run in quiet hours of the hourly trigger, each well inside Cloudflare's 50-requests-per-run limit.
 // 11 Nov 2026 (Mark): 5 categories × ₱50,000 = ₱250,000 — PSE, Forex, Crypto, Copy trading, US stocks/ETF. PSE only ADDS ₱10,000 (nothing already
 // bought is sold for this); gold moves under Forex (brokers trade it as XAU/USD); crypto keeps its 70/30 swing/Bitcoin-trend split.
-const PAPER_START = 250000;
+const PAPER_START = 300000;   // 3 Dec 2026: 6 desks × ₱50,000 (forex and gold separated)
 const PBOOK = {
   pse_dividend: {name: "PSE dividend top-10", php: 50000, cat: "pse", ccy: "PHP"},
-  gold_trend: {name: "Gold trend (above 200-day average)", php: 30000, cat: "forex", ccy: "USDT"},
-  fx_carry: {name: "Currencies: carry + trend (9 vs US dollar)", php: 20000, cat: "forex", ccy: "USD"},
+  gold_trend: {name: "Gold trend (above 200-day average)", php: 50000, cat: "gold", ccy: "USDT"},
+  fx_carry: {name: "Currencies: carry + trend (9 vs US dollar)", php: 50000, cat: "forex", ccy: "USD"},
   crypto_swing: {name: "Crypto swing (20-day breakout)", php: 35000, cat: "crypto", ccy: "USDT"},
   btc_trend: {name: "Bitcoin trend (above 100-day average)", php: 15000, cat: "crypto", ccy: "USDT"},
   copy_steady: {name: "Copy 10 steady traders (Hyperliquid)", php: 50000, cat: "copy", ccy: "USD"},
   us_etf: {name: "US ETFs: S&P 500 trend + top-4 rotation", php: 50000, cat: "us", ccy: "USD"}};
 for (const b of Object.values(PBOOK)) b.w = b.php / PAPER_START;
-const PCAT = {pse: {name: "PSE stocks", php: 50000}, forex: {name: "Forex (gold + currencies)", php: 50000}, crypto: {name: "Crypto", php: 50000}, copy: {name: "Copy trading", php: 50000}, us: {name: "US stocks / ETF", php: 50000}};
+const PCAT = {pse: {name: "PSE stocks", php: 50000}, forex: {name: "Forex (currencies)", php: 50000}, gold: {name: "Gold / commodities", php: 50000}, crypto: {name: "Crypto", php: 50000}, copy: {name: "Copy trading", php: 50000}, us: {name: "US stocks / ETF", php: 50000}};
 const ETF_UNIV = ["SPY", "QQQ", "IWM", "EFA", "EEM", "TLT", "GLD", "VNQ"], ETF_CASH = "SHY";
 const ETF_TV = {SPY: "AMEX:SPY", QQQ: "NASDAQ:QQQ", IWM: "AMEX:IWM", EFA: "AMEX:EFA", EEM: "AMEX:EEM", TLT: "NASDAQ:TLT", GLD: "AMEX:GLD", VNQ: "AMEX:VNQ", SHY: "NASDAQ:SHY"};
 const ETF_NAME = {SPY: "S&P 500", QQQ: "Nasdaq 100", IWM: "US small companies", EFA: "Europe/Japan/Australia stocks", EEM: "emerging-market stocks", TLT: "long US government bonds", GLD: "gold", VNQ: "US real estate (REITs)", SHY: "short US government bonds (cash)"};
@@ -4174,7 +4179,7 @@ function paperNew() {
 }
 // 11 Nov 2026: the ₱100,000 account becomes 5 × ₱50,000. Money is ADDED as cash — nothing that was bought is sold for this.
 function paperMigrate(S) {
-  if (S.plan >= 3) return false;
+  if (S.plan >= 4) return false;
   const fx = S.usdphp || 58, added = [];
   for (const [k, b] of Object.entries(PBOOK)) {
     const B = S.books[k];
@@ -4185,9 +4190,11 @@ function paperMigrate(S) {
     if (k === "pse_dividend") B.addCash = true;
     added.push(`${b.name}: ${extra > 0 ? "+" : "−"}${peso(Math.abs(extra))} (now ${peso(b.php)})`);
   }
-  S.plan = 3; S.planSince = pD(Date.now());
-  pj(S, {book: "plan", kind: "PLAN", d: pD(Date.now()), text: "New plan (11 Nov 2026): 5 categories × ₱50,000 = ₱250,000 — PSE stocks, Forex (gold + currencies), Crypto, Copy trading, US stocks/ETF. " + added.join(" · ") + ". Nothing already bought was sold; PSE buys extra board lots with its new ₱10,000 at the next openings.",
+  const was = S.plan || 0; S.plan = 4; S.planSince = pD(Date.now());
+  if (was < 3) pj(S, {book: "plan", kind: "PLAN", d: pD(Date.now()), text: "New plan (11 Nov 2026): 5 categories × ₱50,000 = ₱250,000 — PSE stocks, Forex (gold + currencies), Crypto, Copy trading, US stocks/ETF. " + added.join(" · ") + ". Nothing already bought was sold; PSE buys extra board lots with its new ₱10,000 at the next openings.",
     why: "Mark asked for equal ₱50,000 categories and two new ones (copy trading, US stocks/ETF). Each new category runs a strategy tested the same way as the others (settings chosen on older years, judged on years never used for choosing, all fees included)."});
+  if (added.length) pj(S, {book: "plan", kind: "PLAN", d: pD(Date.now()), text: "New plan (3 Dec 2026): Forex and Gold/commodities become separate desks of ₱50,000 each (6 × ₱50,000 = ₱300,000). " + added.join("; ") + ". Money is ADDED as cash; nothing was sold.",
+    why: "Mark asked to separate forex and gold/commodities. Both keep the strategies they were already running."});
   return true;
 }
 // A database hiccup must never look like "no account yet": that would save an empty account over the real one. So a failed read throws.
@@ -4737,7 +4744,7 @@ const EMAIL_KINDS = new Set(["BUY", "SELL", "DIVIDEND", "ORDER", "REBALANCE", "P
 const shortSym = s => /^0x[0-9a-f]{20,}$/i.test(String(s || "")) ? "trader " + String(s).slice(0, 10) + "…" : (s || "");
 function paperEmailText(S, entries, weekly) {
   const T = paperTotals(S), L = ["Max paper trading — pretend money only. Nothing real was bought or sold. Not financial advice.", "",
-    `TOTAL: ${peso(T.total)} (${sgn(T.pct)} since ${S.planSince || S.opened}, ${peso(PAPER_START)} = 5 × ₱50,000)`, T.cats.map(c => `${c.name.split(" (")[0]} ${peso(c.php)} (${sgn(c.pct)})`).join(" · "), ""];
+    `TOTAL: ${peso(T.total)} (${sgn(T.pct)} since ${S.planSince || S.opened}, ${peso(PAPER_START)} = 6 × ₱50,000)`, T.cats.map(c => `${c.name.split(" (")[0]} ${peso(c.php)} (${sgn(c.pct)})`).join(" · "), ""];
   const BOOKN = k => PBOOK[k]?.name.split(" (")[0] || k;
   if (entries.length) { L.push(weekly ? "THIS WEEK" : "NEW"); entries.forEach((e, i) => { L.push(`${i + 1}) ${e.kind} ${shortSym(e.sym)} — ${BOOKN(e.book)} — ${e.d || ""}`.replace(/\s+—\s+—/, " —")); L.push("   " + e.text);
     if (e.why) L.push("   Why: " + e.why); if (e.copy) L.push("   To copy: " + e.copy); if (e.sellPlan) L.push("   Sell plan: " + e.sellPlan); if (e.outcome) L.push("   Possible outcome: " + e.outcome); L.push(""); }); }
@@ -4777,7 +4784,7 @@ async function paperEmails(env, S, today, dow) {
   if (fresh.length) {
     const T = paperTotals(S), trades = fresh.filter(e => e.kind === "BUY" || e.kind === "SELL"), orders = fresh.filter(e => e.kind === "ORDER");
     const subject = "Max paper trading: " + [trades.length && trades.map(e => e.kind + " " + shortSym(e.sym)).slice(0, 3).join(", ") + (trades.length > 3 ? " +" + (trades.length - 3) : ""), orders.length && orders.length + " order" + (orders.length > 1 ? "s" : "") + " for the next opening",
-      fresh.some(e => e.kind === "DIVIDEND") && "dividend", fresh.some(e => e.kind === "PLAN") && "new 5 × ₱50,000 plan"].filter(Boolean).join(" · ") + " — total " + peso(T.total);
+      fresh.some(e => e.kind === "DIVIDEND") && "dividend", fresh.some(e => e.kind === "PLAN") && "new ₱50,000-per-desk plan"].filter(Boolean).join(" · ") + " — total " + peso(T.total);
     const r = await paperSendEmail(env, subject, paperEmailText(S, fresh)); out.push(r);
     if (r === "emailed" || r === "emails off" || fresh[0].at < Date.now() - 3 * 864e5) S.emailed = Math.max(...fresh.map(e => e.id));   // Gmail down: try again next hour (up to 3 days)
   }
@@ -4789,7 +4796,7 @@ async function sundaySummary(env) {
   const open = T.parts.reduce((n, p) => n + p.open, 0), L = [];
   const fresh = async id => { const r = await lastReport(env, id).catch(() => null); return r && Date.now() - r.at < 36 * 3600e3 ? r : null; };
   L.push("Max weekly summary — one email for everything. Details are in the Max app.", "",
-    "1) TRADING (paper — pretend money, not advice)", `Total ${peso(T.total)} (${sgn(T.pct)} since ${S.planSince || S.opened}; 5 × ₱50,000)`, T.cats.map(c => `${c.name.split(" (")[0]} ${peso(c.php)} (${sgn(c.pct)})`).join(" · "),
+    "1) TRADING (paper — pretend money, not advice)", `Total ${peso(T.total)} (${sgn(T.pct)} since ${S.planSince || S.opened}; 6 × ₱50,000)`, T.cats.map(c => `${c.name.split(" (")[0]} ${peso(c.php)} (${sgn(c.pct)})`).join(" · "),
     tr.length ? `This week: ${tr.length} trade${tr.length > 1 ? "s" : ""}` : "This week: no trades — no setup met the rules.", ...tr.slice(-8).map(e => "- " + e.d + " " + e.text.slice(0, 150)),
     ...(dv.length ? ["Dividends: " + peso(dv.reduce((s, e) => s + (e.php || 0), 0)) + " from " + dv.map(e => e.sym).join(", ")] : []), `Open positions: ${open}. Sell levels and the journal: Paper trading tile.`, "");
   try { const g = await investGuide(env); L.push("2) INVESTMENTS (best rates now, checked " + (g.checked || "–") + ")", ...invGuideLines(g).slice(0, 3).map(x => "- " + x));
@@ -5146,17 +5153,19 @@ async function investGuide(env) {
 // pick the best product that ₱100,000 can really get, count interest day by day after tax and fees, and move only when the rule says it's worth it.
 // Pretend money only — Max never moves real money. Examples, not licensed advice.
 const VBOOK = {
-  mp2: {name: "Pag-IBIG MP2", rule: "Put ₱100,000 in MP2 (tax-free, 5-year term). Dividends are declared once a year (Max uses the last declared rate as the estimate) and added to the balance each 31 Dec (compounded option). Early withdrawal = only half the dividends, so Max never switches."},
+  mp2: {name: "SSS / MP2 / MP1 (best of them)", rule: "Put ₱100,000 in MP2 (tax-free, 5-year term). Dividends are declared once a year (Max uses the last declared rate as the estimate) and added to the balance each 31 Dec (compounded option). Early withdrawal = only half the dividends, so Max never switches."},
   hysa: {name: "High-yield savings", rule: "Keep ₱100,000 in the best savings account that pays its full rate on ₱100,000 (no group/spend conditions, no cap below ₱100,000). Interest is counted daily, paid monthly, 20% tax withheld. Move only if another bank pays at least 0.25% more for 14 days in a row (₱25 transfer fee counted)."},
   bonds: {name: "Government bonds (RTB / T-bills)", rule: "Buy the best government bond open to retail buyers today (an open RTB, else 1-year T-bills). Interest after 20% tax. Held to maturity — selling early can lose money when rates rise; at maturity the money goes into the best open bond then."},
-  deposits: {name: "Time deposits", rule: "Lock ₱100,000 in the best time deposit that accepts ₱100,000 for its term. Interest after 20% tax at maturity. No early break (banks cut the rate); at maturity the money goes into the best time deposit then."}};
-const VTAX = t => t === "free" ? 0 : t === "10%" ? 0.10 : 0.20;
+  deposits: {name: "Traditional bank (best)", rule: "Lock ₱100,000 in the best time deposit that accepts ₱100,000 for its term. Interest after 20% tax at maturity. No early break (banks cut the rate); at maturity the money goes into the best time deposit then."},
+  funds: {name: "Mutual funds / UITF (best)", rule: "Put ₱100,000 in the fund with the best last-12-month return after its yearly fee. A fund has no fixed rate: Max counts the last 12 months' return as the estimate, day by day, and marks it as an estimate — a real fund can also go down. Max keeps it in the same fund (switching funds has costs)."}};
+const VTAX = t => t === "free" || t === "fund" ? 0 : t === "10%" ? 0.10 : 0.20;   // funds: no withholding tax on UITF/mutual fund gains for individuals
 // How each product really pays (checked 22 Nov 2026): Maya, MariBank/SeaBank and UNO savings credit interest every day (it then earns too);
 // other savings monthly; RTBs pay a coupon every 3 months to your account (it does NOT earn more); T-bills and time deposits at maturity
 // (unless the product says monthly payout); MP2 once a year (compounded option).
 function vCredit(key, p) {
   const s = `${p?.name || ""} ${p?.rateText || p?.rate || ""} ${p?.conditions || ""}`;
   if (key === "mp2") return "yearly";
+  if (key === "funds") return "daily";
   if (key === "hysa") return /\bmaya\b|maribank|seabank|\buno\b/i.test(s) ? "daily" : "monthly";
   if (key === "bonds") return /t-?bill|treasury bill/i.test(s) ? "maturity" : "quarterly payout";
   if (key === "deposits") return /monthly (payout|interest)|interest paid monthly/i.test(s) ? "monthly payout" : "maturity";
@@ -5171,13 +5180,15 @@ function vTermDays(i) {            // term from the name/rate text: "(6 months)"
   const s = `${i.name} ${i.rate}`, d = /(\d+)\s*(?:[–-]\s*\d+\s*)?days/i.exec(s), m = /(\d+)\s*(?:[–-]\s*\d+\s*)?months?/i.exec(s), y = /(\d+)[- ]?year/i.exec(s);
   return d ? +d[1] : m ? Math.round(+m[1] * 30.4) : y ? +y[1] * 365 : 182;
 }
+const TRAD_BANK = /\b(BDO|BPI|Metrobank|Landbank|Land Bank|Security Bank|RCBC|PNB|China ?Bank|UnionBank|EastWest|DBP|PSBank|Maybank|AUB|Asia United|PBCOM|Robinsons Bank|Bank of Commerce|Philtrust|CIMB)\b/i;
 function vPick(g, key) {           // the best product for ₱100,000 in this category today, by rate after tax
   const cat = k => (g.cats || []).find(c => c.key === k)?.items || [];
   let items = [];
-  if (key === "mp2") items = cat("government").filter(i => /mp2/i.test(i.name));
+  if (key === "mp2") items = cat("government").filter(i => /mp2|mp1|pag-?ibig|sss|wisp|pension booster/i.test(i.name));   // 3 Dec 2026: SSS, MP2 and MP1 are one category — the best of them
   if (key === "hysa") items = cat("savings").filter(i => !/group|spend|stash with/i.test(`${i.name} ${i.conditions}`) && /any day/i.test(i.withdraw || "any day") && !(vCap(i) && vCap(i) < 100000));
   if (key === "bonds") items = cat("government").filter(i => !/mp2|pag-ibig|sss/i.test(i.name) && !/closed|not open|wait for/i.test(`${i.rate} ${i.conditions}`));
-  if (key === "deposits") items = cat("timedeposits").filter(i => !(vCap(i) && vCap(i) < 100000) && !/not re-?verified|disagree/i.test(i.conditions || ""));
+  if (key === "deposits") items = [...cat("timedeposits"), ...cat("savings")].filter(i => TRAD_BANK.test(i.name) && !(vCap(i) && vCap(i) < 100000) && !/not re-?verified|disagree/i.test(i.conditions || ""));   // 3 Dec 2026: traditional banks only
+  if (key === "funds") items = cat("funds").map(i => ({...i, rateNum: Math.max(0, +i.rateNum - (Number((/([\d.]+)\s*%\s*(?:a year\s*)?(?:fee|trust fee|management)/i.exec(i.conditions || "") || [])[1]) || 0)), tax: "fund"}));
   items = items.filter(i => +i.rateNum > 0).map(i => ({...i, net: +i.rateNum * (1 - VTAX(i.tax))})).sort((a, b) => b.net - a.net);
   return items[0] || null;
 }
@@ -5192,7 +5203,7 @@ async function investStep(env, today) {
       if (!best) { out.push(key + ": no product found yet"); continue; }
       B = V.books[key] = {key, startPhp: 100000, principal: 100000, accrued: 0, taxPaid: 0, fees: 0, credited: 0, last: today, hist: [[today, 100000]], product: null};
     }
-    const open = (p, why) => { const term = key === "hysa" ? null : key === "mp2" ? 5 * 365 : key === "bonds" ? (/rtb|retail treasury/i.test(p.name) ? 5 * 365 : 365) : vTermDays(p);
+    const open = (p, why) => { const term = key === "hysa" || key === "funds" ? null : key === "mp2" ? 5 * 365 : key === "bonds" ? (/rtb|retail treasury/i.test(p.name) ? 5 * 365 : 365) : vTermDays(p);
       B.product = {name: p.name, rateNum: +p.rateNum, tax: p.tax, rateText: p.rate, since: today, until: term ? pAdd(today, term) : null, url: p.url || ""};
       B.product.credit = vCredit(key, {...p, rateText: p.rate});
       J({book: key, kind: "OPEN", d: today, php: Math.round(B.principal), text: `Put ${peso(B.principal)} in ${p.name} at ${p.rate}${B.product.until ? " until " + B.product.until : ""} — about ${peso(B.principal * p.rateNum / 100 * (1 - VTAX(p.tax)))} a year after tax`, why,

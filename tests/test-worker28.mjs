@@ -48,7 +48,7 @@ const pos = S.books.crypto_swing.positions.find(p => p.sym === "ETH");
 ok(pos && pos.qty * pos.risk <= S.books.crypto_swing.start * 0.0051 && pos.qty * pos.ep <= S.books.crypto_swing.start * 0.2501, "position size: about 0.5% of the money at risk to the stop, at most 25% in one coin", JSON.stringify(pos));
 ok(buys.some(e => e.sym === "BTC" && e.book === "btc_trend") && buys.some(e => e.sym === "PAXG" && e.book === "gold_trend"), "Bitcoin and gold are bought because both are above their averages");
 const tot = T.paperTotals(S);
-ok(Math.abs(tot.total - 250000) < 400 && tot.parts.length === 7 && tot.cats.length === 5, "total stays about ₱250,000 right after buying (only fees lost), 7 parts in 5 categories", String(tot.total));
+ok(Math.abs(tot.total - 300000) < 400 && tot.parts.length === 7 && tot.cats.length === 6, "total stays about ₱300,000 right after buying (only fees lost), 7 parts in 6 categories", String(tot.total));
 // same day again → no second crypto run
 r = await T.backgroundStep(env, at(3)); S = await T.paperLoad(env);
 ok(!/crypto/.test(r) && S.journal.filter(e => e.kind === "BUY" && e.sym === "ETH").length === 1, "crypto runs once a day", r);
@@ -146,7 +146,7 @@ ok(/not emailed|emailed/.test(sum), "the Sunday summary is built without errors"
 ok(/quiet/.test(await T.backgroundStep(env, at(22))) && /quiet/.test(await T.backgroundStep(env, at(1))), "the step stays out of the hours used by the guard and the investment check");
 // ---------- 5) the home screen and the email text ----------
 const res = await w.fetch(new Request("https://x/api/home/paper", {headers: {"X-Max-Pass": "p"}}), env), P = await res.json();
-ok(res.status === 200 && P.v === 2 && P.books.length === 7 && P.cats.length === 5 && Number.isFinite(P.totalPhp) && P.journal.length && P.journal[0].id > P.journal[P.journal.length - 1].id, "the paper tile gets the ₱ total, 5 categories / 7 parts and the journal (newest first)", JSON.stringify(Object.keys(P)));
+ok(res.status === 200 && P.v === 2 && P.books.length === 7 && P.cats.length === 6 && Number.isFinite(P.totalPhp) && P.journal.length && P.journal[0].id > P.journal[P.journal.length - 1].id, "the paper tile gets the ₱ total, 6 categories / 7 parts and the journal (newest first)", JSON.stringify(Object.keys(P)));
 ok(/no combined test/.test(P.tested.plan) && /\+7\.3% a year/.test(P.tested.us_etf) && /unproven/.test(P.tested.copy_steady), "possible outcome: each part's tested result comes with the data (no made-up combined number)");
 const txt = T.paperEmailText(S, S.journal.slice(-3));
 ok(/^Max paper trading — pretend money only/.test(txt) && /TOTAL: ₱/.test(txt) && /To copy:/.test(txt) && /OPEN POSITIONS \(today's sell levels\)/.test(txt) && /stop-loss ₱/.test(txt), "trade email: total, every trade with why / how to copy / possible outcome, open positions");

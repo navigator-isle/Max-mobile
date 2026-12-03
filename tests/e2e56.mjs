@@ -56,6 +56,6 @@ ok(await p.locator(".dept-card").count() === 4 && /GENO/.test(await p.textConten
 // server down: the saved copy still opens
 down = true; await p.reload(); await p.waitForTimeout(5500);
 await p.click('#deptL [data-dept="finance"]'); await p.waitForTimeout(400);
-ok(await p.locator(".dept-card").count() === 3, "with the server down the Finance window still opens from the saved copy");
+ok(await p.locator(".dept-card").count() === 4, "with the server down the Finance window still opens from the saved copy");
 ok(!errs.length, "no page errors", errs.join(" | "));
 await b.close(); sP.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
