@@ -19,14 +19,15 @@ ok(T.vCap({conditions: "Basic account max ₱50,000 until upgraded"}) === 50000 
 const start = iso(Date.now() - 200 * DAY);
 let r = await T.investStep(env, start);
 let v = await T.investView(env);
-ok(v.parts.length === 4 && v.total === 400000 && v.journal.filter(e => e.kind === "OPEN").length === 4, "day 1: 4 × ₱100,000 opened", JSON.stringify(v.parts.map(p => p.product?.name)));
+ok(v.parts.length === 5 && v.total === 500000 && v.journal.filter(e => e.kind === "OPEN").length === 5, "day 1: 5 × ₱100,000 opened (mutual funds / UITF added 3 Dec 2026)", JSON.stringify(v.parts.map(p => p.product?.name)));
 r = await T.investStep(env, iso(Date.now()));
 v = await T.investView(env);
 const p = k => v.parts.find(x => x.key === k);
 ok(Math.abs(p("mp2").php - 100000 * (1 + 0.0712 * 200 / 365)) < 30 && p("mp2").taxPaid === 0, "MP2 after 200 days: about +3.9%, tax-free", p("mp2").php);
 ok(Math.abs(p("hysa").php - 100000 * (1 + 0.035 * 0.8 * 200 / 365)) < 120 && p("hysa").taxPaid > 0, "savings after 200 days: 3.5% − 20% tax, paid monthly", p("hysa").php);
 ok(v.journal.some(e => e.kind === "MATURED" && e.book === "deposits") && v.journal.filter(e => e.kind === "OPEN" && e.book === "deposits").length === 2, "time deposit matured after 180 days → interest credited, rolled into the best deposit then", JSON.stringify(v.journal.filter(e => e.book === "deposits").map(e => e.kind)));
-ok(v.total > 400000 && v.total < 400000 * 1.04, "total grows like real interest (no magic)", v.total);
+ok(v.total - p("funds").php > 400000 && v.total - p("funds").php < 400000 * 1.04, "total grows like real interest (no magic)", v.total);
+ok(p("funds").taxPaid === 0 && p("funds").php > 100000, "mutual fund: grows at its last-12-month return after fee, no withholding tax", p("funds").php);
 // 22 Nov 2026: each product is credited the way it really pays
 ok(T.vCredit("hysa", {name: "Maya Savings"}) === "daily" && T.vCredit("hysa", {name: "MariBank Savings"}) === "daily" && T.vCredit("hysa", {name: "UNO #UNOready"}) === "daily" && T.vCredit("hysa", {name: "CIMB GSave"}) === "monthly", "savings: Maya, MariBank, UNO credit daily; others monthly");
 ok(T.vCredit("bonds", {name: "RTB 32 (5 years)"}) === "quarterly payout" && T.vCredit("bonds", {name: "Treasury bills (1 year)"}) === "maturity" && T.vCredit("deposits", {name: "Metrobank TD"}) === "maturity" && T.vCredit("mp2", {}) === "yearly", "RTB pays every 3 months; T-bills and time deposits at maturity; MP2 yearly");

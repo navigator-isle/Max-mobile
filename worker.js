@@ -3276,12 +3276,22 @@ async function deptCtx(env) {
   await tryi("sec_senders", async () => await setting(env, "sec_senders", {}));
   await tryi("sec_last", async () => Number(await srvSetting(env, "sec_last_run")) || 0);
   await tryi("paper", async () => await paperLoad(env));
+  await tryi("ptot", async () => ctx.paper ? paperTotals(ctx.paper) : null);
   await tryi("invest", async () => await investView(env));
   await tryi("meter", async () => (await aiMeter(env)).list || []);
   await tryi("dates", async () => await setting(env, "dept_dates", []));
   await tryi("digestAt", async () => Number(await srvSetting(env, "dept_digest_at")) || 0);
   await tryi("board", async () => { await deptBoardTable(db); return (await db.prepare("SELECT COUNT(*) c FROM max_dispatch WHERE done_at IS NULL").first()).c; });
   return ctx;
+}
+// Analyst's scoreboard: each desk against simply holding its market since the desk started
+function deptScore(ctx) {
+  const T = ctx.ptot, b = ctx.paper?.bench || {}; if (!T || !Array.isArray(T.cats)) return [];
+  const hold = {pse: b.psei && b.psei0 ? ["PSEi fund", b.psei / b.psei0 - 1] : null, crypto: b.btc && b.btc0 ? ["Bitcoin", b.btc / b.btc0 - 1] : null, copy: b.btc && b.btc0 ? ["Bitcoin", b.btc / b.btc0 - 1] : null,
+    gold: b.gold && b.gold0 ? ["gold", b.gold / b.gold0 - 1] : null, us: b.spy && b.spy0 ? ["S&P 500", b.spy / b.spy0 - 1] : null, forex: ["cash", 0]};
+  const f = x => (x >= 0 ? "+" : "") + (x * 100).toFixed(1) + "%";
+  return ["Scoreboard (desk vs simply holding):", ...T.cats.map(c => { const mine = c.php / c.startPhp - 1, h = hold[c.key];
+    return `  ${c.name}: ${f(mine)}` + (h ? ` vs ${h[0]} ${f(h[1])} → ${mine >= h[1] ? "ahead" : "behind"}` : " (no holding to compare yet)"); })];
 }
 const DEPT_BUILD = {
   library(env, ctx) {
@@ -3326,7 +3336,7 @@ const DEPT_BUILD = {
     const rates = (g?.cats || []).flatMap(c => [(c.title || c.key) + " (checked " + (c.checked || "–") + "):", ...(c.items || []).slice(0, 3).map((x, n) => "  " + (n + 1) + ". " + x.name + " — " + x.rate)]);
     return [
       deptSub("fund", "Virtual Fund", [dc("Fund Manager ran recently", !S || !last || now - last < 3 * 864e5, last ? "last step " + dayAgo(last, now) + " day(s) ago" : "no step yet", {soft: true}), dc("Trading data readable", !!S, S ? "yes" : ctx.err_paper || "no")],
-        ["Moderate trade (₱" + PAPER_START.toLocaleString("en-US") + "):", ...desks, "Every trade keeps its reason (rationale card); the Analyst compares each desk with simply holding"], "dash:paper"),
+        ["Moderate trade (₱" + PAPER_START.toLocaleString("en-US") + "):", ...desks, ...deptScore(ctx), "Every trade keeps its reason (rationale card); the Analyst compares each desk with simply holding"], "dash:paper"),
       (() => { const X = ctx.scalp, now2 = ctx.now;
         return deptSub("risk", "Risk trade (scalping)", [dc("Ran in the last hour", !X || now2 - (X.lastRun || 0) < 3600e3, X ? Math.round((now2 - X.lastRun) / 60e3) + " min ago" : "first run within 20 minutes", {soft: true})],
           [SCALP_TEST, "Crypto first (1-second prices): BTC and ETH, ₱25,000 each. Other markets (one-minute data) come later.", ...(X ? X.coins.map(c => `${c.coin}: ₱${c.php.toLocaleString("en-US")} (${c.pct >= 0 ? "+" : ""}${c.pct}%), ${c.trades} trades, ${c.wins} wins${c.open ? ", in a trade now" : ""}`) : []),
@@ -4104,9 +4114,9 @@ const PBOOK = {
   crypto_swing: {name: "Crypto swing (20-day breakout)", php: 35000, cat: "crypto", ccy: "USDT"},
   btc_trend: {name: "Bitcoin trend (above 100-day average)", php: 15000, cat: "crypto", ccy: "USDT"},
   copy_steady: {name: "Copy 10 steady traders (Hyperliquid)", php: 50000, cat: "copy", ccy: "USD"},
-  us_etf: {name: "US ETFs: S&P 500 trend + top-4 rotation", php: 50000, cat: "us", ccy: "USD"}};
+  us_etf: {name: "US stocks: 24 large companies, equal parts", php: 50000, cat: "us", ccy: "USD"}};
 for (const b of Object.values(PBOOK)) b.w = b.php / PAPER_START;
-const PCAT = {pse: {name: "PSE stocks", php: 50000}, forex: {name: "Forex (currencies)", php: 50000}, gold: {name: "Gold / commodities", php: 50000}, crypto: {name: "Crypto", php: 50000}, copy: {name: "Copy trading", php: 50000}, us: {name: "US stocks / ETF", php: 50000}};
+const PCAT = {pse: {name: "PSE stocks", php: 50000}, forex: {name: "Forex (currencies)", php: 50000}, gold: {name: "Gold / commodities", php: 50000}, crypto: {name: "Crypto", php: 50000}, copy: {name: "Copy trading", php: 50000}, us: {name: "US stocks", php: 50000}};
 const ETF_UNIV = ["SPY", "QQQ", "IWM", "EFA", "EEM", "TLT", "GLD", "VNQ"], ETF_CASH = "SHY";
 const ETF_TV = {SPY: "AMEX:SPY", QQQ: "NASDAQ:QQQ", IWM: "AMEX:IWM", EFA: "AMEX:EFA", EEM: "AMEX:EEM", TLT: "NASDAQ:TLT", GLD: "AMEX:GLD", VNQ: "AMEX:VNQ", SHY: "NASDAQ:SHY"};
 const ETF_NAME = {SPY: "S&P 500", QQQ: "Nasdaq 100", IWM: "US small companies", EFA: "Europe/Japan/Australia stocks", EEM: "emerging-market stocks", TLT: "long US government bonds", GLD: "gold", VNQ: "US real estate (REITs)", SHY: "short US government bonds (cash)"};
@@ -4115,7 +4125,7 @@ const FX_CCY = ["EUR", "JPY", "GBP", "CHF", "CAD", "AUD", "NZD", "MXN", "ZAR"], 
 const PTESTED = {plan: "Each part was tested on its own (below). The new 5-part mix (11 Nov 2026) has no combined test yet — Max shows each category's own result",
   fx_carry: "+0.7% a year in 2000–Oct 2026, worst drop −10% — currencies barely pay; the gold part does the work in this category",
   copy_steady: "+81% a year on unseen 2025 → Oct 2026 (worst month −13.7%, worst drop −30.7%) after a 0.5%/month copy cost — likely too good (survivor bias), treat as unproven",
-  us_etf: "+9.4% a year in 2004–2014 (used to choose, worst drop −13.5%); +7.3% a year in unseen 2015–Nov 2026 (worst drop −26.6%). Holding the S&P 500 alone: +12.9% a year in 2015–2026 but −55% in 2008",
+  us_etf: "24 large US companies in equal parts, rebalanced monthly: +13.7% a year in 2006–2017 and +14.3% in unseen 2018–Nov 2026 (S&P 500: +13.6%). A top-4 rotation made only +5.1% on the unseen years. These are companies still big today (survivor bias), so treat the past as too good.",
   pse_dividend: "+8.4% a year in 2014–2026, worst drop −24% (with the 25% safety stop)", crypto_swing: "+46% a year on the top-20 coins, worst drop −28% (1,180 test trades)",
   btc_trend: "+63% a year in 2011–2026, worst drop −35% (plain Bitcoin: −92%)", gold_trend: "worst drop −34% in 2000–2026 (plain gold: −44%)"};
 const PLAN_YEARS = {"2014": 9.8, "2015": 5.2, "2016": 20.7, "2017": 70.2, "2018": -7.7, "2019": 21.2, "2020": 34.3, "2021": 34.6, "2022": -5.5, "2023": 16.1, "2024": 36.5, "2025": 18.0};
@@ -4429,6 +4439,51 @@ async function tvUs(ctx, syms) {
   const d = await r.json(), out = {};
   for (const x of d?.data || []) { const [c, at] = x.d || []; const s = String(x.s).split(":")[1]; if (c > 0 && at) out[s] = {d: pD(at * 1000 - 5 * 3600e3), c: +c}; }   // US trading day (New York time)
   return out;
+}
+// ---- US stocks (3 Dec 2026, Mark: "change US ETF to US stocks, with taxes and fees like PSE") ----
+// Tested by Claude on 24 large US companies, 2006–Nov 2026 (Yahoo daily prices with dividends): a top-4 momentum rotation made
+// +16.9% a year on 2006–2017 but only +5.1% on unseen 2018–2026 (holding the S&P 500: +13.6%). Holding all 24 equally, rebalanced
+// monthly, made +13.7% and +14.3% — so that is the rule. Costs: 0.2% a trade (commission + exchange spread); US dividends: 25% US tax.
+// Honest limit: these 24 are companies that are still big today (survivor bias), so the past looks better than the future may be.
+const US_STOCKS = {AAPL: "NASDAQ", MSFT: "NASDAQ", AMZN: "NASDAQ", GOOGL: "NASDAQ", PEP: "NASDAQ", INTC: "NASDAQ", CSCO: "NASDAQ", JPM: "NYSE", JNJ: "NYSE", XOM: "NYSE", PG: "NYSE", WMT: "NYSE",
+  KO: "NYSE", MRK: "NYSE", PFE: "NYSE", CVX: "NYSE", HD: "NYSE", ORCL: "NYSE", IBM: "NYSE", BAC: "NYSE", T: "NYSE", DIS: "NYSE", MCD: "NYSE", UNH: "NYSE"};
+async function usCloses(ctx) {
+  const syms = Object.keys(US_STOCKS), out = {};
+  try { const r = await pFetch(ctx, "https://scanner.tradingview.com/america/scan", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({symbols: {tickers: [...syms.map(s => US_STOCKS[s] + ":" + s), "AMEX:SPY"]}, columns: ["close", "last_bar_update_time", "dividend_yield_recent"]})});
+    const d = await r.json(); for (const x of d?.data || []) { const [c, at, dy] = x.d || []; const s = String(x.s).split(":")[1]; if (c > 0 && at) out[s] = {d: pD(at * 1000 - 5 * 3600e3), c: +c, dy: +dy || 0}; } } catch (e) { if (/budget/.test(e.message)) throw e; }
+  const miss = [...syms, "SPY"].filter(s => !out[s]);
+  if (miss.length) { try { const d = await (await pFetch(ctx, "https://query1.finance.yahoo.com/v7/finance/spark?" + new URLSearchParams({symbols: miss.join(","), range: "5d", interval: "1d"}))).json();
+    for (const x of d?.spark?.result || []) { const r = x.response?.[0]; const ts = r?.timestamp || [], cl = r?.indicators?.quote?.[0]?.close || []; for (let i = ts.length - 1; i >= 0; i--) if (cl[i] > 0) { out[x.symbol] = {d: pD(ts[i] * 1000 - 5 * 3600e3), c: +cl[i], dy: 0}; break; } } } catch (e) { if (/budget/.test(e.message)) throw e; } }
+  return out;
+}
+async function usStep(env, S, ctx, today) {
+  const B = S.books.us_etf, latest = await usCloses(ctx);
+  if (latest.SPY) { S.bench.spy = latest.SPY.c; S.bench.spy0 = S.bench.spy0 || latest.SPY.c; delete latest.SPY; }   // the S&P 500, for the scoreboard
+  const syms = Object.keys(latest);
+  if (syms.length < 18) throw new Error("US stock prices not available (" + syms.length + " of 24) — Max retries tomorrow");
+  const d = syms.map(s => latest[s].d).sort().pop();
+  if (B.stocks && B.last_day && d <= B.last_day) return "us stocks: no new US day";
+  B.px = B.px || {};
+  const rets = {}; for (const s of Object.keys(B.w || {})) if (latest[s] && B.px[s]) rets[s] = latest[s].c / B.px[s] - 1;
+  if (B.stocks) {
+    // dividends: each day 1/365 of the recent yield, after the 25% US tax for Philippine residents (treaty rate)
+    for (const s of Object.keys(rets)) rets[s] += (latest[s].dy || 0) / 100 / 365 * 0.75 * Math.max(1, Math.round((Date.parse(d) - Date.parse(B.last_day || d)) / 864e5));
+    rbMove(B, rets);
+  }
+  if (!B.stocks || monthKey(d) !== (B.month || "")) {
+    const target = Object.fromEntries(syms.map(s => [s, 1 / syms.length]));
+    const px = {...B.px, ...Object.fromEntries(syms.map(s => [s, latest[s].c]))};
+    const why = B.stocks ? `Monthly US check: back to equal parts (1/${syms.length} each) in ${syms.length} large US companies.` : `Change asked by Mark (3 Dec 2026): US ETFs → US stocks. Tested: hold 24 large US companies in equal parts, rebalanced monthly (+14.3% a year on 2018–2026; a top-4 rotation made only +5.1%).`;
+    rbRebalance(S, "us_etf", target, px, d, why, {cost: () => 0.002, entry: o => ({
+      text: `${o.side} ${usd(o.amt)} (${peso(o.amt * S.usdphp)}) of ${o.s} @ $${g6(o.p)} → ${(o.to * 100).toFixed(1)}% of this money`,
+      copy: o.side === "BUY" ? `On a US-stock app for Filipinos: buy about ${peso(o.amt * S.usdphp)} of ${o.s}.` : `If you copied: sell ${o.to === 0 ? "all your" : "some"} ${o.s}.`,
+      sellPlan: o.side === "BUY" ? "Kept; each month the 24 are set back to equal parts (only when a part drifts more than 2%)." : undefined,
+      outcome: o.side === "BUY" ? `Tested: ${PTESTED.us_etf} Fees 0.2% a trade; US dividends taxed 25%.` : undefined})});
+    B.stocks = true; B.month = monthKey(d);
+  }
+  for (const s of syms) B.px[s] = latest[s].c;
+  B.hist.push([d, +B.value.toFixed(2)]); if (B.hist.length > 400) B.hist.splice(0, B.hist.length - 400); B.last_day = d;
+  return `us stocks: ${syms.length} priced up to ${d}, ${ctx.n} requests`;
 }
 async function etfStep(env, S, ctx, today) {
   const B = S.books.us_etf, H = S.etfHist = S.etfHist || {}, all = [...ETF_UNIV, ETF_CASH];
@@ -4920,7 +4975,7 @@ async function backgroundStep(env, when) {
     if (job === "crypto") { out.push(await paperCryptoStep(S, ctx, now)); if (!S.cryptoPartial) S.step.crypto = today; }
     else if (job === "pse") { S.step.pseHour = hourKey; out.push(await pseStep(env, S, ctx, today)); S.step.pse = today; S.step.pseData = S.books.pse_dividend.last_day || null; }
     else if (job === "scan") out.push(await pseScanStep(env, S, ctx, today));
-    else if (job === "etf") { out.push(await etfStep(env, S, ctx, today)); S.step.etf = today; }
+    else if (job === "etf") { out.push(await usStep(env, S, ctx, today)); S.step.etf = today; }   // 3 Dec 2026: US stocks replace US ETFs
     else if (job === "copy") { out.push(await copyStep(env, S, ctx, today)); S.step.copy = today; }
     else if (job === "fx") { out.push(await fxStep(env, S, ctx, today)); S.step.fx = today; }
     else if (job === "invest") { out.push(await investStep(env, today)); S.step.invest = today; }
@@ -5588,7 +5643,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {

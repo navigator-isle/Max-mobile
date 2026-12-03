@@ -42,11 +42,11 @@ const old = {v: 2, opened: "2026-11-09", usdphp: 58, fxSet: true, journal: [], j
 const S = JSON.parse(JSON.stringify(old)); T.paperMigrate(S);
 const P = S.books.pse_dividend;
 ok(P.positions.length === 1 && P.positions[0].shares === 600 && P.cash === 11200 && P.startPhp === 50000 && P.addCash, "PSE: PLUS kept (nothing sold), +₱10,000 cash, extra lots bought at the next openings", JSON.stringify(P));
-ok(Math.round(S.books.crypto_swing.cash * 58) === 35000 && Math.round(S.books.btc_trend.cash * 58) === 15000 && Math.round(S.books.gold_trend.cash * 58) === 30000, "crypto 35k + 15k, gold stays 30k (now under Forex)");
+ok(Math.round(S.books.crypto_swing.cash * 58) === 35000 && Math.round(S.books.btc_trend.cash * 58) === 15000 && Math.round(S.books.gold_trend.cash * 58) === 50000, "crypto 35k + 15k, gold now its own ₱50k desk (3 Dec 2026)");
 ok(["fx_carry", "copy_steady", "us_etf"].every(k => S.books[k] && Math.round(S.books[k].value * 58) === T.PBOOK[k].php), "new books: currencies ₱20k, copy ₱50k, US ETF ₱50k");
-ok(S.journal.some(e => e.kind === "PLAN" && /Nothing already bought was sold/.test(e.text)) && S.plan === 3 && !T.paperMigrate(S), "one PLAN entry (emailed once); running again changes nothing");
+ok(S.journal.some(e => e.kind === "PLAN" && /Nothing already bought was sold/.test(e.text)) && S.plan === 4 && !T.paperMigrate(S), "one PLAN entry (emailed once); running again changes nothing");
 const tot = T.paperTotals(S);
-ok(tot.cats.length === 5 && tot.cats.every(c => c.startPhp === 50000) && tot.cats.find(c => c.key === "pse").php === 11200 + 3780 && Math.abs(tot.total - (200000 + 14980)) < 5, "5 categories of ₱50,000 each; PSE = its cash + PLUS shares; others ₱50,000 cash", JSON.stringify(tot.cats.map(c => [c.key, c.startPhp, c.php])));
+ok(tot.cats.length === 6 && tot.cats.every(c => c.startPhp === 50000) && tot.cats.find(c => c.key === "pse").php === 11200 + 3780 && Math.abs(tot.total - (250000 + 14980)) < 5, "6 categories of ₱50,000 each; PSE = its cash + PLUS shares; others ₱50,000 cash", JSON.stringify(tot.cats.map(c => [c.key, c.startPhp, c.php])));
 // ---------- 1b) PSE spends the new ₱10,000 on extra board lots at the next opening (nothing sold) ----------
 P.last_day = iso(Date.now() - 2 * DAY);
 await T.pseStep(env, S, {n: 0, max: 30}, today);
@@ -76,10 +76,10 @@ ok(!C.w["0x" + "1".repeat(40)] && C.w.CASH > 0.05 && S.journal.some(e => /STOP c
 r = await T.etfStep(env, S, {n: 0, max: 30}, today);
 const E = S.books.us_etf;
 ok(Math.abs(E.w.SPY - 0.5 - (E.market.top.includes("SPY") ? 0.125 : 0)) < 1e-6 && E.market.spyAbove200 && E.market.top.length === 4 && !E.market.top.includes("IWM"), "US: SPY above its 200-day → 50% SPY; plus the top 4 by 6-month gain (IWM falling is left out)", JSON.stringify([E.w, E.market]));
-ok(S.journal.some(e => e.book === "us_etf" && e.kind === "BUY" && /US-stock app/.test(e.copy) && /\+7\.3% a year/.test(e.outcome)), "US: BUY entries with how to copy and the tested result");
+ok(S.journal.some(e => e.book === "us_etf" && e.kind === "BUY" && /US-stock app/.test(e.copy) && /24 large US companies/.test(e.outcome)), "US: BUY entries with how to copy and the tested result");
 ok(/Yahoo/.test(S.etfSrc) && /TradingView/.test(S.etfSrc), "US prices: Yahoo history + TradingView's last close", S.etfSrc);
 // ---------- 5) dashboard + email ----------
 const tot2 = T.paperTotals(S), txt = T.paperEmailText(S, S.journal.slice(-3));
-ok(/5 × ₱50,000/.test(txt) && /Copy trading/.test(txt) && /US stocks/.test(txt) && /currencies|Currencies/.test(txt), "email shows the 5 categories and the new mixes", txt.slice(0, 600));
+ok(/6 × ₱50,000/.test(txt) && /Copy trading/.test(txt) && /US stocks/.test(txt) && /currencies|Currencies/.test(txt), "email shows the 5 categories and the new mixes", txt.slice(0, 600));
 ok(T.shortSym("0x3e781befd071c59d820725f70ce109298f750706") === "trader 0x3e781bef…" && T.shortSym("SPY") === "SPY", "emails show copy traders as a short id, not a 42-character wallet");
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
