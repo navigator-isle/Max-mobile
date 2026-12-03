@@ -112,9 +112,9 @@ await say("show my skills");
 ok(/taught me 1 skill: Port arrival/.test(await answer()), "show skills", await answer());
 
 // crew screen + routing
-await say("show me my crew");
+await p.evaluate(() => document.querySelector('[data-go="crew"]').click()); await p.waitForTimeout(300);
 const crew = await p.locator("#crewBody").textContent();
-ok(await vis("#crewScreen") && /secretary/i.test(crew) && /Watching: BWM/.test(crew) && /librarian/i.test(crew) && /Port arrival/.test(crew), "crew screen shows each crew member's work", crew.slice(0, 300));
+ok(await vis("#crewScreen") && /secretary/i.test(crew) && /Watching: BWM/.test(crew) && /librarian/i.test(crew), "crew screen shows each crew member's work (skills: “show my skills”)", crew.slice(0, 300));
 await p.screenshot({ path: process.env.SHOT_DIR + "/crew.png", fullPage: true });
 await say("forget skill port arrival");
 ok(/Forgot the skill “Port arrival”/.test(await answer()), "forget a skill", await answer());

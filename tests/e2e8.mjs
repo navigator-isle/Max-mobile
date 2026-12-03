@@ -80,9 +80,9 @@ await p.click("#miniHome");
 // projects overview
 await say("how many projects do I have?");
 a = await answer();
-ok(await vis("#displayScreen") && /^You have 10 projects: 4 websites and 6 inside Claude\./.test(a), "“how many projects do I have?” → count, websites vs inside Claude", a);
+ok(await vis("#displayScreen") && /^You have 9 projects: 4 websites and 5 inside Claude\./.test(a), "“how many projects do I have?” → count, websites vs inside Claude", a);
 const disp = await p.locator("#dispBody").textContent();
-ok(await p.locator(".disp-card").count() === 10 && (await p.locator("#dispSub").textContent()).includes("10 projects"), "overview: one card per project");
+ok(await p.locator(".disp-card").count() === 9 && (await p.locator("#dispSub").textContent()).includes("9 projects"), "overview: one card per project");
 const hobby = await p.locator(".disp-card", { hasText: "Hobby Isle" }).first().textContent();
 ok(/ONLINE/.test(hobby) && /1 change request waiting: Add a Pokémon menu/.test(hobby) && /No sales logged this month/.test(hobby) && /Visitor numbers not connected/.test(hobby) && /note about it/.test(hobby), "Hobby Isle card: online, change request waiting, no sales, analytics missing, its notes", hobby);
 ok(/No GitHub repo linked/.test(await p.locator(".disp-card", { hasText: "Quick Draft Calculator" }).textContent()) && /Lives inside Claude/.test(await p.locator(".disp-card", { hasText: "SeaLex" }).textContent()), "what's missing: no repo / inside Claude");

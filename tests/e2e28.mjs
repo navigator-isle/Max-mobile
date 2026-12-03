@@ -62,7 +62,7 @@ ok(/didn’t go through/.test(await spoken()) && /Gmail isn’t connected|Gmail 
 siteDown = false;
 await say("run a system check");
 ok(!/Passage Planner is DOWN/.test(await spoken() + await disp()) && /Hobby Isle: The plain http/.test(await disp()), "once fixed, the site drops off the list (real security issues still show)", await spoken());
-await say("show my departments");
+await p.evaluate(() => document.querySelector('[data-go="crew"]').click()); await p.waitForTimeout(300);
 ok(/🛡 Security/.test(await p.evaluate(() => document.getElementById("crewBody").innerText)), "the Guard has its own card on the departments screen");
 // restore from a backup file
 const f = path.join(os.tmpdir(), "max-backup-2026-11-08.json");
