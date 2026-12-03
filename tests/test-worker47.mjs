@@ -1,0 +1,44 @@
+// 3 Dec 2026: departments — status of every department, independent checks, message board, GENO daily digest.
+import { DatabaseSync } from "node:sqlite";
+class Stmt { constructor(db, sql, a = []) { this.db = db; this.sql = sql; this.args = a; }
+  bind(...a) { return new Stmt(this.db, this.sql, a); }
+  async all() { return { results: this.db.prepare(this.sql).all(...this.args) }; }
+  async first() { return this.db.prepare(this.sql).get(...this.args) ?? null; }
+  async run() { const r = this.db.prepare(this.sql).run(...this.args); return { meta: { changes: Number(r.changes) } }; } }
+class D1 { constructor(db) { this.db = db; } prepare(s) { return new Stmt(this.db, s); }
+  async batch(st) { this.db.exec("BEGIN"); try { const o = []; for (const s of st) o.push(/^\s*(select|pragma)/i.test(s.sql) ? await s.all() : await s.run()); this.db.exec("COMMIT"); return o; } catch (e) { this.db.exec("ROLLBACK"); throw e; } } }
+let pass = 0, fail = 0; const ok = (c, l, x = "") => { c ? pass++ : fail++; console.log((c ? "PASS " : "FAIL ") + l + (c ? "" : "  → " + x)); };
+globalThis.fetch = async () => new Response("", { status: 404 });
+const { __test: T } = await import(process.argv[2]);
+const db = new D1(new DatabaseSync(":memory:")), env = { MAX_MEMORY: db };
+await db.prepare("CREATE TABLE IF NOT EXISTS max_notes (id TEXT PRIMARY KEY, title TEXT, category TEXT, tags TEXT, body TEXT, analysis TEXT, created_at INTEGER, updated_at INTEGER, deleted INTEGER DEFAULT 0)").run();
+const add = (id, t, c, b) => db.prepare("INSERT INTO max_notes (id,title,category,tags,body,created_at,updated_at,deleted) VALUES (?,?,?,?,?,?,?,0)").bind(id, t, c, "[]", b, 1, 1).run();
+await add("a", "SOLAS 1974 — Safety", "Maritime › IMO › Conventions", "<p>Safety of life at sea convention text here</p>");
+await add("b", "SOLAS 1974 — Safety", "Maritime › IMO › Conventions", "<p>Duplicate of the same note text</p>");
+await add("c", "My SMS", "Maritime › SMS", "<p>own words</p>");
+await add("d", "3 Dec · Wed", "Journal", "<p>day</p>");
+const fut = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+await add("e", "To-do list", "To-do", `<p>☐ Renew COC (due ${fut})</p><p>☑ Done thing</p>`);
+const st = await T.deptStatus(env);
+ok(st.depts.length === 8, "8 departments (7 + SeaLex)", st.depts.map(d => d.id).join(","));
+const lib = st.depts.find(d => d.id === "library"), res = lib.subs.find(s => s.id === "research");
+ok(res.light === "red" && /duplicate/i.test(res.problems.join(" ")), "Library › Research Guard finds the duplicate title", JSON.stringify(res.problems));
+ok(lib.subs.find(s => s.id === "notes").light === "green" && lib.subs.find(s => s.id === "books").light === "grey", "Notes green, Books grey (later)");
+ok(lib.subs.find(s => s.id === "journal").info[0] === "1 note", "Journal counted separately");
+ok(st.depts.find(d => d.id === "advertising").subs[0].light !== "red", "Advertising without Max-Social secrets is not a red error");
+ok(st.depts.every(d => d.subs.length), "every department has sub-departments even with no data");
+// one department failing does not stop the others
+const g = await T.genoDaily(env);
+ok(/8 departments/.test(g) && /1 dates/.test(g), "GENO daily: departments checked and 1 To-do date collected", g);
+const dig = await db.prepare("SELECT * FROM max_notes WHERE id='max-departments-digest'").first();
+ok(dig && /Library/.test(dig.body) && /Duplicate|duplicate/.test(dig.body), "Chief Analyst digest note written for Max's brain");
+const dates = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='dept_dates'").first()).value);
+ok(dates.length === 1 && dates[0].text === "Renew COC" && dates[0].from === "library", "Date collector has the due date from Library", JSON.stringify(dates));
+await T.genoDaily(env);
+const dates2 = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='dept_dates'").first()).value);
+ok(dates2.length === 1, "running again does not duplicate the date");
+const act = await db.prepare("SELECT COUNT(*) c FROM max_activity WHERE kind='chief guard'").first();
+ok(act.c >= 1, "Chief Guard logged the new problem once", act.c);
+const st3 = await T.deptStatus(env); const sec = st3.depts.find(d => d.id === "secretary").subs[0];
+ok(sec.info.some(x => /Renew COC/.test(x)), "Secretary › Calendar shows the collected date");
+console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

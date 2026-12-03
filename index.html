@@ -720,6 +720,33 @@ body.fmt-on #editorScreen .rich-editor{padding-bottom:55vh}
 .shop-card.best .shop-link{background:#173f33;border-color:#2f9f6b;color:#baf7d6}
 .shop-h{margin:14px 2px 6px;font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:#7f96ad}
 </style>
+<style>
+/* ---- departments (3 Dec 2026, Mark): one icon per department on the left and right of the home screen ---- */
+.dept-rail{position:fixed;top:50%;transform:translateY(-50%);z-index:24;display:none;flex-direction:column;gap:8px;padding:8px 5px;border-radius:22px;background:rgba(10,24,40,.55);border:1px solid rgba(80,200,255,.22);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.dept-rail.left{left:max(6px,env(safe-area-inset-left,0px))}.dept-rail.right{right:max(6px,env(safe-area-inset-right,0px))}
+body.on-home .dept-rail{display:flex}
+.dept-rail button{position:relative;width:40px;height:40px;border-radius:14px;border:1px solid transparent;background:transparent;color:#7fd8ff;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.dept-rail button:focus-visible,.dept-rail button:hover{background:rgba(56,214,255,.12);border-color:rgba(56,214,255,.35);outline:none}
+.dept-rail svg,.dept-ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.dept-dot{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:#5f7387}
+.l-green{background:#33d17a}.l-amber{background:#f5b83d}.l-red{background:#ff5c7a;box-shadow:0 0 8px #ff5c7a}.l-grey{background:#5f7387}
+.dept{padding:0 2px 28px;overflow-y:auto}
+.dept-headrow{display:flex;align-items:center;gap:12px;margin:4px 0 12px}
+.dept-ic{width:46px;height:46px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:rgba(56,214,255,.1);border:1px solid rgba(56,214,255,.3);color:#7fd8ff;flex:none}
+.dept-ic svg{width:26px;height:26px}
+.dept-headrow h2{margin:0;font-size:1.25rem}.dept-headrow small{color:#8fa6bc}
+.dept-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.dept-card{position:relative;text-align:left;border-radius:18px;padding:12px 12px 12px 14px;border:1px solid rgba(80,200,255,.22);background:rgba(12,30,48,.7);color:#e8f3ff;font:inherit;cursor:pointer;min-height:92px;display:flex;flex-direction:column;gap:4px}
+.dept-card b{font-size:.95rem}.dept-card span{color:#9fb4c8;font-size:.76rem;line-height:1.3}
+.dept-card .dept-dot{top:12px;right:12px}
+.dept-card.later{opacity:.6}
+.dept-sec{margin:14px 0 6px;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:#8fa6bc}
+.dept-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.dept-list li{display:flex;gap:8px;align-items:flex-start;background:rgba(12,30,48,.6);border:1px solid rgba(80,200,255,.14);border-radius:12px;padding:8px 10px;font-size:.85rem;line-height:1.35}
+.dept-list li .dept-dot{position:static;flex:none;margin-top:5px}
+.dept-actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}
+.dept-note{color:#8fa6bc;font-size:.76rem;margin:10px 2px 0}
+</style>
 <script>if(/\.github\.io$/.test(location.hostname))document.getElementById('movedNote').hidden=false;</script>
 <script>
 // Max boot guard (runs first): shows any startup problem on screen instead of a frozen app,
@@ -790,6 +817,8 @@ body.fmt-on #editorScreen .rich-editor{padding-bottom:55vh}
       <button id="dockShop" class="dock-btn dock-shop" aria-label="Compare prices in many stores"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17V6a2 2 0 0 1 2-2h11l11 11a2 2 0 0 1 0 2.8l-9.2 9.2a2 2 0 0 1-2.8 0z"/><circle cx="11" cy="11" r="1.9"/></svg><span class="dock-lbl">Prices</span></button>
       </div>
     </div>
+    <nav id="deptL" class="dept-rail left" aria-label="Departments"></nav>
+    <nav id="deptR" class="dept-rail right" aria-label="Departments"></nav>
     <div class="orb-stage">
       <button id="maxOrb" class="max-orb" aria-label="Tap to talk to Max. Hold for the menu."><canvas id="orbCanvas" aria-hidden="true"></canvas></button>
       <div id="homeStatus" class="home-status" aria-live="polite">Starting Max…</div>
@@ -834,6 +863,13 @@ body.fmt-on #editorScreen .rich-editor{padding-bottom:55vh}
     <div id="dashFullInfoBox" class="info-box" hidden></div>
     <div id="dashFullBody" class="dash-full-body"></div>
   </div>
+  <main id="deptScreen" class="section-screen dept">
+    <div class="notes-header sea-head">
+      <button id="deptBack" class="home-btn" aria-label="Back"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg><span id="deptBackLbl">Home</span></button>
+      <div class="notes-title"><h1 id="deptTitle">Department</h1><p id="deptSub">Max</p></div>
+    </div>
+    <div id="deptBody"></div>
+  </main>
   <main id="sealexScreen" class="section-screen sealex">
     <div class="notes-header sea-head">
       <button id="seaHome" class="home-btn" aria-label="Home"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>Home</span></button>
@@ -1602,9 +1638,9 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  // ---------- screens: talking is the default; everything else opens on command ----------
  function setSection(name){
   if(screen==='editor'&&name!=='editor'){try{flushNote();saveView();localStorage.removeItem(OPEN_KEY)}catch(_q){maxQuiet(_q,'setSection')}}
-  if(!['home','notes','editor','research','projects','display','crew','shop','sealex'].includes(name))name='home';
+  if(!['home','notes','editor','research','projects','display','crew','shop','sealex','dept'].includes(name))name='home';
   screen=name;
-  ['homeScreen','notesScreen','editorScreen','researchScreen','projectsScreen','displayScreen','crewScreen','shopScreen','sealexScreen'].forEach(id=>$(id).classList.toggle('active',id===name+'Screen'));
+  ['homeScreen','notesScreen','editorScreen','researchScreen','projectsScreen','displayScreen','crewScreen','shopScreen','sealexScreen','deptScreen'].forEach(id=>$(id).classList.toggle('active',id===name+'Screen'));
   document.body.classList.toggle('on-home',name==='home');
   document.body.classList.toggle('vault-mode',name==='notes'||name==='editor');
   $('miniMax').hidden=name==='home';
@@ -6214,6 +6250,64 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  let seaLoaded=false;
  function openSea(){setSection('sealex');const f=$('sealexFrame');if(!seaLoaded){seaLoaded=true;f.src='sealex.html'}}
  $('dockSea').onclick=openSea;
+ // ---------- departments (3 Dec 2026, Mark) ----------
+ // Each department has its own icon (left and right of home), its own window with its sub-departments, and a detail window per sub-department.
+ // The data comes from Max's server (/api/depts); the last copy is kept on the phone, so the windows still open when the server is down.
+ const DEPT_KEY='max_depts_v1';
+ const DEPTS0=[['library','Library','Librarian','L'],['secretary','Secretary','Secretary','L'],['finance','Finance','Finance chief','L'],['sealex','SeaLex','SeaLex team','L'],['apps','Apps','Apps manager','R'],['websites','Websites','Web manager','R'],['advertising','Advertising','Advertiser','R'],['system','System','GENO','R']];
+ const DEPT_SVG={library:'<path d="M4 5h5v14H4zM10 5h5v14h-5z"/><path d="M16.5 5.5l4 1-3 13-4-1z"/>',secretary:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3"/>',finance:'<path d="M4 19h16"/><path d="M6 16l4-5 3 3 5-7"/><path d="M15 7h3v3"/>',sealex:'<circle cx="12" cy="5" r="2.2"/><path d="M12 7.5V21M7 11h10M5 15c1.3 3.4 3.9 5.5 7 5.5s5.7-2.1 7-5.5"/>',apps:'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',websites:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/>',advertising:'<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 7a7 7 0 0 1 0 10"/>',system:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'};
+ const deptIcon=id=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(DEPT_SVG[id]||'')+'</svg>';
+ let deptData=null,deptOpen=null,deptSubOpen=null,deptBusy=false;
+ try{deptData=JSON.parse(localStorage.getItem(DEPT_KEY)||'null')}catch(_q){maxQuiet(_q,'deptLoad')}
+ const deptFind=id=>(deptData&&deptData.depts||[]).find(d=>d.id===id)||null;
+ const deptEl=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+ function deptRails(){
+  for(const side of ['L','R']){const nav=$('dept'+side);if(!nav)continue;nav.replaceChildren();
+   for(const [id,name,mgr,sd] of DEPTS0){if(sd!==side)continue;const d=deptFind(id),b=document.createElement('button');b.dataset.dept=id;b.setAttribute('aria-label',name+' department');b.title=name;b.innerHTML=deptIcon(id);const dot=deptEl('span','dept-dot l-'+((d&&d.light)||'grey'));b.append(dot);b.onclick=()=>deptShow(id);nav.append(b)}}
+ }
+ async function deptRefresh(){
+  if(deptBusy)return;deptBusy=true;
+  try{const {r,data:d}=await fetchJson(workerBase()+'/api/depts',{},25000);if(r.ok&&d&&Array.isArray(d.depts)){deptData=d;try{localStorage.setItem(DEPT_KEY,JSON.stringify(d))}catch(_q){maxQuiet(_q,'deptSave')}}}
+  catch(e){maxQuiet(e,'deptRefresh')}finally{deptBusy=false}
+  deptRails();if(screen==='dept')deptRender();
+ }
+ function deptShow(id,sub){deptOpen=id;deptSubOpen=sub||null;setSection('dept');deptRender();if(!deptData||Date.now()-(deptData.at||0)>10*60e3)deptRefresh()}
+ function deptOpenLink(o){
+  if(!o)return;
+  if(o.startsWith('notes:')){const k=o.slice(6);setSection('notes');try{if(k==='journal'||k==='todo')setHub(k);else setHub('notes')}catch(_q){maxQuiet(_q,'deptOpenLink')}return}
+  if(o.startsWith('dash:')){setSection('home');try{showFull(o.slice(5))}catch(_q){maxQuiet(_q,'deptOpenLink')}return}
+  if(o==='sealex'){openSea();return}
+  if(o==='brain'){setSection('home');try{showFull('brain')}catch(_q){maxQuiet(_q,'deptOpenLink')}return}
+  if(o.startsWith('url:')){const u=o.slice(4);if(/^https:\/\//.test(u))window.open(u,'_blank','noopener')}
+ }
+ function deptRender(){
+  const meta=DEPTS0.find(x=>x[0]===deptOpen)||DEPTS0[0],d=deptFind(meta[0]),body=$('deptBody');body.replaceChildren();
+  const subs=(d&&d.subs)||[],sub=deptSubOpen&&subs.find(s=>s.id===deptSubOpen);
+  $('deptBackLbl').textContent=sub?meta[1]:'Home';
+  $('deptTitle').textContent=sub?sub.name:meta[1];$('deptSub').textContent=sub?meta[1]+' · '+meta[2]:'Manager: '+meta[2];
+  const head=deptEl('div','dept-headrow'),ic=deptEl('div','dept-ic');ic.innerHTML=deptIcon(meta[0]);
+  const ht=deptEl('div');const light=sub?sub.light:(d&&d.light)||'grey';
+  ht.append(deptEl('h2',null,{green:'All good',amber:'Something to watch',red:'Needs attention',grey:'Not started yet'}[light]||''),deptEl('small',null,d?'Checked '+new Date(deptData.at).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Not checked yet — tap Check now'));
+  head.append(ic,ht);body.append(head);
+  if(!sub){
+   const g=deptEl('div','dept-grid');
+   for(const s of subs){const c=deptEl('button','dept-card'+(s.later?' later':''));c.append(deptEl('span','dept-dot l-'+s.light),deptEl('b',null,s.name),deptEl('span',null,s.later?'Later':(s.problems[0]||s.info[0]||'OK')));c.onclick=()=>{deptSubOpen=s.id;deptRender();try{$('deptScreen').scrollTop=0}catch(_q){maxQuiet(_q,'deptCard')}};g.append(c)}
+   if(!subs.length)body.append(deptEl('p','dept-note','No data yet. Tap “Check now”.'));else body.append(g);
+   const probs=(d&&d.problems)||[];
+   if(probs.length){body.append(deptEl('div','dept-sec','Guard found'));const ul=deptEl('ul','dept-list');for(const p of probs.slice(0,12)){const li=deptEl('li');li.append(deptEl('span','dept-dot l-red'),deptEl('span',null,p));ul.append(li)}body.append(ul)}
+   body.append(deptEl('p','dept-note','Every sub-department has an Analyst (feeds Max’s brain) and a Guard (checks errors). They work on their own, so one failing never stops the others.'));
+  }else{
+   body.append(deptEl('div','dept-sec','Analyst'));const ui=deptEl('ul','dept-list');for(const t of (sub.info.length?sub.info:['Nothing yet'])){const li=deptEl('li');li.append(deptEl('span',null,t));ui.append(li)}body.append(ui);
+   body.append(deptEl('div','dept-sec','Guard'));const ug=deptEl('ul','dept-list');
+   for(const c of (sub.checks.length?sub.checks:[{name:sub.later?'Not started yet':'No checks yet',ok:true,detail:'',grey:true}])){const li=deptEl('li');li.append(deptEl('span','dept-dot l-'+(c.grey||sub.later?'grey':c.ok?'green':c.soft?'amber':'red')),deptEl('span',null,c.name+(c.detail?' — '+c.detail:'')));ug.append(li)}
+   body.append(ug);
+   if(sub.open){const a=deptEl('div','dept-actions'),b=deptEl('button','pill pill-ok','Open '+sub.name);b.onclick=()=>deptOpenLink(sub.open);a.append(b);body.append(a)}
+  }
+  const a2=deptEl('div','dept-actions'),r=deptEl('button','pill','Check now');r.onclick=async()=>{r.disabled=true;r.textContent='Checking…';await deptRefresh();r.disabled=false;r.textContent='Check now'};a2.append(r);body.append(a2);
+ }
+ $('deptBack').onclick=()=>{if(deptSubOpen){deptSubOpen=null;deptRender()}else setSection('home')};
+ deptRails();setTimeout(()=>{if(apiBase()||workerBase())deptRefresh()},4000);
+
  $('seaHome').onclick=()=>setSection('home');
  window.addEventListener('message',e=>{
   if(e.origin!==location.origin||!e.data||e.data.type!=='sealex-research')return;

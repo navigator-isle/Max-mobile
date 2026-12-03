@@ -288,7 +288,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-01a";
+const WORKER_VERSION = "max-worker-2026-12-03a";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -2950,6 +2950,192 @@ async function sxData(env) {
   return {updates: await setting(env, "sx_updates", []), runs: await setting(env, "sx_runs", {}), codes: entries, at: Date.now()};
 }
 
+// ===== 🏢 Departments (3 Dec 2026, Mark): Library, Secretary, Finance, Apps, Websites, Advertising, System + SeaLex =====
+// Every department and every sub-department is checked in its own try/catch, so one failing never stops the others.
+// No AI is used here: the checks read data Max already has (cheap, free), so the AI brain is kept for important work.
+// GENO (System) runs it daily: the Chief Guard logs new problems, the Chief Analyst writes a digest note Max studies.
+// ===== 📚 Library department (3 Dec 2026, Mark): Librarian + 5 sub-departments, each with its own Analyst view and its own Guard =====
+// Every Guard is a separate function in its own try/catch, so one failing never stops the others. Problems go to the System Guard (activity log) once a day.
+const LIB_SUBS = [["research", "Research"], ["notes", "Notes"], ["journal", "Journal"], ["todo", "To-do"], ["books", "Books"]];
+function libSubOf(n) {
+  const c = String(n.category || "");
+  if (/^Max › /.test(c)) return "system";
+  if (/^Journal/i.test(c)) return "journal"; if (/^To-?do/i.test(c)) return "todo"; if (/^Books/i.test(c)) return "books";
+  if (/^Maritime › (IMO|ILO|SeaLex)/.test(c)) return "research";
+  return "notes";
+}
+const libPlain = h => String(h || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+function libFolders(list) {
+  const m = new Map(); for (const n of list) { const p = String(n.category || "Unfiled").split(" › ").slice(0, 3).join(" › "); m.set(p, (m.get(p) || 0) + 1); }
+  return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 14).map(([name, count]) => ({name, count}));
+}
+const LIB_GUARDS = {
+  research(list, ctx) {
+    const c = [], empty = list.filter(n => libPlain(n.body).length < 20), dup = libDup(list);
+    c.push({name: "No empty notes", ok: !empty.length, detail: empty.length ? empty.slice(0, 3).map(n => n.title).join("; ") : "all have text"});
+    c.push({name: "No duplicate titles", ok: !dup.length, detail: dup.length ? dup.slice(0, 3).join("; ") : "none"});
+    const sx = ctx.sxRuns || {}, last = Math.max(0, ...Object.values(sx).map(r => r.at || 0));
+    c.push({name: "SeaLex team ran this week", ok: !last || ctx.now - last < 10 * 864e5, detail: last ? "last run " + Math.round((ctx.now - last) / 864e5) + " days ago" : "has not run yet", soft: !last});
+    return c;
+  },
+  notes(list) { const e = list.filter(n => libPlain(n.body).length < 1 && !String(n.title || "").trim()), big = list.filter(n => String(n.body || "").length > 400000), dup = libDup(list);
+    return [{name: "No blank notes", ok: !e.length, detail: e.length + " blank"}, {name: "No very big notes", ok: !big.length, detail: big.length ? big.slice(0, 2).map(n => n.title).join("; ") : "none"}, {name: "No duplicate titles", ok: !dup.length, detail: dup.length ? dup.slice(0, 3).join("; ") : "none"}]; },
+  journal(list) { const e = list.filter(n => libPlain(n.body).length < 1 && !/data-media=|<img|<video/.test(String(n.body))); const noDate = list.filter(n => !n.createdAt);
+    return [{name: "No empty entries", ok: !e.length, detail: e.length + " empty"}, {name: "Every entry has a date", ok: !noDate.length, detail: noDate.length + " without a date"}]; },
+  todo(list) { const lists = list.filter(n => n.title === "To-do list"); const body = lists.map(n => libPlain(n.body)).join(" "), late = [...body.matchAll(/\(due (\d{4}-\d\d-\d\d)\)/g)].filter(m => m[1] < new Date().toISOString().slice(0, 10)).length;
+    return [{name: "One to-do list only", ok: lists.length <= 1, detail: lists.length + " lists"}, {name: "Overdue items", ok: late === 0, detail: late + " overdue", soft: true}]; },
+  books() { return [{name: "Books not started", ok: true, detail: "placeholder, free storage plan ready", grey: true}]; }
+};
+function libDup(list) { const seen = new Map(), out = []; for (const n of list) { const k = String(n.title || "").trim().toLowerCase(); if (!k) continue; if (seen.has(k) && !out.includes(n.title)) out.push(n.title); seen.set(k, 1); } return out; }
+
+const DEPT_LIST = [
+  {id: "library", name: "Library", manager: "Librarian", side: "L"}, {id: "secretary", name: "Secretary", manager: "Secretary", side: "L"},
+  {id: "finance", name: "Finance", manager: "Finance chief", side: "L"}, {id: "sealex", name: "SeaLex", manager: "SeaLex team", side: "L"},
+  {id: "apps", name: "Apps", manager: "Apps manager", side: "R"}, {id: "websites", name: "Websites", manager: "Web manager", side: "R"},
+  {id: "advertising", name: "Advertising", manager: "Advertiser", side: "R"}, {id: "system", name: "System", manager: "GENO", side: "R"}];
+const dc = (name, ok, detail, extra = {}) => ({name, ok: !!ok, detail: cleanText(String(detail ?? ""), 200), ...extra});
+const dayAgo = (t, now) => t ? Math.round((now - t) / 864e5) : null;
+function deptSub(id, name, checks, info, open, later) {
+  const bad = checks.filter(c => !c.ok && !c.soft), warn = checks.filter(c => !c.ok && c.soft);
+  return {id, name, light: later ? "grey" : bad.length ? "red" : warn.length ? "amber" : "green", checks, info: info.filter(Boolean).map(x => cleanText(String(x), 220)), open: open || "", later: !!later,
+    problems: bad.concat(warn).map(c => name + ": " + c.name + " — " + c.detail)};
+}
+async function deptCtx(env) {
+  const ctx = {now: Date.now()}, db = env.MAX_MEMORY;
+  const tryi = async (k, fn) => { try { ctx[k] = await fn(); } catch (e) { ctx[k] = null; ctx["err_" + k] = String(e.message || e).slice(0, 80); } };
+  await tryi("notes", async () => (await listNotes(db)).filter(n => !n.deleted));
+  await tryi("brain", async () => new Set(((await db.prepare("SELECT DISTINCT note_id FROM max_brain").all()).results || []).map(r => r.note_id)));
+  await tryi("guard", async () => JSON.parse((await srvSetting(env, "max_srv_guard_report")) || "null"));
+  await tryi("google", async () => await googleRow(env));
+  await tryi("sx", async () => await setting(env, "sx_runs", {}));
+  await tryi("sxu", async () => (await setting(env, "sx_updates", [])).length);
+  await tryi("paper", async () => await paperLoad(env));
+  await tryi("invest", async () => await investView(env));
+  await tryi("meter", async () => (await aiMeter(env)).list || []);
+  await tryi("dates", async () => await setting(env, "dept_dates", []));
+  await tryi("digestAt", async () => Number(await srvSetting(env, "dept_digest_at")) || 0);
+  await tryi("board", async () => { await deptBoardTable(db); return (await db.prepare("SELECT COUNT(*) c FROM max_dispatch WHERE done_at IS NULL").first()).c; });
+  return ctx;
+}
+const DEPT_BUILD = {
+  library(env, ctx) {
+    const notes = ctx.notes || [], brain = ctx.brain || new Set(), now = ctx.now;
+    return LIB_SUBS.map(([id, name]) => {
+      const list = notes.filter(n => libSubOf(n) === id), studied = list.filter(n => brain.has(n.id)).length;
+      const checks = id === "books" ? [] : LIB_GUARDS[id](list, {now, sxRuns: ctx.sx || {}}).map(c => dc(c.name, c.ok, c.detail, {soft: !!c.soft}));
+      if (!ctx.notes) checks.unshift(dc("Notes database readable", false, ctx.err_notes || "not readable"));
+      const info = [list.length + " note" + (list.length === 1 ? "" : "s"), list.length ? "Analyst: Max has studied " + studied + " of " + list.length : "", ...libFolders(list).slice(0, 6).map(f => f.name + " (" + f.count + ")")];
+      return deptSub(id, name, checks, info, id === "books" ? "" : "notes:" + id, id === "books");
+    });
+  },
+  secretary(env, ctx) {
+    const g = ctx.google, scopes = String(g?.scopes || ""), dates = ctx.dates || [], now = ctx.now;
+    const soon = dates.filter(x => x.date >= new Date(now).toISOString().slice(0, 10)).slice(0, 6);
+    return [
+      deptSub("calendar", "Calendar and reminders", [dc("Google connected", !!g, g ? "linked as " + (g.email || "owner") : "not linked — ⚙ Settings → Connect Google"), dc("Calendar permission", !g || /calendar/.test(scopes), /calendar/.test(scopes) ? "yes" : "missing", {soft: true})],
+        ["Date collector: " + dates.length + " date" + (dates.length === 1 ? "" : "s") + " from other departments", ...soon.map(x => x.date + " — " + x.text + " (" + x.from + ")")], ""),
+      deptSub("email", "Email", [dc("Gmail connected", !!g, g ? "yes" : "not linked"), dc("Send permission", !g || /gmail/.test(scopes), /gmail/.test(scopes) ? "yes" : "missing", {soft: true})],
+        ["Outbox gatekeeper: only trades, Guard errors, rate changes and money moves are emailed without asking", "Routing: invoices go to Finance"], ""),
+      deptSub("music", "Music", [], ["Later: phone music, YouTube, Spotify"], "", true)];
+  },
+  finance(env, ctx) {
+    const S = ctx.paper, V = ctx.invest, now = ctx.now, books = S?.books ? Object.keys(S.books) : [];
+    const last = S?.lastStep?.at || 0;
+    return [
+      deptSub("fund", "Virtual Fund", [dc("Fund Manager ran recently", !S || !last || now - last < 3 * 864e5, last ? "last step " + dayAgo(last, now) + " day(s) ago" : "no step yet", {soft: true}), dc("Trading data readable", !!S, S ? "yes" : ctx.err_paper || "no")],
+        [books.length + " desks: " + books.join(", "), "Risk trade (scalping): crypto first — planned", "Every trade keeps its reason (rationale card)"], "dash:paper"),
+      deptSub("investments", "Investments", [dc("Virtual investments readable", V !== undefined, V ? "yes" : "not opened yet", {soft: !V})],
+        [V ? "Checked " + (V.checked ? new Date(V.checked).toISOString().slice(0, 10) : "—") : "", "Researcher watches rate changes and tells the Fund Manager"], "dash:guide"),
+      deptSub("income", "Income and Expenses", [], ["New: invoices from Email routing, app and affiliate income"], "", true)];
+  },
+  sealex(env, ctx) {
+    const sx = ctx.sx || {}, now = ctx.now, last = Math.max(0, ...Object.values(sx).map(r => r.at || 0));
+    const errs = Object.values(sx).flatMap(r => r.errors || []);
+    return SX_DESKS.map(d => { const r = sx[d.id];
+      return deptSub(d.id, d.name, [dc("Ran this week", !r || now - r.at < 9 * 864e5, r ? dayAgo(r.at, now) + " day(s) ago" : "not yet", {soft: !r}), dc("Sources readable", !(r?.errors || []).length, (r?.errors || []).join("; ") || "all", {soft: true})],
+        [r ? "Last run: " + (r.added || 0) + " new of " + (r.found || 0) + " found" : "Waiting for its first weekly run", d.sources.map(s => s.n).join(", ")], "sealex"); });
+  },
+  apps(env, ctx) {
+    const sites = ctx.guard?.sites || [], at = ctx.guard?.at || 0;
+    const one = (id, name, re, extra) => { const s = sites.find(x => re.test(x.name + " " + x.url));
+      return deptSub(id, name, [dc("App page online", !s || s.up, s ? (s.up ? "up" + (s.ms ? ", " + (s.ms / 1000).toFixed(1) + " s" : "") : "DOWN (" + s.status + ")") : "not checked yet", {soft: !s})],
+        ["Stage: testing (analytics start at Production)", s ? s.url : "", at ? "Guard checked " + dayAgo(at, ctx.now) + " day(s) ago" : "", extra], "dash:apps"); };
+    return [one("passage", "Passage Planner", /passage/i, "Privacy page needed for Play Store"), one("quickdraft", "Quick Draft", /draft/i, "Code copy still needed")];
+  },
+  websites(env, ctx) {
+    const s = (ctx.guard?.sites || []).find(x => /hobbyisle/i.test(x.url || "")), h = ctx.guard?.hobby;
+    return [deptSub("hobbyisle", "Hobby Isle", [dc("Site online", !s || s.up, s ? (s.up ? "up" : "DOWN") : "not checked yet", {soft: !s}), dc("Health page", !h || h.state === "ok", h ? h.state : "not checked yet", {soft: !h}),
+      dc("Security and SEO score", !s || !Number.isFinite(s.score) || s.score >= 70, Number.isFinite(s?.score) ? s.score + "/100" : "not scored", {soft: true})],
+      ["Workers: SEO, content, photo manager", (h?.warnings || []).length ? h.warnings.length + " warning(s) being watched" : "", "Never changes DNS or settings"], "dash:sites")];
+  },
+  async advertising(env, ctx) {
+    let st = null, why = "";
+    if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) { try { const r = await fetch(String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/api/status", {headers: {Authorization: "Bearer " + env.MAXSOCIAL_TOKEN}, signal: AbortSignal.timeout(10000)}); st = r.ok ? await r.json() : null; if (!r.ok) why = "answered " + r.status; } catch (e) { why = String(e.message || e).slice(0, 60); } }
+    else why = "add MAXSOCIAL_URL and MAXSOCIAL_TOKEN to Max's server";
+    const probs = Array.isArray(st?.problems) ? st.problems : [];
+    return [deptSub("allaboutsea", "All about sea", [dc("Max-Social reachable", !!st, st ? "yes" : why, {soft: !env.MAXSOCIAL_URL}), ...probs.slice(0, 5).map(p => dc("Problem", false, typeof p === "string" ? p : (p.text || p.problem || JSON.stringify(p)) + (p.fix ? " — fix: " + p.fix : "")))],
+      [st ? JSON.stringify(st.counts || st.posts || "").slice(0, 160) : "", "Workers: SEO, content creator, fact checker, comments watcher, best-time finder", "You approve every post on the review page"], env.MAXSOCIAL_URL ? "url:" + String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/review" : "")];
+  },
+  system(env, ctx) {
+    const meter = ctx.meter || [], failing = meter.filter(m => m.status === "failing"), resting = meter.filter(m => m.status === "resting");
+    return [
+      deptSub("chiefguard", "Chief Guard", [dc("Daily Guard ran", !ctx.guard || ctx.now - (ctx.guard.at || 0) < 2 * 864e5, ctx.guard ? dayAgo(ctx.guard.at, ctx.now) + " day(s) ago" : "not yet", {soft: !ctx.guard})],
+        [(ctx.guard?.problems || []).length + " problem(s) in the last daily check", "Errors are emailed through the Outbox; warnings only after 3 days"], "dash:status"),
+      deptSub("brain", "Brain system", [dc("At least one AI working", !meter.length || meter.some(m => m.status === "ok" || m.status === "idle"), meter.map(m => m.label + ": " + m.status).join(", ") || "no meter"), dc("No AI failing", !failing.length, failing.map(m => m.label).join(", ") || "none", {soft: true})],
+        [resting.length ? "Resting: " + resting.map(m => m.label).join(", ") : "", "Budget: notes first, trading second, everything else small"], "brain"),
+      deptSub("backup", "Backup", [dc("Notes readable for backup", !!ctx.notes, ctx.notes ? ctx.notes.length + " notes" : "no")], ["Cloudflare keeps database copies", "Download everything: ⚙ Settings → Download all", "No backup email (your rule)"], ""),
+      deptSub("chiefanalyst", "Chief Analyst", [dc("Digest written in the last 2 days", !ctx.digestAt || ctx.now - ctx.digestAt < 2 * 864e5, ctx.digestAt ? dayAgo(ctx.digestAt, ctx.now) + " day(s) ago" : "first one tonight", {soft: true}), dc("Message board flowing", (ctx.board || 0) < 200, (ctx.board || 0) + " waiting", {soft: true})],
+        ["Writes the note “Max departments digest” every day; Max studies it as part of his brain"], "")];
+  }
+};
+async function deptStatus(env) {
+  const ctx = await deptCtx(env), out = {at: ctx.now, depts: []};
+  for (const d of DEPT_LIST) {
+    let subs; try { subs = await DEPT_BUILD[d.id](env, ctx); } catch (e) { subs = [deptSub("error", "Department check", [dc("Check ran", false, String(e.message || e).slice(0, 120))], [], "")]; }
+    const lights = subs.filter(s => !s.later).map(s => s.light), light = lights.includes("red") ? "red" : lights.includes("amber") ? "amber" : lights.length ? "green" : "grey";
+    out.depts.push({...d, light, subs, problems: subs.flatMap(s => s.problems)});
+  }
+  return out;
+}
+// ---- message board between departments: one department leaves a message, the other picks it up when it runs ----
+let deptBoardReady = false;
+async function deptBoardTable(db) { if (deptBoardReady) return; await db.prepare("CREATE TABLE IF NOT EXISTS max_dispatch (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, from_dept TEXT, to_dept TEXT, kind TEXT, payload TEXT, done_at INTEGER)").run(); deptBoardReady = true; }
+async function dispatch(env, from, to, kind, payload) { const db = env.MAX_MEMORY; await deptBoardTable(db); await db.prepare("INSERT INTO max_dispatch (at, from_dept, to_dept, kind, payload) VALUES (?, ?, ?, ?, ?)").bind(Date.now(), from, to, kind, JSON.stringify(payload).slice(0, 4000)).run(); }
+async function dispatchTake(env, to, kind, limit = 100) {
+  const db = env.MAX_MEMORY; await deptBoardTable(db);
+  const rows = ((await db.prepare("SELECT * FROM max_dispatch WHERE to_dept = ? AND kind = ? AND done_at IS NULL ORDER BY id LIMIT ?").bind(to, kind, limit).all()).results || []);
+  if (rows.length) await db.prepare(`UPDATE max_dispatch SET done_at = ? WHERE id IN (${rows.map(() => "?").join(",")})`).bind(Date.now(), ...rows.map(r => r.id)).run();
+  await db.prepare("DELETE FROM max_dispatch WHERE done_at IS NOT NULL AND done_at < ?").bind(Date.now() - 30 * 864e5).run().catch(() => {});
+  return rows.map(r => ({...r, payload: (() => { try { return JSON.parse(r.payload); } catch { return null; } })()}));
+}
+// Library sends To-do due dates; Secretary's Date collector keeps one de-duplicated list
+async function deptDates(env, ctx) {
+  const notes = ctx.notes || [], todo = notes.find(n => n.title === "To-do list" && /^To-?do/i.test(n.category || ""));
+  if (todo) for (const m of libPlain(todo.body).matchAll(/☐\s*([^☐☑]*?)\s*\(due (\d{4}-\d\d-\d\d)\)/g)) await dispatch(env, "library", "secretary", "date", {date: m[2], text: cleanText(m[1], 120)});
+  const got = await dispatchTake(env, "secretary", "date", 200), have = await setting(env, "dept_dates", []), today = new Date().toISOString().slice(0, 10);
+  const map = new Map(have.filter(x => x.date >= today).map(x => [x.date + "|" + x.text.toLowerCase(), x]));
+  for (const g of got) if (g.payload?.date && g.payload?.text) map.set(g.payload.date + "|" + g.payload.text.toLowerCase(), {date: g.payload.date, text: g.payload.text, from: g.from_dept});
+  const list = [...map.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 200);
+  await srvSetting(env, "dept_dates", JSON.stringify(list)); ctx.dates = list; return list.length;
+}
+// GENO's daily run: dates, Chief Guard, Chief Analyst digest note
+async function genoDaily(env) {
+  const ctx0 = {notes: null}; try { ctx0.notes = (await listNotes(env.MAX_MEMORY)).filter(n => !n.deleted); } catch {}
+  let dates = 0; try { dates = await deptDates(env, ctx0); } catch {}
+  const st = await deptStatus(env), stamps = await setting(env, "dept_guard", {}), now = Date.now(); let newP = 0;
+  for (const d of st.depts) { const key = d.problems.join("|").slice(0, 500);
+    if (key && stamps[d.id] !== key) { newP++; await logAct(env, {dept: "guard", kind: "chief guard", text: `${d.name}: ${d.problems.length} problem${d.problems.length === 1 ? "" : "s"}`, detail: key.slice(0, 280), source: "geno"}).catch(() => {}); }
+    stamps[d.id] = key; }
+  await srvSetting(env, "dept_guard", JSON.stringify(stamps));
+  const h = [`<h1>Max departments digest</h1><p>Written by the Chief Analyst on ${new Date(now).toISOString().slice(0, 10)}. One line per sub-department: what it holds and whether its Guard found a problem.</p>`];
+  for (const d of st.depts) { h.push(`<h2>${esc2(d.name)} (${esc2(d.manager)}) — ${d.light}</h2><ul>`);
+    for (const s of d.subs) h.push(`<li><b>${esc2(s.name)}</b>: ${esc2(s.later ? "later" : s.light)}. ${esc2(s.info.slice(0, 3).join(" · "))}${s.problems.length ? " <i>Problems: " + esc2(s.problems.join("; ")) + "</i>" : ""}</li>`);
+    h.push("</ul>"); }
+  if ((ctx0.notes || []).length) { const st2 = upsertNoteStmt(env.MAX_MEMORY, {id: "max-departments-digest", title: "Max departments digest", category: "Max › Departments", tags: ["departments", "digest"], body: h.join(""), createdAt: now, updatedAt: now}); if (st2) await st2.run(); }
+  await srvSetting(env, "dept_digest_at", String(now));
+  return `${st.depts.length} departments, ${newP} with new problems, ${dates} dates`;
+}
+
 async function agentAsk(env, id, prompt, opts = {}) {
   if (!(await budgetOk(env, id))) return {error: "today's brain budget for this agent is used up"};
   const payload = {contents: [{role: "user", parts: [{text: prompt}]}], generationConfig: {temperature: opts.temp ?? 0.3, maxOutputTokens: 8192, ...(opts.search ? {} : {responseMimeType: "application/json"})}, ...(opts.search ? {tools: [{google_search: {}}]} : {})};
@@ -3335,6 +3521,7 @@ async function agentsCron(env, when) {
   const d = new Date(when || Date.now()), day = d.getUTCDay(), hour = d.getUTCHours(), out = [];
   const once = async (key, fn) => { const k = "max_srv_once_" + key, stamp = d.toISOString().slice(0, 13); if ((await srvSetting(env, k)) === stamp) return; await srvSetting(env, k, stamp); out.push(key + ": " + await fn().catch(e => "failed " + e.message)); };
   if (hour === 21 && day !== 6) await once("notescheck", () => notesDailyCheck(env, 8));
+  if (hour === 23) await once("geno", () => genoDaily(env));   // GENO: departments check, Chief Guard, Chief Analyst digest (7 am Manila)
   if (hour === 2) await once("sealexteam", () => sxCron(env, d.getTime()));   // SeaLex research team: one desk a day, each desk once a week
   if (hour === 1) await once("investguide", async () => "guide: " + ((await refreshGuide(env)).updated.join(",") || "no change"));   // 9 am Manila, every day
   if (hour === 20 && day === 6) await once("tradeideas", () => tradingIdeasJob(env));
@@ -5095,7 +5282,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -5476,6 +5663,12 @@ export default {
       const q = cleanText(body.product, 120), urls = (Array.isArray(body.urls) ? body.urls : []).map(u => cleanText(u, 500)).filter(Boolean);
       if (!q || !urls.length) return json({error:"Which product and which store links?"}, 400, origin, env);
       return json({product: q, results: await dealCheck(q, urls)}, 200, origin, env);
+    }
+    if (url.pathname === "/api/depts" && request.method === "GET") {
+      try { return json(await deptStatus(env), 200, origin, env); } catch (e) { return json({error: "Departments check failed: " + String(e.message || e).slice(0, 120)}, 500, origin, env); }
+    }
+    if (url.pathname === "/api/depts/run" && request.method === "POST") {
+      try { return json({result: await genoDaily(env)}, 200, origin, env); } catch (e) { return json({error: String(e.message || e).slice(0, 120)}, 500, origin, env); }
     }
     if (url.pathname === "/api/sealex/data" && request.method === "GET") {
       try { return json(await sxData(env), 200, origin, env); } catch (e) { return json({error: "SeaLex data failed: " + String(e.message || e).slice(0, 120)}, 500, origin, env); }
