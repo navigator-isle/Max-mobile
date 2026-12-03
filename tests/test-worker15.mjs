@@ -8,7 +8,7 @@ globalThis.fetch = async (u, o = {}) => {
   const url = String(u), method = o.method || "GET"; calls.push({ url, method, body: o.body });
   if (url === "https://oauth2.googleapis.com/token") { const a = new URLSearchParams(o.body).get("assertion"); const [h, p, sg] = a.split(".");
     jwtOk = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", kp.publicKey, b64d(sg), new TextEncoder().encode(h + "." + p)); const c = JSON.parse(b64d(p));
-    return jwtOk && c.scope === "https://www.googleapis.com/auth/androidpublisher" && c.iss.startsWith("max-play@") ? new Response(JSON.stringify({ access_token: "PT", expires_in: 3600 })) : new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 }); }
+    return jwtOk && c.scope === "https://www.googleapis.com/auth/androidpublisher https://www.googleapis.com/auth/playdeveloperreporting" && c.iss.startsWith("max-play@") ? new Response(JSON.stringify({ access_token: "PT", expires_in: 3600 })) : new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 }); }
   if (url.startsWith("https://androidpublisher.googleapis.com/androidpublisher/v3/applications/")) {
     if (!url.includes("/app.passageplanner.navigation/")) return new Response(JSON.stringify({ error: { message: "Package not found" } }), { status: 404 });
     if (/\/edits$/.test(url) && method === "POST") return new Response(JSON.stringify({ id: "E1" }));

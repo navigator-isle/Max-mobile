@@ -3118,6 +3118,50 @@ function scalpView(S) {
   return {coins, total: coins.reduce((s, c) => s + c.php, 0), journal: (S.journal || []).slice(-8).reverse(), lastRun: S.lastRun, test: SCALP_TEST};
 }
 
+// ===== 📱 Apps department (3 Dec 2026, Mark) =====
+// One sub-department per app. Stage label, release checklist (Google Play's rule for new personal accounts: a closed test with
+// at least 12 testers opted in for 14 days in a row before production), page and privacy-page checks, and — once Mark adds a
+// Google Play service account (secret PLAY_SERVICE_ACCOUNT) — crash rate and store reviews, with reply drafts that wait for his OK.
+const APPS = {
+  passage: {name: "Passage Planner", url: "https://passage-planner-6pm.pages.dev/", privacy: "https://passage-planner-6pm.pages.dev/privacy.html", pkg: "app.passageplanner.navigation"},
+  quickdraft: {name: "Quick Draft", url: "https://draft-calculator.github.io/Draft-Calculator/", privacy: "", pkg: ""}};
+const APP_STAGES = ["building", "internal", "closed", "production"], APP_STAGE_WORDS = {building: "Building", internal: "Internal test", closed: "Closed test", production: "Production"};
+const APP_STEPS = [["listing", "Store listing (name, text, pictures)"], ["privacy", "Privacy policy page live"], ["rating", "Content rating questionnaire"], ["datasafety", "Data safety form"],
+  ["closed", "Closed test: 12+ testers opted in for 14 days in a row"], ["apply", "Apply for production access"], ["release", "First production release"]];
+async function appsState(env) { return await setting(env, "apps_state", {passage: {stage: "internal", steps: {}}, quickdraft: {stage: "building", steps: {}}}); }
+async function appsDaily(env) {
+  const S = await appsState(env), out = [];
+  for (const [id, a] of Object.entries(APPS)) {
+    const st = S[id] = S[id] || {stage: "building", steps: {}};
+    if (a.privacy) { try { const r = await fetch(a.privacy, {redirect: "follow", signal: AbortSignal.timeout(10000)}); st.privacyOk = r.ok; st.steps.privacy = st.steps.privacy || (r.ok ? Date.now() : 0); } catch { st.privacyOk = false; } st.privacyAt = Date.now(); }
+    const pkg = a.pkg || playApps(env)[a.name.toLowerCase()] || "";
+    if (env.PLAY_SERVICE_ACCOUNT && pkg) { try { out.push(id + ": " + await playSync(env, id, {...a, pkg}, st)); } catch (e) { st.playErr = String(e.message || e).slice(0, 120); out.push(id + ": Play " + st.playErr); } }
+  }
+  await srvSetting(env, "apps_state", JSON.stringify(S));
+  return out.join("; ") || "apps checked";
+}
+// ---- Google Play: uses Max's existing Play connection (secret PLAY_SERVICE_ACCOUNT, playToken below) ----
+async function appsPlayApi(env, url, opts = {}) {
+  const r = await fetch(url, {...opts, headers: {"Content-Type": "application/json", ...(opts.headers || {}), Authorization: "Bearer " + await playToken(env)}});
+  const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error("Play " + r.status + ": " + (d?.error?.message || "").slice(0, 80)); return d;
+}
+async function playSync(env, id, a, st) {
+  // reviews (the API returns those of the last week); a reply draft waits for Mark's OK — nothing is posted by itself
+  const rv = await appsPlayApi(env, `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${a.pkg}/reviews?maxResults=20`);
+  const seen = new Set((st.reviews || []).map(x => x.id)); st.reviews = st.reviews || [];
+  for (const x of rv.reviews || []) { if (seen.has(x.reviewId)) continue; const c = x.comments?.[0]?.userComment || {}, dev = x.comments?.find(k => k.developerComment);
+    const item = {id: x.reviewId, at: Date.now(), author: cleanText(x.authorName || "A user", 60), stars: c.starRating || 0, text: cleanText(c.text || "", 400), answered: !!dev, draft: ""};
+    if (!item.answered && item.text) { try { const g = await brainAsk(env, "You write short, polite replies from a solo app developer to Google Play reviews. Plain words, under 350 characters, no promises of dates, thank the user, address their exact point.", `App: ${a.name}. Review (${item.stars} stars): ${item.text}\nReply as {"reply": "..."}`, 400); item.draft = cleanText(g?.data?.reply || "", 350); } catch {} }
+    st.reviews.unshift(item); }
+  st.reviews = st.reviews.slice(0, 40);
+  // crash rate over the last full day (Android vitals)
+  try { const end = new Date(Date.now() - 2 * 864e5), start = new Date(Date.now() - 9 * 864e5), dt = d => ({year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate()});
+    const q = await appsPlayApi(env, `https://playdeveloperreporting.googleapis.com/v1beta1/apps/${a.pkg}/crashRateMetricSet:query`, {method: "POST", body: JSON.stringify({timelineSpec: {aggregationPeriod: "DAILY", startTime: dt(start), endTime: dt(end)}, metrics: ["crashRate", "distinctUsers"]})});
+    const last = (q.rows || []).slice(-1)[0]; if (last) { const m = Object.fromEntries((last.metrics || []).map(x => [x.metric, +(x.decimalValue?.value || 0)])); st.crash = {rate: m.crashRate, users: m.distinctUsers, at: Date.now()}; } } catch (e) { st.crashErr = String(e.message || e).slice(0, 100); }
+  st.playAt = Date.now(); delete st.playErr;
+  return `${(rv.reviews || []).length} reviews read`;
+}
+
 // ===== 🗓 Secretary department (3 Dec 2026, Mark) =====
 // Works on its own (its own hour, no AI): reads the inbox headers, routes mail to departments, finds deadlines, follow-ups,
 // checks calendar clashes, puts collected dates in the Calendar, and every email Max sends passes the Outbox gatekeeper.
@@ -3270,6 +3314,7 @@ async function deptCtx(env) {
   for (const k of ["sec_mail_log", "sec_followups", "sec_outbox", "sec_clashes", "fin_invoices"]) await tryi(k, async () => await setting(env, k, []));
   for (const k of ["mail_apps", "mail_websites", "mail_advertising"]) await tryi(k, async () => await setting(env, k, []));
   await tryi("guide", async () => await setting(env, "max_invest_guide", null));
+  await tryi("apps", async () => await appsState(env));
   await tryi("scalp", async () => scalpView(await setting(env, "max_scalp", null)));
   await tryi("sec_cal_pending", async () => await setting(env, "sec_cal_pending", []));
   await tryi("sec_email_on", async () => (await srvSetting(env, "sec_email_on")) === "1");
@@ -3356,13 +3401,26 @@ const DEPT_BUILD = {
         [r ? "Last run: " + (r.added || 0) + " new of " + (r.found || 0) + " found" : "Waiting for its first weekly run", d.sources.map(s => s.n).join(", ")], "sealex"); });
   },
   apps(env, ctx) {
-    const sites = ctx.guard?.sites || [], at = ctx.guard?.at || 0;
-    const one = (id, name, re, extra) => { const s = sites.find(x => re.test(x.name + " " + x.url));
-      return deptSub(id, name, [dc("App page online", !s || s.up, s ? (s.up ? "up" + (s.ms ? ", " + (s.ms / 1000).toFixed(1) + " s" : "") : "DOWN (" + s.status + ")") : "not checked yet", {soft: !s})],
-        ["Stage: testing (analytics start at Production)", s ? s.url : "", at ? "Guard checked " + dayAgo(at, ctx.now) + " day(s) ago" : "", extra], "dash:apps"); };
-    const r = [one("passage", "Passage Planner", /passage/i, "Privacy page needed for Play Store"), one("quickdraft", "Quick Draft", /draft/i, "Code copy still needed")];
-    for (const m of (ctx.mail_apps || []).slice(0, 4)) r[0].info.push("Email (from Secretary): " + m.subject);
-    return r;
+    const sites = ctx.guard?.sites || [], S = ctx.apps || {}, now = ctx.now;
+    return Object.entries(APPS).map(([id, a]) => {
+      a = {...a, pkg: a.pkg || playApps(env)[a.name.toLowerCase()] || ""};
+      const st = S[id] || {stage: "building", steps: {}}, s = sites.find(x => (x.url || "").replace(/\/$/, "") === a.url.replace(/\/$/, "") || x.name === a.name || (id === "quickdraft" && /draft/i.test(x.name)));
+      const checks = [dc("App page online", !s || s.up, s ? (s.up ? "up" + (s.ms ? ", " + (s.ms / 1000).toFixed(1) + " s" : "") : "DOWN (" + s.status + ")") : "not checked yet", {soft: !s})];
+      if (a.privacy) checks.push(dc("Privacy policy page", st.privacyOk !== false, st.privacyOk === undefined ? "not checked yet" : st.privacyOk ? "live" : "does not load — Play Store needs it", {soft: st.privacyOk === undefined}));
+      if (st.crash) checks.push(dc("Crash rate under 1.09% (Google's bad-behaviour line)", st.crash.rate < 0.0109, (st.crash.rate * 100).toFixed(2) + "% of " + st.crash.users + " users"));
+      if (st.playErr) checks.push(dc("Google Play connection", false, st.playErr, {soft: true}));
+      const done = APP_STEPS.filter(([k]) => st.steps?.[k]).length, waiting = (st.reviews || []).filter(r => r.draft && !r.answered);
+      const info = ["Stage: " + APP_STAGE_WORDS[st.stage] + (st.stage === "production" ? "" : " — analytics and revenue start at Production"),
+        "Release checklist: " + done + " of " + APP_STEPS.length + " done", ...APP_STEPS.map(([k, t]) => (st.steps?.[k] ? "✓ " : "○ ") + t + (k === "closed" && st.closedEnd ? " (14 days end " + st.closedEnd + ")" : "")),
+        a.url, a.pkg ? "Google Play: " + (env.PLAY_SERVICE_ACCOUNT ? (st.playAt ? "connected, last read " + dayAgo(st.playAt, now) + " day(s) ago" : "connected, first read tonight") : "not connected — add the secret PLAY_SERVICE_ACCOUNT (a free service account)") : "Google Play package name not known yet — add it to the PLAY_APPS setting (Quick Draft=com.your.package)",
+        ...waiting.map(r => `Review ${r.stars}★ by ${r.author}: “${r.text.slice(0, 120)}” — reply draft: “${r.draft}”`),
+        ...(ctx.mail_apps || []).slice(0, 3).map(m => "Email (from Secretary): " + m.subject)];
+      const sub = deptSub(id, a.name, checks, info, "dash:apps");
+      sub.actions = [...APP_STAGES.filter(x => x !== st.stage).map(x => ({label: "Stage → " + APP_STAGE_WORDS[x], path: "/api/apps/update", body: {app: id, stage: x}})),
+        ...APP_STEPS.filter(([k]) => k !== "privacy" || !a.privacy).map(([k, t]) => ({label: (st.steps?.[k] ? "Undo: " : "Done: ") + t.split(" (")[0].split(":")[0], path: "/api/apps/update", body: {app: id, step: k}})),
+        ...waiting.flatMap(r => [{label: "Post reply to " + r.author, path: "/api/apps/update", body: {app: id, review: r.id, action: "reply"}}, {label: "Skip", path: "/api/apps/update", body: {app: id, review: r.id, action: "skip"}}])];
+      return sub;
+    });
   },
   websites(env, ctx) {
     const s = (ctx.guard?.sites || []).find(x => /hobbyisle/i.test(x.url || "")), h = ctx.guard?.hobby;
@@ -3427,6 +3485,7 @@ async function genoDaily(env) {
   for (const [dept, kind] of [["apps", "store"], ["websites", "site"], ["advertising", "social"]]) { try { const got = await dispatchTake(env, dept, kind, 50);
     if (got.length) { const L = await setting(env, "mail_" + dept, []); for (const g of got) L.unshift({at: g.payload?.at || g.at, from: g.payload?.from, subject: g.payload?.subject}); await srvSetting(env, "mail_" + dept, JSON.stringify(L.slice(0, 30))); } } catch {} }
   try { await finInvoices(env); } catch {}
+  try { await appsDaily(env); } catch {}
   try { await libChecker(env); } catch {}
   try { await libFinanceChecker(env); } catch {}
   try { await libLeadAnalyst(env); } catch {}
@@ -5561,7 +5620,7 @@ async function playToken(env) {
   const der = Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), c => c.charCodeAt(0));
   const key = await crypto.subtle.importKey("pkcs8", der, {name: "RSASSA-PKCS1-v1_5", hash: "SHA-256"}, false, ["sign"]);
   const now = Math.floor(Date.now() / 1000), enc = o => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  const unsigned = enc({alg: "RS256", typ: "JWT"}) + "." + enc({iss: sa.client_email, scope: "https://www.googleapis.com/auth/androidpublisher", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600});
+  const unsigned = enc({alg: "RS256", typ: "JWT"}) + "." + enc({iss: sa.client_email, scope: "https://www.googleapis.com/auth/androidpublisher https://www.googleapis.com/auth/playdeveloperreporting", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600});
   const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned)));
   let s = ""; sig.forEach(b => s += String.fromCharCode(b));
   const res = await fetch("https://oauth2.googleapis.com/token", {method: "POST", headers: {"Content-Type": "application/x-www-form-urlencoded"},
@@ -5643,7 +5702,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -6033,6 +6092,21 @@ export default {
       if (b.action === "send") { if (!it.raw) return json({error: "Too big to keep — ask Max to send it again."}, 400, origin, env); await gmailSend(env, it.raw, "user"); }
       await srvSetting(env, "sec_outbox", JSON.stringify(box.filter(x => x.id !== it.id)));
       return json({ok: true, done: b.action === "send" ? "sent" : "discarded"}, 200, origin, env);
+    }
+    if (url.pathname === "/api/apps/update" && request.method === "POST") {
+      let b = {}; try { b = await request.json(); } catch {}
+      const S = await appsState(env), a0 = APPS[b.app], a = a0 && {...a0, pkg: a0.pkg || playApps(env)[a0.name.toLowerCase()] || ""}, st = S[b.app]; if (!a || !st) return json({error: "Unknown app."}, 400, origin, env);
+      if (b.stage && APP_STAGES.includes(b.stage)) st.stage = b.stage;
+      if (b.step && APP_STEPS.some(([k]) => k === b.step)) {
+        st.steps[b.step] = st.steps[b.step] ? 0 : Date.now();
+        if (b.step === "closed" && st.steps.closed) { const end = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10); st.closedEnd = end;
+          await dispatch(env, "apps", "secretary", "date", {date: end, text: a.name + ": 14 days of closed testing done — apply for production"}).catch(() => {}); }
+      }
+      if (b.review) { const r = (st.reviews || []).find(x => x.id === b.review); if (!r) return json({error: "That review is gone."}, 404, origin, env);
+        if (b.action === "reply") { await appsPlayApi(env, `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${a.pkg}/reviews/${encodeURIComponent(r.id)}:reply`, {method: "POST", body: JSON.stringify({replyText: r.draft})}); r.answered = true; }
+        else r.draft = ""; }
+      await srvSetting(env, "apps_state", JSON.stringify(S));
+      return json({ok: true}, 200, origin, env);
     }
     if (url.pathname === "/api/secretary/calendar" && request.method === "POST") {
       let b = {}; try { b = await request.json(); } catch {}
