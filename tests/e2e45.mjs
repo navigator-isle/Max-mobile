@@ -38,7 +38,7 @@ ok(!(await vis("#attachBtn")), "no paperclip at the top");
 // left drawer
 await p.waitForTimeout(300); 
 const tp = await txt("#tilePaper");
-ok(/₱250,000 is now/.test(tp) && /₱224,562/.test(tp) && /-10\.18%|−10\.18%/.test(tp) && ["PSE", "Forex", "Crypto", "Copy trading", "US ETF"].every(c => tp.includes(c)), "paper card: ₱250,000 is now ₱224,562 (−10.18%) and each of the 5 categories", tp);
+ok(/₱250,000 is now/.test(tp) && /₱224,562/.test(tp) && /-10\.18%|−10\.18%/.test(tp) && ["PSE", "Forex", "Crypto", "Copy trading", "US stocks"].every(c => tp.includes(c)), "paper card: ₱250,000 is now ₱224,562 (−10.18%) and each of the 5 categories", tp);
 const tg = await txt("#tileGuide");
 ok(/Investments/.test(tg) && !/Best rates/.test(tg) && /₱400,000 is now/.test(tg) && /₱400,586/.test(tg) && /MP2/.test(tg) && /best 7\.12%/.test(tg), "investments card: virtual value and %, each account with its best rate", tg);
 ok(await vis("#dockNotes") && await vis("#dockBrain"), "Notes and Brain are the two buttons at the bottom");

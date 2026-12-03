@@ -4282,7 +4282,7 @@ function paperMigrate(S) {
   const was = S.plan || 0; S.plan = 4; S.planSince = pD(Date.now());
   if (was < 3) pj(S, {book: "plan", kind: "PLAN", d: pD(Date.now()), text: "New plan (11 Nov 2026): 5 categories × ₱50,000 = ₱250,000 — PSE stocks, Forex (gold + currencies), Crypto, Copy trading, US stocks/ETF. " + added.join(" · ") + ". Nothing already bought was sold; PSE buys extra board lots with its new ₱10,000 at the next openings.",
     why: "Mark asked for equal ₱50,000 categories and two new ones (copy trading, US stocks/ETF). Each new category runs a strategy tested the same way as the others (settings chosen on older years, judged on years never used for choosing, all fees included)."});
-  if (added.length) pj(S, {book: "plan", kind: "PLAN", d: pD(Date.now()), text: "New plan (3 Dec 2026): Forex and Gold/commodities become separate desks of ₱50,000 each (6 × ₱50,000 = ₱300,000). " + added.join("; ") + ". Money is ADDED as cash; nothing was sold.",
+  if (added.length && was >= 3) pj(S, {book: "plan", kind: "PLAN", d: pD(Date.now()), text: "New plan (3 Dec 2026): Forex and Gold/commodities become separate desks of ₱50,000 each (6 × ₱50,000 = ₱300,000). " + added.join("; ") + ". Money is ADDED as cash; nothing was sold.",
     why: "Mark asked to separate forex and gold/commodities. Both keep the strategies they were already running."});
   return true;
 }

@@ -71,7 +71,7 @@ const answer = async () => (await p.locator("#homeAnswer").isVisible()) ? p.loca
 let g = gem.length;
 await say("how's my paper trading");
 const a = await answer();
-ok(gem.length === g && /^Paper trading: your ₱250,000 is now/.test(a) && await p.locator("#dashFull").isVisible(), "“how's my paper trading” → instant summary and the full paper-trading view (old GitHub trader retired)", a);
+ok(gem.length === g && /^Paper trading: your ₱300,000 is now/.test(a) && await p.locator("#dashFull").isVisible(), "“how's my paper trading” → instant summary and the full paper-trading view (old GitHub trader retired)", a);
 await p.click("#dashFullClose");
 await say("show my crypto paper trading");
 ok(/^Paper trading:/.test(await answer()), "asking for one market also opens the view", await answer());
