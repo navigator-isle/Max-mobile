@@ -46,7 +46,7 @@ const box = async s => p.locator(s).boundingBox();
 // 18e home: one short screen, the six dashboards hide at the edges
 const vp = p.viewportSize(), orbB = await box("#maxOrb"), typeB = await box("#typeRow");
 ok(orbB && typeB && typeB.y + typeB.height <= vp.height + 1 && await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 2), "home fits one screen: the circle on top, the chat box always at the bottom, no scrolling", JSON.stringify([orbB, typeB, vp]));
-ok(await p.locator("#ovRail button").count() === 5 && await vis("#ovRail") && await p.locator("#homeCards").count() === 0 && await p.locator("[data-edge]").count() === 0 && await vis("#dockBrain") && await vis("#dockNotes"), "redesign: the five dashboards sit behind an icon rail (Max improves is not shown); Brain and Notes are the two round buttons at the bottom");
+ok(await p.locator("#ovRail button").count() === 5 && !(await vis("#ovRail")) && await p.locator("#homeCards").count() === 0 && await p.locator("[data-edge]").count() === 0 && await vis("#deptL") && await vis("#deptR"), "redesign: the five dashboards sit behind an icon rail (Max improves is not shown); Brain and Notes are the two round buttons at the bottom");
 const swipe = (x1, x2, y = 420) => p.evaluate(([x1, x2, y]) => { const mk = (type, x) => { const tt = new Touch({ identifier: 1, target: document.body, clientX: x, clientY: y }); document.dispatchEvent(new TouchEvent(type, { touches: type === "touchend" ? [] : [tt], changedTouches: [tt], bubbles: true })); }; mk("touchstart", x1); mk("touchend", x2); }, [x1, x2, y]);
 await p.screenshot({ path: process.env.SHOT_DIR + "/home.png" });
 await p.evaluate(() => document.querySelector("#ovRail [data-ov]").click()); await p.waitForTimeout(500);

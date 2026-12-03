@@ -41,7 +41,7 @@ const tp = await txt("#tilePaper");
 ok(/₱250,000 is now/.test(tp) && /₱224,562/.test(tp) && /-10\.18%|−10\.18%/.test(tp) && ["PSE", "Forex", "Crypto", "Copy trading", "US stocks"].every(c => tp.includes(c)), "paper card: ₱250,000 is now ₱224,562 (−10.18%) and each of the 5 categories", tp);
 const tg = await txt("#tileGuide");
 ok(/Investments/.test(tg) && !/Best rates/.test(tg) && /₱400,000 is now/.test(tg) && /₱400,586/.test(tg) && /MP2/.test(tg) && /best 7\.12%/.test(tg), "investments card: virtual value and %, each account with its best rate", tg);
-ok(await vis("#dockNotes") && await vis("#dockBrain"), "Notes and Brain are the two buttons at the bottom");
+ok(await vis("#deptL") && await vis("#deptR"), "home: the department icons replace the old Notes and Brain buttons (3 Dec 2026)");
 // paper full view
 await ovTap("#tilePaper"); await p.waitForTimeout(800);
 const heads = await p.locator("#dashFullBody .pv-sec > h3, #dashFullBody .pv-h h3").allTextContents();
@@ -90,7 +90,7 @@ await p.waitForTimeout(300); await ovTap("#tileStatus"); await p.waitForTimeout(
 ok(/1 error/.test(await txt("#dashFullBody")) && /email didn’t go out/.test(await txt("#dashFullBody")), "security: a failed email shows as an error", (await txt("#dashFullBody")).slice(0, 200));
 await p.click("#dashFullClose").catch(async () => { await p.keyboard.press("Escape"); }); await p.waitForTimeout(300);
 // notes
-await p.waitForTimeout(300); await p.click("#dockNotes"); await p.waitForTimeout(600);
+await p.waitForTimeout(300); await p.evaluate(() => document.getElementById("dockNotes").click()); await p.waitForTimeout(600);
 ok(await vis("#notesScreen") && await vis("#notesHome"), "the notes folder opens the notes, with a Home button");
 ok(await p.locator("#notesScreen .vault-dock button:visible").count() === 1 && /Add note/.test(await txt("#notesScreen .vault-dock")), "footer: only “Add note”", await txt("#notesScreen .vault-dock"));
 await p.click("#vaultMoreBtn"); await p.waitForTimeout(150);

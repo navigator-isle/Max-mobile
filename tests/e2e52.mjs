@@ -22,7 +22,7 @@ const p = await ctx.newPage(); const errs = [], dialogs = []; p.on("pageerror", 
 await p.goto(B + "/"); await p.waitForTimeout(1500);
 const NK = "max_notes_v3";
 const stored = () => p.evaluate(k => JSON.parse(localStorage.getItem(k) || "[]"), NK);
-await p.click("#dockNotes"); await p.waitForTimeout(600);
+await p.evaluate(() => document.getElementById("dockNotes").click()); await p.waitForTimeout(600);
 await p.click("#newNote"); await p.waitForTimeout(400);
 await p.fill("#editorTitle", "Bridge routine");
 await p.click("#editorBody"); await p.keyboard.type("- Before departure"); await p.keyboard.press("Enter"); await p.keyboard.type("Check steering gear");

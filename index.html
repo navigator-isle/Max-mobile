@@ -721,31 +721,40 @@ body.fmt-on #editorScreen .rich-editor{padding-bottom:55vh}
 .shop-h{margin:14px 2px 6px;font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:#7f96ad}
 </style>
 <style>
-/* ---- departments (3 Dec 2026, Mark): one icon per department on the left and right of the home screen ---- */
-.dept-rail{position:fixed;top:50%;transform:translateY(-50%);z-index:24;display:none;flex-direction:column;gap:8px;padding:8px 5px;border-radius:22px;background:rgba(10,24,40,.55);border:1px solid rgba(80,200,255,.22);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-.dept-rail.left{left:max(6px,env(safe-area-inset-left,0px))}.dept-rail.right{right:max(6px,env(safe-area-inset-right,0px))}
+/* ---- departments (3 Dec 2026, Mark; redesigned the same night): a labelled icon per department on each side of home ---- */
+.home-top{display:none!important}
+.dept-rail{position:fixed;top:50%;transform:translateY(-50%);z-index:24;display:none;flex-direction:column;gap:10px}
+.dept-rail.left{left:max(8px,env(safe-area-inset-left,0px))}.dept-rail.right{right:max(8px,env(safe-area-inset-right,0px))}
 body.on-home .dept-rail{display:flex}
-.dept-rail button{position:relative;width:40px;height:40px;border-radius:14px;border:1px solid transparent;background:transparent;color:#7fd8ff;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.dept-rail button:focus-visible,.dept-rail button:hover{background:rgba(56,214,255,.12);border-color:rgba(56,214,255,.35);outline:none}
-.dept-rail svg,.dept-ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.dept-dot{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:#5f7387}
+.dept-rail button{position:relative;width:60px;padding:8px 0 6px;border-radius:18px;border:1px solid rgba(90,200,255,.22);background:linear-gradient(160deg,rgba(20,52,82,.78),rgba(8,22,38,.78));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#8fe1ff;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font:inherit;box-shadow:0 6px 18px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.06)}
+.dept-rail button span.dept-lbl{font-size:.58rem;letter-spacing:.04em;color:#bfe6ff;text-transform:uppercase}
+.dept-rail button:focus-visible,.dept-rail button:hover{border-color:rgba(90,220,255,.6);outline:none}
+.dept-svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.dept-dot{position:absolute;top:6px;right:7px;width:8px;height:8px;border-radius:50%;background:#5f7387}
 .l-green{background:#33d17a}.l-amber{background:#f5b83d}.l-red{background:#ff5c7a;box-shadow:0 0 8px #ff5c7a}.l-grey{background:#5f7387}
-.dept{padding:0 2px 28px;overflow-y:auto}
-.dept-headrow{display:flex;align-items:center;gap:12px;margin:4px 0 12px}
-.dept-ic{width:46px;height:46px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:rgba(56,214,255,.1);border:1px solid rgba(56,214,255,.3);color:#7fd8ff;flex:none}
-.dept-ic svg{width:26px;height:26px}
-.dept-headrow h2{margin:0;font-size:1.25rem}.dept-headrow small{color:#8fa6bc}
-.dept-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.dept-card{position:relative;text-align:left;border-radius:18px;padding:12px 12px 12px 14px;border:1px solid rgba(80,200,255,.22);background:rgba(12,30,48,.7);color:#e8f3ff;font:inherit;cursor:pointer;min-height:92px;display:flex;flex-direction:column;gap:4px}
-.dept-card b{font-size:.95rem}.dept-card span{color:#9fb4c8;font-size:.76rem;line-height:1.3}
-.dept-card .dept-dot{top:12px;right:12px}
-.dept-card.later{opacity:.6}
-.dept-sec{margin:14px 0 6px;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:#8fa6bc}
-.dept-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
-.dept-list li{display:flex;gap:8px;align-items:flex-start;background:rgba(12,30,48,.6);border:1px solid rgba(80,200,255,.14);border-radius:12px;padding:8px 10px;font-size:.85rem;line-height:1.35}
-.dept-list li .dept-dot{position:static;flex:none;margin-top:5px}
-.dept-actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}
-.dept-note{color:#8fa6bc;font-size:.76rem;margin:10px 2px 0}
+.dept{padding:0 2px 32px;overflow-y:auto}
+.dept-hero{display:flex;align-items:center;gap:14px;padding:14px;border-radius:22px;background:linear-gradient(150deg,rgba(26,70,108,.55),rgba(10,26,44,.6));border:1px solid rgba(90,200,255,.22);margin:2px 0 14px}
+.dept-hero .dept-ic{width:54px;height:54px;border-radius:18px;display:flex;align-items:center;justify-content:center;background:rgba(56,214,255,.12);border:1px solid rgba(56,214,255,.35);color:#8fe1ff;flex:none}
+.dept-hero .dept-ic .dept-svg{width:30px;height:30px}
+.dept-hero b{display:block;font-size:1.05rem}.dept-hero small{color:#9fb7cc;font-size:.8rem;line-height:1.35}
+.dept-pill{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:.74rem;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.06);color:#d8ecff}
+.dept-pill .dept-dot{position:static}
+.dept-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dept-card{position:relative;text-align:left;border-radius:20px;padding:14px;border:1px solid rgba(80,200,255,.2);background:rgba(12,30,48,.72);color:#e8f3ff;font:inherit;cursor:pointer;min-height:118px;display:flex;flex-direction:column;gap:8px}
+.dept-card .dept-svg{width:28px;height:28px;color:#8fe1ff}
+.dept-card b{font-size:.95rem}.dept-card .dept-line{color:#9fb4c8;font-size:.76rem;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dept-card .dept-dot{top:14px;right:14px}
+.dept-card.later{opacity:.55}
+.dept-sec{margin:18px 2px 8px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:#8fa6bc}
+.dept-box{border-radius:18px;border:1px solid rgba(80,200,255,.16);background:rgba(12,30,48,.6);padding:4px 14px}
+.dept-box.warn{border-color:rgba(245,184,61,.45);background:rgba(60,44,10,.35)}
+.dept-row{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:.86rem;line-height:1.4}
+.dept-row:last-child{border-bottom:0}.dept-row .dept-dot{position:static;flex:none;margin-top:6px}
+.dept-row b{font-weight:600}
+details.dept-more{margin-top:10px}details.dept-more>summary{cursor:pointer;color:#8fe1ff;font-size:.82rem;padding:8px 2px;list-style:none}details.dept-more>summary::-webkit-details-marker{display:none}
+.dept-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
+.dept-note{color:#8fa6bc;font-size:.74rem;margin:16px 2px 0;line-height:1.4}
+#notesScreen[data-lib] #hubTiles{display:none}
 </style>
 <script>if(/\.github\.io$/.test(location.hostname))document.getElementById('movedNote').hidden=false;</script>
 <script>
@@ -1778,16 +1787,19 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  let selFolder='';
  const openSet=()=>new Set(jget(TREE_OPEN,[]));
  const folderList=()=>jget(FOLDERS,[]).map(f=>splitPath(f).join(' › ')).filter(Boolean);
+ let libPart='';   // the Library part the notes vault shows ('' = all)
+ // 3 Dec 2026: which Library part a folder belongs to (same rule as Max's server)
+ const libCat=c=>{c=String(c||'');if(/^Journal/i.test(c))return 'journal';if(/^To-?do/i.test(c))return 'todo';if(/^Max › /.test(c))return 'system';if(/^Maritime › (IMO|ILO|SeaLex)/.test(c)||/^(Research|Investments)(\s|›|$)/.test(c))return 'research';return 'notes'};
  function buildTree(notes){
   const root={name:'',path:'',folders:new Map(),notes:[]};
   const dirOf=path=>{let node=root;const parts=splitPath(path);parts.forEach((p,i)=>{if(!node.folders.has(p))node.folders.set(p,{name:p,path:parts.slice(0,i+1).join(' › '),folders:new Map(),notes:[]});node=node.folders.get(p)});return node};
-  folderList().forEach(dirOf);
+  folderList().filter(p=>!libPart||libCat(p)===libPart).forEach(dirOf);
   notes.forEach(n=>{const c=splitPath(n.category).join(' › ');(c&&c!=='Unsorted'?dirOf(c):root).notes.push(n)});
   return root;
  }
  function treeStats(){const notes=getNotes(),t=buildTree(notes);let folders=0;const walk=n=>{for(const f of n.folders.values()){folders++;walk(f)}};walk(t);return {files:notes.length,folders}}
  function renderList(){
-  const list=$('noteList'),q=$('notesSearch').value.toLowerCase().trim(),all=getNotes().filter(n=>!isJ(n)&&!isT(n));
+  const list=$('noteList'),q=$('notesSearch').value.toLowerCase().trim(),all=getNotes().filter(n=>!isJ(n)&&!isT(n)&&(!libPart||libCat(n.category)===libPart));
   list.replaceChildren();refreshTopicList();
   const found=all.filter(n=>matchesQuery(n,q));
   const st=treeStats();
@@ -1891,7 +1903,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  $('collapseAll').onclick=()=>{jset(TREE_OPEN,[]);renderList()};
  $('vaultMoreBtn').onclick=()=>{$('vaultMore').hidden=!$('vaultMore').hidden;$('vaultMoreBtn').setAttribute('aria-expanded',String(!$('vaultMore').hidden))};
  $('vaultMore').addEventListener('click',e=>{if(e.target.closest('button'))$('vaultMore').hidden=true});
- $('notesHome').onclick=()=>setSection('home');
+ $('notesHome').onclick=()=>{if(libPart||$('notesScreen').dataset.lib!==undefined){libClose();deptShow('library');return}setSection('home')};
  $('editorHome').onclick=()=>{closeEdMenus();if(!flushNote()&&dirty&&!confirm('This note is now empty. Leave without saving the empty version?'))return;dirty=false;setSection('home')};
  // ================= notes hub (23 Nov 2026, Mark): Notes · Journal · To-do, copy / move / paste, places =================
  function isJ(n){return /^Journal(\s|›|$)/.test(String(n.category||''))}
@@ -6251,20 +6263,54 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  let seaLoaded=false;
  function openSea(){setSection('sealex');const f=$('sealexFrame');if(!seaLoaded){seaLoaded=true;f.src='sealex.html'}}
  $('dockSea').onclick=openSea;
- // ---------- departments (3 Dec 2026, Mark) ----------
- // Each department has its own icon (left and right of home), its own window with its sub-departments, and a detail window per sub-department.
- // The data comes from Max's server (/api/depts); the last copy is kept on the phone, so the windows still open when the server is down.
+ // ---------- departments (3 Dec 2026, Mark; redesigned the same night) ----------
+ // Home: a labelled icon per department on each side. Department window: a header, "needs your attention", and a card with its
+ // own icon per sub-department. Library cards open the notes vault itself (Obsidian style) filtered to that part. SeaLex opens its app.
  const DEPT_KEY='max_depts_v1';
- const DEPTS0=[['library','Library','Librarian','L'],['secretary','Secretary','Secretary','L'],['finance','Finance','Finance chief','L'],['sealex','SeaLex','SeaLex team','L'],['apps','Apps','Apps manager','R'],['websites','Websites','Web manager','R'],['advertising','Advertising','Advertiser','R'],['system','System','GENO','R']];
- const DEPT_SVG={library:'<path d="M4 5h5v14H4zM10 5h5v14h-5z"/><path d="M16.5 5.5l4 1-3 13-4-1z"/>',secretary:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3"/>',finance:'<path d="M4 19h16"/><path d="M6 16l4-5 3 3 5-7"/><path d="M15 7h3v3"/>',sealex:'<circle cx="12" cy="5" r="2.2"/><path d="M12 7.5V21M7 11h10M5 15c1.3 3.4 3.9 5.5 7 5.5s5.7-2.1 7-5.5"/>',apps:'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',websites:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/>',advertising:'<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 7a7 7 0 0 1 0 10"/>',system:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'};
- const deptIcon=id=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(DEPT_SVG[id]||'')+'</svg>';
+ const DEPTS0=[['library','Library','Librarian','L'],['secretary','Secretary','Secretary','L'],['finance','Finance','Finance chief','L'],['sealex','SeaLex','SeaLex team','L'],['apps','Apps','Apps manager','R'],['websites','Websites','Web manager','R'],['advertising','Ads','Advertiser','R'],['system','System','GENO','R']];
+ const ICO={
+  library:'<path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="M15.5 5.2l3.9-1 3.6 14.6-3.9 1z"/>',
+  secretary:'<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3M8 17h6"/>',
+  finance:'<path d="M3 20h18"/><path d="M5 16l4-5 3.5 3L19 6"/><path d="M15 6h4v4"/>',
+  sealex:'<circle cx="12" cy="5" r="2.2"/><path d="M12 7.2V21M7.5 11h9M4.5 15c1.4 3.6 4.2 5.8 7.5 5.8s6.1-2.2 7.5-5.8"/>',
+  apps:'<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+  websites:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 3.8 5.7 3.8 9s-1.2 6.3-3.8 9c-2.6-2.7-3.8-5.7-3.8-9S9.4 5.7 12 3z"/>',
+  advertising:'<path d="M3.5 10v4h3l7 4.5V5.5L6.5 10z"/><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+  system:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  research:'<circle cx="10.5" cy="10.5" r="5.5"/><path d="M15 15l5.5 5.5M8 10.5h5M10.5 8v5"/>',
+  notes:'<path d="M5 3.5h10l4 4V20.5H5z"/><path d="M15 3.5v4h4M8.5 12h7M8.5 15.5h7M8.5 8.5h3"/>',
+  journal:'<path d="M4 5.5c2.7-1.3 5.3-1.3 8 0v15c-2.7-1.3-5.3-1.3-8 0zM12 5.5c2.7-1.3 5.3-1.3 8 0v15c-2.7-1.3-5.3-1.3-8 0z"/>',
+  todo:'<rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8 9l1.6 1.6L12.5 7.5M8 15l1.6 1.6 2.9-3.1M14.5 9h2.5M14.5 15h2.5"/>',
+  books:'<path d="M5 4h3.5v16H5zM10 4h3.5v16H10z"/><path d="M15.2 5.5l3.4-.9 3.4 13.7-3.4.9z"/>',
+  calendar:'<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.6"/>',
+  email:'<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/>',
+  music:'<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  fund:'<path d="M4 20V10M9.5 20V4M15 20v-7M20.5 20V8"/>',
+  risk:'<path d="M13 2.5L4.5 13.5H11l-1 8L19.5 10H13z"/>',
+  vinvest:'<ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5M5 11.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
+  investments:'<circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/><path d="M18.5 5.5l-13 13"/>',
+  income:'<path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2z"/><path d="M9 7.5h6M9 11h6M9 14.5h4"/>',
+  prices:'<path d="M3.5 13V4.5a1 1 0 0 1 1-1H13l7.5 7.5a1.5 1.5 0 0 1 0 2.1l-7.4 7.4a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8.5" cy="8.5" r="1.6"/>',
+  passage:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+  quickdraft:'<path d="M3 15l2.5 4.5h13L21 15z"/><path d="M12 3v12M12 3l5 9H12"/>',
+  hobbyisle:'<path d="M4 9.5L12 4l8 5.5V20H4z"/><path d="M9.5 20v-5.5h5V20"/>',
+  allaboutsea:'<path d="M3 16c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0M3 20c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0"/><path d="M12 3v9M8.5 6.5h7"/>',
+  chiefguard:'<path d="M12 2.8l7.5 3v6c0 4.6-3.2 8.2-7.5 9.4-4.3-1.2-7.5-4.8-7.5-9.4v-6z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/>',
+  brain:'<circle cx="12" cy="12" r="2.6"/><circle cx="5" cy="6" r="1.8"/><circle cx="19" cy="6" r="1.8"/><circle cx="5" cy="18" r="1.8"/><circle cx="19" cy="18" r="1.8"/><path d="M6.4 7.2l3.6 3M17.6 7.2l-3.6 3M6.4 16.8l3.6-3M17.6 16.8l-3.6-3"/>',
+  backup:'<path d="M7 18.5a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.6 3.8 3.8 0 0 1-.3 7.4z"/><path d="M12 11v6M9.5 13.5L12 11l2.5 2.5"/>',
+  chiefanalyst:'<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 2.6A9 9 0 0 1 21.4 9H15z"/>'};
+ const deptIcon=id=>'<svg class="dept-svg" viewBox="0 0 24 24" aria-hidden="true">'+(ICO[id]||ICO.system)+'</svg>';
+ const LIGHT_WORD={green:'All good',amber:'Something to watch',red:'Needs your attention',grey:'Not started yet'};
  let deptData=null,deptOpen=null,deptSubOpen=null,deptBusy=false;
  try{deptData=JSON.parse(localStorage.getItem(DEPT_KEY)||'null')}catch(_q){maxQuiet(_q,'deptLoad')}
  const deptFind=id=>(deptData&&deptData.depts||[]).find(d=>d.id===id)||null;
  const deptEl=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+ const deptIc=(id,cls)=>{const d=deptEl('div',cls);d.innerHTML=deptIcon(id);return d};
+ // the extra Finance card for the price search (it lives on the phone)
+ function deptSubs(id){const d=deptFind(id),subs=((d&&d.subs)||[]).slice();if(id==='finance'&&!subs.some(s=>s.id==='prices'))subs.push({id:'prices',name:'Prices',light:'green',checks:[],info:['Compare store prices for a product, with exact links'],open:'shop',problems:[]});return subs}
  function deptRails(){
   for(const side of ['L','R']){const nav=$('dept'+side);if(!nav)continue;nav.replaceChildren();
-   for(const [id,name,mgr,sd] of DEPTS0){if(sd!==side)continue;const d=deptFind(id),b=document.createElement('button');b.dataset.dept=id;b.setAttribute('aria-label',name+' department');b.title=name;b.innerHTML=deptIcon(id);const dot=deptEl('span','dept-dot l-'+((d&&d.light)||'grey'));b.append(dot);b.onclick=()=>deptShow(id);nav.append(b)}}
+   for(const [id,name,mgr,sd] of DEPTS0){if(sd!==side)continue;const d=deptFind(id),b=document.createElement('button');b.dataset.dept=id;b.setAttribute('aria-label',name+(id==='sealex'?' app':' department'));b.innerHTML=deptIcon(id);b.append(deptEl('span','dept-lbl',name),deptEl('span','dept-dot l-'+((d&&d.light)||'grey')));b.onclick=()=>id==='sealex'?openSea():deptShow(id);nav.append(b)}}
  }
  async function deptRefresh(){
   if(deptBusy)return;deptBusy=true;
@@ -6273,44 +6319,56 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   deptRails();if(screen==='dept')deptRender();
  }
  function deptShow(id,sub){deptOpen=id;deptSubOpen=sub||null;setSection('dept');deptRender();if(!deptData||Date.now()-(deptData.at||0)>10*60e3)deptRefresh()}
+ function libOpen(part){libPart=part;setSection('notes');$('notesScreen').dataset.lib=part;{const l=document.querySelector('#notesHome span');if(l)l.textContent='Library'}const h=document.querySelector('#notesScreen .notes-title h1');if(h)h.textContent={research:'Research',notes:'Notes',journal:'Journal',todo:'To-do'}[part]||'My notes';try{setHub(part==='journal'||part==='todo'?part:'notes')}catch(_q){maxQuiet(_q,'libOpen')}renderList()}
+ function libClose(){libPart='';delete $('notesScreen').dataset.lib;{const l=document.querySelector('#notesHome span');if(l)l.textContent='Home'}const h=document.querySelector('#notesScreen .notes-title h1');if(h)h.textContent='My notes'}
  function deptOpenLink(o){
   if(!o)return;
-  if(o.startsWith('notes:')){const k=o.slice(6);setSection('notes');try{if(k==='journal'||k==='todo')setHub(k);else setHub('notes')}catch(_q){maxQuiet(_q,'deptOpenLink')}return}
+  if(o.startsWith('notes:')){libOpen(o.slice(6));return}
   if(o.startsWith('dash:')){setSection('home');try{showFull(o.slice(5))}catch(_q){maxQuiet(_q,'deptOpenLink')}return}
   if(o==='sealex'){openSea();return}
+  if(o==='shop'){try{$('dockShop').onclick()}catch(_q){maxQuiet(_q,'deptOpenLink')}return}
   if(o==='brain'){setSection('home');try{showFull('brain')}catch(_q){maxQuiet(_q,'deptOpenLink')}return}
   if(o.startsWith('url:')){const u=o.slice(4);if(/^https:\/\//.test(u))window.open(u,'_blank','noopener')}
  }
+ const plainLine=t=>String(t||'').replace(/^(Analyst|Checker|SEO worker|Photo manager|Content idea|Email \(from Secretary\)):\s*/,'$1 — ');
+ function deptHero(icon,title,sub,light,line){
+  const h=deptEl('div','dept-hero');h.append(deptIc(icon,'dept-ic'));const t=deptEl('div');t.append(deptEl('b',null,title),deptEl('small',null,sub));
+  const p=deptEl('span','dept-pill');p.append(deptEl('span','dept-dot l-'+light),deptEl('span',null,line||LIGHT_WORD[light]||''));t.append(p);h.append(t);return h}
+ function deptRows(lines,dots){const box=deptEl('div','dept-box'+(dots==='warn'?' warn':''));for(const l of lines){const r=deptEl('div','dept-row');if(dots)r.append(deptEl('span','dept-dot l-'+(dots==='warn'?'amber':dots)));r.append(deptEl('span',null,plainLine(l)));box.append(r)}return box}
+ function deptActions(list,body){if(!list.length)return;const a=deptEl('div','dept-actions');for(const x of list){const b=deptEl('button','pill',x.label);b.onclick=async()=>{b.disabled=true;try{const res=await postJson(x.path,x.body,30000);b.textContent=res.r.ok?'Done':((res.data&&res.data.error)||'Failed')}catch(e){b.textContent=e.message}await deptRefresh()};a.append(b)}body.append(a)}
  function deptRender(){
   const meta=DEPTS0.find(x=>x[0]===deptOpen)||DEPTS0[0],d=deptFind(meta[0]),body=$('deptBody');body.replaceChildren();
-  const subs=(d&&d.subs)||[],sub=deptSubOpen&&subs.find(s=>s.id===deptSubOpen);
-  $('deptBackLbl').textContent=sub?meta[1]:'Home';
-  $('deptTitle').textContent=sub?sub.name:meta[1];$('deptSub').textContent=sub?meta[1]+' · '+meta[2]:'Manager: '+meta[2];
-  const head=deptEl('div','dept-headrow'),ic=deptEl('div','dept-ic');ic.innerHTML=deptIcon(meta[0]);
-  const ht=deptEl('div');const light=sub?sub.light:(d&&d.light)||'grey';
-  ht.append(deptEl('h2',null,{green:'All good',amber:'Something to watch',red:'Needs attention',grey:'Not started yet'}[light]||''),deptEl('small',null,d?'Checked '+new Date(deptData.at).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Not checked yet — tap Check now'));
-  head.append(ic,ht);body.append(head);
+  const subs=deptSubs(meta[0]),sub=deptSubOpen&&subs.find(s=>s.id===deptSubOpen);
+  $('deptBackLbl').textContent=sub?meta[1]:'Home';$('deptTitle').textContent=sub?sub.name:meta[1];$('deptSub').textContent=sub?meta[1]:'Manager: '+meta[2];
+  const checked=d&&deptData?'checked '+new Date(deptData.at).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'not checked yet';
   if(!sub){
+   const probs=(d&&d.problems)||[],light=(d&&d.light)||'grey';
+   body.append(deptHero(meta[0],meta[1],'Manager: '+meta[2]+' · '+checked,light,probs.length?probs.length+' thing'+(probs.length===1?'':'s')+' to look at':LIGHT_WORD[light]));
+   if(probs.length){body.append(deptEl('div','dept-sec','Needs your attention'),deptRows(probs.slice(0,6),'warn'))}
+   body.append(deptEl('div','dept-sec','Sub-departments'));
    const g=deptEl('div','dept-grid');
-   for(const s of subs){const c=deptEl('button','dept-card'+(s.later?' later':''));c.append(deptEl('span','dept-dot l-'+s.light),deptEl('b',null,s.name),deptEl('span',null,s.later?'Later':(s.problems[0]||s.info[0]||'OK')));c.onclick=()=>{deptSubOpen=s.id;deptRender();try{$('deptScreen').scrollTop=0}catch(_q){maxQuiet(_q,'deptCard')}};g.append(c)}
+   for(const s of subs){const c=deptEl('button','dept-card'+(s.later?' later':''));c.dataset.sub=s.id;c.append(deptIc(s.id,''),deptEl('b',null,s.name),deptEl('span','dept-line',s.later?'Later':(s.problems[0]?s.problems[0].replace(/^[^:]*:\s*/,''):(s.info[0]||'All good'))),deptEl('span','dept-dot l-'+s.light));
+    c.onclick=()=>{if(meta[0]==='library'&&['research','notes','journal','todo'].includes(s.id)){libOpen(s.id);return}if(s.id==='prices'){deptOpenLink('shop');return}deptSubOpen=s.id;deptRender();try{$('deptScreen').scrollTop=0}catch(_q){maxQuiet(_q,'deptCard')}};g.append(c)}
    if(!subs.length)body.append(deptEl('p','dept-note','No data yet. Tap “Check now”.'));else body.append(g);
-   const probs=(d&&d.problems)||[];
-   if(probs.length){body.append(deptEl('div','dept-sec','Guard found'));const ul=deptEl('ul','dept-list');for(const p of probs.slice(0,12)){const li=deptEl('li');li.append(deptEl('span','dept-dot l-red'),deptEl('span',null,p));ul.append(li)}body.append(ul)}
    if(meta[0]==='library'){
-    const a=deptEl('div','dept-actions'),sb=deptEl('button','pill pill-ok','Search the Library');sb.onclick=()=>{setSection('notes');try{setHub('notes')}catch(_q){maxQuiet(_q,'libSearch')}setTimeout(()=>{try{$('notesSearch').focus()}catch(_q){maxQuiet(_q,'libSearch')}},150)};a.append(sb);body.append(a);
+    const a=deptEl('div','dept-actions'),sb=deptEl('button','pill pill-ok','Search the Library');sb.onclick=()=>{libOpen('');libClose();setTimeout(()=>{try{$('notesSearch').focus()}catch(_q){maxQuiet(_q,'libSearch')}},150)};
+    const st=deptEl('button','pill','Status of each part');st.onclick=()=>{deptSubOpen='research';deptRender()};a.append(sb,st);body.append(a);
     const gone=loadAll().filter(n=>n.deleted&&(n.title||plain(n.body||'').trim())).sort((x,y)=>(y.updatedAt||0)-(x.updatedAt||0)).slice(0,10);
     body.append(deptEl('div','dept-sec','Trash'));
     if(!gone.length)body.append(deptEl('p','dept-note','Nothing in the Trash.'));
-    else{const ul=deptEl('ul','dept-list');for(const n of gone){const li=deptEl('li');const t=deptEl('span',null,(n.title||'Untitled')+(n.category?' · '+n.category:''));t.style.flex='1';const rb=deptEl('button','pill','Restore');rb.onclick=()=>{const all=loadAll(),x=all.find(z=>z.id===n.id);if(x){x.deleted=false;x.updatedAt=Date.now();putNotes(all);try{syncNotes()}catch(_q){maxQuiet(_q,'libRestore')}}deptRender()};li.append(t,rb);ul.append(li)}body.append(ul)}
+    else{const box=deptEl('div','dept-box');for(const n of gone){const r=deptEl('div','dept-row'),t=deptEl('span',null,(n.title||'Untitled')+(n.category?' · '+n.category:''));t.style.flex='1';const rb=deptEl('button','pill','Restore');rb.onclick=()=>{const all=loadAll(),x=all.find(z=>z.id===n.id);if(x){x.deleted=false;x.updatedAt=Date.now();putNotes(all);try{syncNotes()}catch(_q){maxQuiet(_q,'libRestore')}}deptRender()};r.append(t,rb);box.append(r)}body.append(box)}
    }
-   body.append(deptEl('p','dept-note','Every sub-department has an Analyst (feeds Max’s brain) and a Guard (checks errors). They work on their own, so one failing never stops the others.'));
+   body.append(deptEl('p','dept-note','Each sub-department has an Analyst (feeds Max’s brain) and a Guard (checks for errors). They work on their own, so one failing never stops the others.'));
   }else{
-   body.append(deptEl('div','dept-sec','Analyst'));const ui=deptEl('ul','dept-list');for(const t of (sub.info.length?sub.info:['Nothing yet'])){const li=deptEl('li');li.append(deptEl('span',null,t));ui.append(li)}body.append(ui);
-   body.append(deptEl('div','dept-sec','Guard'));const ug=deptEl('ul','dept-list');
-   for(const c of (sub.checks.length?sub.checks:[{name:sub.later?'Not started yet':'No checks yet',ok:true,detail:'',grey:true}])){const li=deptEl('li');li.append(deptEl('span','dept-dot l-'+(c.grey||sub.later?'grey':c.ok?'green':c.soft?'amber':'red')),deptEl('span',null,c.name+(c.detail?' — '+c.detail:'')));ug.append(li)}
-   body.append(ug);
+   const okN=sub.checks.filter(c=>c.ok).length,bad=sub.checks.filter(c=>!c.ok);
+   body.append(deptHero(sub.id,sub.name,meta[1]+' · '+checked,sub.later?'grey':sub.light,bad.length?bad.length+' check'+(bad.length===1?'':'s')+' to look at':sub.later?'Later':LIGHT_WORD[sub.light]));
    if(sub.open){const a=deptEl('div','dept-actions'),b=deptEl('button','pill pill-ok','Open '+sub.name);b.onclick=()=>deptOpenLink(sub.open);a.append(b);body.append(a)}
-   if((sub.actions||[]).length){const a=deptEl('div','dept-actions');for(const x of sub.actions){const b=deptEl('button','pill',x.label);b.onclick=async()=>{b.disabled=true;try{const res=await postJson(x.path,x.body,30000);b.textContent=res.r.ok?'Done':((res.data&&res.data.error)||'Failed')}catch(e){b.textContent=e.message}await deptRefresh()};a.append(b)}body.append(a)}
+   if(bad.length||(sub.actions||[]).length){body.append(deptEl('div','dept-sec','Needs your attention'));if(bad.length)body.append(deptRows(bad.map(c=>c.name+' — '+c.detail),'warn'));deptActions(sub.actions||[],body)}
+   const info=sub.info.length?sub.info:['Nothing yet'];
+   body.append(deptEl('div','dept-sec','Summary'),deptRows(info.slice(0,4)));
+   if(info.length>4){const m=deptEl('details','dept-more');m.append(deptEl('summary',null,'More details ('+(info.length-4)+')'),deptRows(info.slice(4)));body.append(m)}
+   if(sub.checks.length){const m=deptEl('details','dept-more');m.append(deptEl('summary',null,'Guard checks — '+okN+' of '+sub.checks.length+' OK'));const box=deptEl('div','dept-box');for(const c of sub.checks){const r=deptEl('div','dept-row');r.append(deptEl('span','dept-dot l-'+(c.grey||sub.later?'grey':c.ok?'green':c.soft?'amber':'red')),deptEl('span',null,c.name+(c.detail?' — '+c.detail:'')));box.append(r)}m.append(box);body.append(m)}
+   if(meta[0]==='library'){const a=deptEl('div','dept-actions');for(const s of subs.filter(x=>x.id!==sub.id)){const b=deptEl('button','pill',s.name);b.onclick=()=>{deptSubOpen=s.id;deptRender()};a.append(b)}body.append(deptEl('div','dept-sec','Other parts'),a)}
   }
   const a2=deptEl('div','dept-actions'),r=deptEl('button','pill','Check now');r.onclick=async()=>{r.disabled=true;r.textContent='Checking…';await deptRefresh();r.disabled=false;r.textContent='Check now'};a2.append(r);body.append(a2);
  }
