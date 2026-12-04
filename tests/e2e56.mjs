@@ -16,7 +16,7 @@ let down = false, calls = 0, depts = null;
   depts = await T.deptStatus({ MAX_MEMORY: db }); }
 const sP = http.createServer(async (q, r) => { const u = q.url.split("?")[0];
   if (q.method === "OPTIONS") return J(r, {});
-  if (u === "/health") return J(r, { ok: true, version: "max-worker-2026-12-04a", google: "linked", database: "bound" });
+  if (u === "/health") return J(r, { ok: true, version: "max-worker-2026-12-04b", google: "linked", database: "bound" });
   if (u === "/api/depts") { calls++; return down ? J(r, { error: "down" }, 500) : J(r, depts); }
   if (u.startsWith("/api/")) return J(r, {});
   const f = { "/sw.js": "sw.js", "/sealex.html": "sealex.html" }[u] || "index.html"; r.writeHead(200, { "Content-Type": f.endsWith(".js") ? "text/javascript" : "text/html" }); r.end(fs.readFileSync(path.join(dir, f))); });
@@ -75,6 +75,10 @@ await p.locator('.dept-icons button[data-sub="fund"]').click(); await p.waitForT
 ok(await p.textContent("#deptTitle") === "Virtual Fund" && (await p.locator('.dept-icons button').allTextContents()).join("|").replace(/\s+/g, " ") === "Moderate trade|Risk trade|Investment trade", "Virtual Fund has 3 parts: Moderate trade, Risk trade, Investment trade", (await p.locator('.dept-icons button').allTextContents()).join("|"));
 await p.locator('.dept-icons button[data-sub="risk"]').click(); await p.waitForTimeout(200);
 ok(await p.textContent("#deptTitle") === "Risk trade" && /Finance › Virtual Fund/.test(await p.textContent("#deptSub")) && await p.textContent("#deptBackLbl") === "Fund", "a part opens with the way back to Virtual Fund (Back label “Fund”)");
+{ const t = await p.textContent("#deptBody");
+  ok(/Open trades/.test(t) && !/At a glance|Key facts/.test(t) && !(await p.isVisible(".dh-main")) && !(await p.isVisible(".dh-open")), "a sub-department window shows its content straight away: open trades, no summary, no At a glance, no Open button", t.slice(0, 200));
+  await p.click('.dc-tools button[data-sub="strategy"]'); await p.waitForTimeout(150);
+  ok(/Strategy/.test(await p.textContent("#deptToolPanel")), "the Strategy icon at the bottom opens the strategy"); }
 await p.click("#deptBack"); await p.waitForTimeout(200);
 ok(await p.textContent("#deptTitle") === "Virtual Fund", "Back → Virtual Fund");
 await p.click("#deptBack"); await p.waitForTimeout(200);

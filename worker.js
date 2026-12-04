@@ -290,7 +290,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-04a";
+const WORKER_VERSION = "max-worker-2026-12-04b";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -1355,6 +1355,10 @@ async function calendarRoutes(request, env, url, origin) {
       // check the calendar again: only say "deleted" when it is really gone
       const chk = await gapi(env, CAL + "/" + target).catch(() => null);
       return json({deleted: true, verified: !chk || chk.status === "cancelled", id: target}, 200, origin, env);
+    }
+    if (p === "/api/tasks" && m === "GET") {
+      const r = await gapi(env, TASKS + "?" + new URLSearchParams({showCompleted: "false", maxResults: "100"}));
+      return json({tasks: (r.items || []).map(t => ({id: t.id, title: t.title || "(no title)", due: t.due ? t.due.slice(0, 10) : "", notes: t.notes || ""}))}, 200, origin, env);
     }
     if (p === "/api/tasks" && m === "POST") {
       const title = cleanText(body.title, 300);
@@ -3107,8 +3111,12 @@ async function scalpStep(env, now = Date.now()) {
 }
 function scalpView(S) {
   if (!S) return null; const fx = S.fx || 58;
-  const coins = Object.values(S.coins || {}).map(C => { const val = C.pos ? C.pos.qty * (C.lastPx || C.pos.entry) : C.cash; return {coin: C.coin, php: Math.round(val * fx), pct: +((val / C.start - 1) * 100).toFixed(2), trades: C.trades, wins: C.wins, open: !!C.pos}; });
-  return {coins, total: coins.reduce((s, c) => s + c.php, 0), journal: (S.journal || []).slice(-8).reverse(), lastRun: S.lastRun, test: SCALP_TEST};
+  const coins = Object.values(S.coins || {}).map(C => { const val = C.pos ? C.pos.qty * (C.lastPx || C.pos.entry) : C.cash, cfg = SCALP_COINS[C.coin] || {};
+    const pos = C.pos ? {entry: C.pos.entry, now: C.lastPx || C.pos.entry, qty: C.pos.qty, since: C.pos.at, php: Math.round(val * fx), pct: +(((C.lastPx || C.pos.entry) * (1 - SCALP_FEE) / C.pos.entry - 1) * 100).toFixed(2),
+      stop: +Math.max(C.pos.entry * (1 - (cfg.sl || 0)), C.pos.top * (1 - (cfg.tr || 0))).toFixed(2)} : null;
+    return {coin: C.coin, php: Math.round(val * fx), pct: +((val / C.start - 1) * 100).toFixed(2), trades: C.trades, wins: C.wins, open: !!C.pos, pos}; });
+  const rules = Object.entries(SCALP_COINS).map(([k, c]) => `${k}: buy when the price breaks the 15-minute high with ${SCALP_VOLK}× normal volume; cut-loss −${(c.sl * 100).toFixed(2)}%; trailing stop ${(c.tr * 100).toFixed(1)}% below the top; out after 1 hour; fees ${(SCALP_FEE * 200).toFixed(2)}% a round trip`);
+  return {coins, total: coins.reduce((s, c) => s + c.php, 0), journal: (S.journal || []).slice(-8).reverse(), all: (S.journal || []).slice(-60).reverse(), rules, lastRun: S.lastRun, test: SCALP_TEST};
 }
 
 // ===== 📱 Apps department (3 Dec 2026, Mark) =====
@@ -3469,6 +3477,7 @@ async function deptCtx(env) {
   await tryi("adv", async () => await setting(env, "adv_state", {}));
   for (const k of ["chief_register", "ai_budget", "backup_state"]) await tryi(k, async () => await setting(env, k, {}));
   await tryi("scalp", async () => scalpView(await setting(env, "max_scalp", null)));
+  await tryi("sx_updates", async () => await setting(env, "sx_updates", []));
   await tryi("sec_cal_pending", async () => await setting(env, "sec_cal_pending", []));
   await tryi("sec_email_on", async () => (await srvSetting(env, "sec_email_on")) === "1");
   await tryi("sec_senders", async () => await setting(env, "sec_senders", {}));
@@ -3539,6 +3548,7 @@ const DEPT_BUILD = {
       return deptSub("risk", "Risk trade", [dc("Ran in the last hour", !X || now2 - (X.lastRun || 0) < 3600e3, X ? Math.round((now2 - X.lastRun) / 60e3) + " min ago" : "first run within 20 minutes", {soft: true})],
         ["Scalping, crypto first (1-second prices): BTC and ETH, ₱25,000 each. Other markets (one-minute data) come later.", SCALP_TEST, ...(X ? X.coins.map(c => `${c.coin}: ₱${c.php.toLocaleString("en-US")} (${c.pct >= 0 ? "+" : ""}${c.pct}%), ${c.trades} trades, ${c.wins} wins${c.open ? ", in a trade now" : ""}`) : []),
          ...(X ? X.journal.slice(0, 6).map(e => `${new Date(e.at).toISOString().slice(5, 16).replace("T", " ")} ${e.coin} ${e.kind} ${e.px}${e.pct != null ? " (" + e.pct + "%)" : ""} — ${e.why}`) : [])], ""); })();
+    risk.detail = {kind: "risk", coins: (ctx.scalp?.coins || []).map(c => ({coin: c.coin, php: c.php, pct: c.pct, trades: c.trades, wins: c.wins, pos: c.pos})), journal: ctx.scalp?.all || [], rules: ctx.scalp?.rules || [], test: SCALP_TEST};
     const vinvest = deptSub("vinvest", "Investment trade", [dc("Virtual investments readable", V !== undefined, V ? "yes" : "not opened yet", {soft: !V})],
       ["₱100,000 each in " + Object.keys(VBOOK).length + " places, best income only; a gain counts only when it is credited" + (V?.pending ? " (₱" + Math.round(V.pending).toLocaleString("en-US") + " earning, not credited yet)" : "") + ":", ...vb], "dash:guide");
     const parts = [moderate, risk, vinvest], fundStart = PAPER_START + 50000 + Object.keys(VBOOK).length * 100000;
@@ -3554,15 +3564,16 @@ const DEPT_BUILD = {
       fund,
       deptSub("investments", "Investments (rates)", [dc("Researcher checked rates in the last 2 days", !g?.checked || (now - Date.parse(g.checked)) < 3 * 864e5, g?.checked ? "last " + g.checked : "not yet", {soft: true})],
         ["Every rate goes to Library › Research (Investments folders) and the Checker watches big jumps", ...rates.slice(0, 40)], "dash:guide"),
-      deptSub("income", "Income and Expenses", [dc("Invoices readable", !!ctx.fin_invoices, ctx.fin_invoices ? (ctx.fin_invoices.length + " filed") : "no")],
-        [(ctx.fin_invoices || []).length ? (ctx.fin_invoices || []).length + " invoices filed by the Secretary" : "Invoices from your email will appear here", ...(ctx.fin_invoices || []).slice(0, 6).map(v => (v.due ? "due " + v.due + " · " : "") + v.from + ": " + v.subject + (v.amount ? " · ₱" + v.amount.toLocaleString("en-US") : "")), "Income from apps and affiliates: after they earn"], "")];
+      Object.assign(deptSub("income", "Income and Expenses", [dc("Invoices readable", !!ctx.fin_invoices, ctx.fin_invoices ? (ctx.fin_invoices.length + " filed") : "no")],
+        [(ctx.fin_invoices || []).length ? (ctx.fin_invoices || []).length + " invoices filed by the Secretary" : "Invoices from your email will appear here", ...(ctx.fin_invoices || []).slice(0, 6).map(v => (v.due ? "due " + v.due + " · " : "") + v.from + ": " + v.subject + (v.amount ? " · ₱" + v.amount.toLocaleString("en-US") : "")), "Income from apps and affiliates: after they earn"], ""), {detail: {kind: "income", invoices: (ctx.fin_invoices || []).slice(0, 100)}})];
   },
   sealex(env, ctx) {
     const sx = ctx.sx || {}, now = ctx.now, last = Math.max(0, ...Object.values(sx).map(r => r.at || 0));
     const errs = Object.values(sx).flatMap(r => r.errors || []);
     return SX_DESKS.map(d => { const r = sx[d.id];
-      return deptSub(d.id, d.name, [dc("Ran this week", !r || now - r.at < 9 * 864e5, r ? dayAgo(r.at, now) + " day(s) ago" : "not yet", {soft: !r}), dc("Sources readable", !(r?.errors || []).length, (r?.errors || []).join("; ") || "all", {soft: true})],
-        [r ? "Last run: " + (r.added || 0) + " new of " + (r.found || 0) + " found" : "Waiting for its first weekly run", d.sources.map(s => s.n).join(", ")], "sealex"); });
+      return Object.assign(deptSub(d.id, d.name, [dc("Ran this week", !r || now - r.at < 9 * 864e5, r ? dayAgo(r.at, now) + " day(s) ago" : "not yet", {soft: !r}), dc("Sources readable", !(r?.errors || []).length, (r?.errors || []).join("; ") || "all", {soft: true})],
+        [r ? "Last run: " + (r.added || 0) + " new of " + (r.found || 0) + " found" : "Waiting for its first weekly run", "Sources: " + d.sources.map(s => s.n).join(", "), ...(r?.ai ? ["Summaries: " + r.ai] : [])], ""), {actions: [{label: "Run this desk now", path: "/api/sealex/run", body: {desk: d.id}}],
+        detail: {kind: "sealex", updates: (ctx.sx_updates || []).filter(u => u.desk === d.id).slice(0, 25).map(u => ({title: u.title, date: u.date, lead: u.lead, src: u.src?.[0] || null, official: !!u.official}))}}); });
   },
   apps(env, ctx) {
     const sites = ctx.guard?.sites || [], S = ctx.apps || {}, now = ctx.now;

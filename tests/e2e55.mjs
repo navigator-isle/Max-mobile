@@ -18,9 +18,9 @@ await ctx.addInitScript(([base]) => { try { if (!localStorage.getItem("max_pass"
 await p.goto("http://127.0.0.1:" + port + "/sealex.html"); await p.waitForTimeout(1200);
 ok(hdr === "secret1", "SeaLex asks Max's server with Max's passcode", hdr);
 ok(await p.evaluate(() => /IMO adopts new MARPOL amendment/.test(document.body.innerText)), "the team's update shows in Latest updates");
-ok(await p.evaluate(() => /Research team/.test(document.body.innerText)), "team line shows");
-await p.click("[data-teamrun]"); await p.waitForTimeout(900);
-ok(runs === 1, "Check now asks the server to run a desk", runs);
+ok(await p.evaluate(() => !/Research team/.test(document.body.innerText) && !/Set up your ship/.test(document.body.innerText)), "home list: no Research team line and no Set up your ship (4 Dec 2026)");
+await p.evaluate(() => teamRun()); await p.waitForTimeout(900);
+ok(runs === 1, "a desk run still works (Check now is in Max › SeaLex)", runs);
 const n = await p.evaluate(() => ({ conv: allCodes().filter(c => c.cat === "conv").length, salvage: allCodes().some(c => c.ab === "Salvage"), mlcDup: allCodes().filter(c => /^MLC/.test(c.ab)).length }));
 ok(n.conv >= 30 && n.salvage, "conventions from the notes are in SeaLex (e.g. Salvage)", JSON.stringify(n));
 ok(n.mlcDup === 1, "MLC is not duplicated by the ILO note", n.mlcDup);

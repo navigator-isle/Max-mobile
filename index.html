@@ -785,11 +785,11 @@ body.on-dept .topbar{display:none}
 body.on-dept .mini-max{display:none}
 body.on-dept.dept-talking .mini-max{display:flex;position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));top:auto;margin:0;z-index:40;box-shadow:0 12px 32px rgba(0,0,0,.5)}
 #deptScreen.dept{padding:0 0 96px}
-.dh-bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:8px 0 16px;position:sticky;top:0;z-index:15;background:linear-gradient(#07111d 75%,rgba(7,17,29,0))}
-.dh-back{justify-self:start;display:inline-flex;align-items:center;gap:4px;height:40px;max-width:100%;padding:0 12px 0 8px;border-radius:20px;border:1px solid rgba(90,200,255,.22);background:rgba(16,40,62,.7);color:#cfe8ff;font:inherit;font-size:.8rem;cursor:pointer}
+.dh-bar{display:grid;grid-template-columns:100px minmax(0,1fr) 100px;align-items:center;gap:8px;padding:8px 0 16px;position:sticky;top:0;z-index:15;background:linear-gradient(#07111d 75%,rgba(7,17,29,0))}
+.dh-back{justify-self:start;display:inline-flex;align-items:center;gap:4px;height:40px;max-width:100%;padding:0 10px 0 6px;border-radius:20px;border:1px solid rgba(90,200,255,.22);background:rgba(16,40,62,.7);color:#cfe8ff;font:inherit;font-size:.76rem;cursor:pointer}
 .dh-back span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dh-title{text-align:center;min-width:0;max-width:56vw}
-.dh-title h1{margin:0;font-size:1.2rem;font-weight:700;letter-spacing:.01em;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dh-title{text-align:center;min-width:0}
+.dh-title h1{margin:0;font-size:1.12rem;font-weight:700;letter-spacing:.01em;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .dh-title p{margin:2px 0 0;font-size:.72rem;color:#8fa6bc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dh-talk{justify-self:end;width:44px;height:44px;border-radius:50%;border:1px solid rgba(90,220,255,.4);background:radial-gradient(circle,rgba(56,214,255,.15),rgba(7,17,29,.2) 70%);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .dh-orb{width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e9fbff 0,#7fdcff 30%,#1f8fc9 65%,#0b3c60 100%);box-shadow:0 0 14px rgba(80,210,255,.65)}
@@ -845,6 +845,31 @@ body.dept-talking .dh-orb{animation:dhPulse 1.2s ease-in-out infinite}
 .dept-ov::after{content:"";flex:none;width:8px;height:8px;border-right:2px solid #5f7f9b;border-top:2px solid #5f7f9b;transform:rotate(45deg);margin-right:4px}
 .dh-results .dept-ov::after{display:none}
 .dh-hide{display:none!important}
+/* direct content in sub-department windows */
+.dept-content{margin-top:16px}
+.dc-sec{margin:0 0 16px;padding:16px;border-radius:20px;border:1px solid rgba(90,200,255,.16);background:rgba(10,26,44,.6)}
+.dc-sec>h3{margin:0 0 12px;font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;color:#8fe1ff}
+.dc-sec .pv-sec{margin:0}.dc-sec .pv-sec>h3{display:none}
+.dept-content>.pv-sec{padding:16px;border-radius:20px;border:1px solid rgba(90,200,255,.16);background:rgba(10,26,44,.6)}
+.dept-content>.pv-sec>h3{font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;color:#8fe1ff}
+.dc-list{display:flex;flex-direction:column}
+.dc-ev{display:grid;grid-template-columns:76px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.dc-ev:last-child{border-bottom:0}
+.dc-t{font-size:.74rem;color:#8fa6bc;padding-top:2px}
+.dc-ev b{display:block;font-size:.9rem;font-weight:600;color:#e8f3ff}
+.dc-ev small{display:block;font-size:.74rem;color:#9fb6ca;margin-top:3px}
+.dc-day{margin:12px 0 2px;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:#5fd8ff}
+.dc-day:first-child{margin-top:0}
+.dc-kv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:.86rem}
+.dc-kv span{color:#9fb6ca}.dc-kv b{text-align:right;font-weight:600}
+.dc-line{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:.86rem;line-height:1.45}
+.dc-kv:last-child,.dc-line:last-child{border-bottom:0}
+.dc-tools{margin-top:0}
+.dc-panel:empty{display:none}
+.dc-panel{margin-top:12px}
+.dc-panel>.pv-sec{padding:16px;border-radius:20px;border:1px solid rgba(90,200,255,.16);background:rgba(10,26,44,.6)}
+.dc-panel>.pv-sec h3{font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;color:#8fe1ff}
+
 /* Library parts inside the vault: same layout as the department windows */
 .lib-talk{display:none}
 body.on-lib .topbar{display:none}
@@ -6384,6 +6409,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   music:'<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   fund:'<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/><path d="M6 6l9-3 1.5 3"/>',
   moderate:'<path d="M4 20V10M9.5 20V4M15 20v-7M20.5 20V8"/>',
+  strategy:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/>',
   risk:'<path d="M13 2.5L4.5 13.5H11l-1 8L19.5 10H13z"/>',
   vinvest:'<ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5M5 11.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
   investments:'<circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/><path d="M18.5 5.5l-13 13"/>',
@@ -6482,20 +6508,24 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    if(deptGuardOpen)deptGuardList(subs,rest);
    rest.append(deptEl('p','dept-note','Each sub-department has an Analyst (feeds Max’s brain) and a Guard (checks for errors). They work on their own, so one failing never stops the others.'));
   }else{
-   const bad=sub.checks.filter(c=>!c.ok),row=(parent?parent.parts:sub.parts&&sub.parts.length?sub.parts:subs);
+   const bad=sub.checks.filter(c=>!c.ok),row=(parent?parent.parts:sub.parts&&sub.parts.length?sub.parts:subs),leaf=!(sub.parts||[]).length;
    deptIconRow(row,body,sub.id,s=>{if(row===subs){go(s)}else{deptSubOpen=s.id;deptRender()}});
    deptSearchBar(body,rest,items,menu,'Search '+meta[1],libSearch);
+   if(leaf){
+    // 4 Dec 2026, Mark: a sub-department window shows its full content straight away (no summary, no At a glance, no Open button)
+    if(bad.length||(sub.actions||[]).length){rest.append(deptEl('div','dept-sec','Needs your attention'));if(bad.length)rest.append(deptRows(bad.map(c=>c.name+' — '+c.detail),'warn'));deptActions(sub.actions||[],rest)}
+    const box=deptEl('div','dept-content');box.id='deptContent';rest.append(box);
+    if(deptGuardOpen)deptGuardList([sub],rest);
+    body.append(rest);deptContent(meta[0],sub,box);return;
+   }
    const light=sub.later?'grey':sub.light,main=deptEl('div','dh-main l-'+light),top=deptEl('div','dh-main-top');top.append(deptIc(sub.id,'ic'));const tt=deptEl('div');
    tt.append(deptEl('b','dh-state',bad.length?bad.length+' check'+(bad.length===1?'':'s')+' to look at':sub.later?'Later':LIGHT_WORD[sub.light]),deptEl('small',null,checked));top.append(tt);main.append(top);
    if(sub.summary)main.append(deptEl('p','dh-lead',sub.summary));
-   if((sub.parts||[]).length)main.append(deptStats(sub.parts));
-   if(sub.open){const b=deptEl('button','dh-open','Open '+sub.name);b.onclick=()=>deptOpenLink(sub.open);main.append(b)}
+   main.append(deptStats(sub.parts));
    rest.append(main);
    if(bad.length||(sub.actions||[]).length){rest.append(deptEl('div','dept-sec','Needs your attention'));if(bad.length)rest.append(deptRows(bad.map(c=>c.name+' — '+c.detail),'warn'));deptActions(sub.actions||[],rest)}
-   if((sub.parts||[]).length)deptGlance(sub.parts,rest,s=>{deptSubOpen=s.id;deptRender()});
-   const info=sub.info.length?sub.info:['Nothing yet'];
-   rest.append(deptEl('div','dept-sec',(sub.parts||[]).length?'Key facts':'At a glance'),deptKV(info.slice(0,6)));
-   if(info.length>6){const m=deptEl('details','dept-more');m.append(deptEl('summary',null,'More details ('+(info.length-6)+')'),deptKV(info.slice(6)));rest.append(m)}
+   deptGlance(sub.parts,rest,s=>{deptSubOpen=s.id;deptRender()});
+   rest.append(deptEl('div','dept-sec','Key facts'),deptKV(sub.info.length?sub.info:['Nothing yet']));
    if(deptGuardOpen)deptGuardList([sub],rest);
   }
   body.append(rest);
@@ -6517,6 +6547,72 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    if(!sr){sr=deptEl('div','dh-search lib-sr');sr.id='libSearchRow'}row.after(sr);sr.hidden=false;sr.append(lab,mb);sr.after(vm);vm.after(vt)}
   else if(sr){sr.before(lab);head.insertBefore(mb,$('libTalk'));head.after(vm);vm.after(vt);sr.hidden=true}}
  $('libTalk').onclick=()=>{document.body.classList.add('dept-talking');try{orbTap()}catch(_q){maxQuiet(_q,'libTalk')}};
+ // ---- direct content of each sub-department window (4 Dec 2026) ----
+ const dcE=x=>dashE(String(x==null?'':x));
+ function dcSec(title,html){return '<section class="dc-sec">'+(title?'<h3>'+dcE(title)+'</h3>':'')+html+'</section>'}
+ function dcTools(box,tools){if(!tools.length)return;const wrap=deptEl('div','dc-tools-wrap');const tmp=deptEl('div');
+  deptIconRow(tools.map(t=>({id:t[0],name:t[1],info:[],problems:[]})),tmp,deptToolOpen,t=>{deptToolOpen=deptToolOpen===t.id?null:t.id;dcToolShow(box,tools)});
+  const row=tmp.firstChild;row.classList.add('dc-tools');wrap.append(deptEl('div','dept-sec','More'),row,Object.assign(deptEl('div','dc-panel'),{id:'deptToolPanel'}));box.append(wrap);dcToolShow(box,tools)}
+ function dcToolShow(box,tools){const p=box.querySelector('#deptToolPanel');if(!p)return;box.querySelectorAll('.dc-tools button').forEach(b=>b.classList.toggle('on',b.dataset.sub===deptToolOpen));const t=tools.find(x=>x[0]===deptToolOpen);p.innerHTML=t?t[2]():'';if(t)setTimeout(()=>{try{p.scrollIntoView({behavior:'smooth',block:'start'})}catch(_q){maxQuiet(_q,'dcTool')}},30)}
+ let deptToolOpen=null;
+ function dcFail(box,e){box.innerHTML='<p class="dept-note">Could not load this right now: '+dcE(e&&e.message||e)+'</p>'}
+ function dcInfo(sub){return '<div class="dc-list">'+(sub.info.length?sub.info:['Nothing yet']).map(l=>{const m=/^([^:]{2,40}):\s+(.+)$/.exec(l);return m?'<div class="dc-kv"><span>'+dcE(m[1])+'</span><b>'+dcE(m[2])+'</b></div>':'<div class="dc-line">'+dcE(l)+'</div>'}).join('')+'</div>'}
+ const dcDay=iso=>{const d=new Date(iso);return isNaN(d)?String(iso||''):d.toLocaleDateString([], {weekday:'short',day:'numeric',month:'short',year:'numeric'})};
+ async function dcCalendar(sub,box){
+  box.innerHTML='<p class="dept-note">Loading your calendar…</p>';
+  let ev=[],tasks=[],err='',terr='';
+  try{const q=new URLSearchParams({from:new Date(Date.now()-864e5).toISOString(),to:new Date(Date.now()+365*864e5).toISOString(),limit:'250'});const {r,data}=await fetchJson(workerBase()+'/api/calendar/find?'+q,{},25000);if(data&&data.needGoogle)err='Google Calendar is not connected yet (⚙ Settings → Sign in with Google).';else if(!r.ok)err=data.error||'HTTP '+r.status;else ev=data.events||[]}catch(e){err=e.message||String(e)}
+  try{const {r,data}=await fetchJson(workerBase()+'/api/tasks',{},20000);if(r.ok)tasks=data.tasks||[];else terr=data.error||''}catch(e){terr=e.message||''}
+  if(deptSubOpen!==sub.id)return;
+  const rem=ev.filter(e=>(e.reminders&&e.reminders.length)||/remind|⏰/i.test(e.title)),days={};
+  for(const e of ev){const k=String(e.start||'').slice(0,10);(days[k]=days[k]||[]).push(e)}
+  const row=e=>'<div class="dc-ev"><span class="dc-t">'+(e.allDay?'All day':new Date(e.start).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))+'</span><div><b>'+dcE(e.title)+'</b>'+((e.reminders||[]).length?'<small>⏰ '+dcE(remText(e.reminders))+'</small>':'')+(e.location?'<small>📍 '+dcE(e.location)+'</small>':'')+(e.recurring?'<small>Repeats</small>':'')+'</div></div>';
+  box.innerHTML=(err?'<p class="dept-note">'+dcE(err)+'</p>':'')+
+   dcSec('Reminders · '+rem.length,rem.length?'<div class="dc-list">'+rem.map(e=>'<div class="dc-ev"><span class="dc-t">'+dcE(dcDay(e.start).replace(/, \d{4}$/,''))+'</span><div><b>'+dcE(e.title)+'</b><small>'+(e.allDay?'All day':new Date(e.start).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))+((e.reminders||[]).length?' · ⏰ '+dcE(remText(e.reminders)):'')+'</small></div></div>').join('')+'</div>':'<p class="dept-note">No reminders set.</p>')+
+   dcSec('Calendar events · '+ev.length,ev.length?Object.keys(days).sort().map(k=>'<div class="dc-day">'+dcE(dcDay(k+'T12:00:00'))+'</div><div class="dc-list">'+days[k].map(row).join('')+'</div>').join(''):'<p class="dept-note">No events in the next 12 months.</p>')+
+   dcSec('Tasks · '+tasks.length,tasks.length?'<div class="dc-list">'+tasks.map(t=>'<div class="dc-ev"><span class="dc-t">'+(t.due?dcE(dcDay(t.due+'T12:00:00').replace(/, \d{4}$/,'')):'No date')+'</span><div><b>'+dcE(t.title)+'</b>'+(t.notes?'<small>'+dcE(t.notes.slice(0,120))+'</small>':'')+'</div></div>').join('')+'</div>':'<p class="dept-note">'+(terr?'Tasks could not be read: '+dcE(terr):'No open tasks.')+'</p>')+
+   dcSec('From the Secretary',dcInfo(sub));
+ }
+ async function dcModerate(sub,box){box.innerHTML='<p class="dept-note">Loading open positions…</p>';let d;try{d=await loadPaper()}catch(e){try{d=JSON.parse(localStorage.getItem('max_cache_paper')||'null')}catch(_q){maxQuiet(_q,'dcPaper')}if(!d)return dcFail(box,e)}
+  if(deptSubOpen!==sub.id)return;
+  box.innerHTML=(Array.isArray(d.cats)?pvPositions(d).replace('<h3>Positions and sell levels</h3>','<h3>Open positions by category</h3>'):paperHtml(d));
+  dcTools(box,[['journal','Trading journal',()=>pvJournal(d)],['strategy','Strategy',()=>pvStrategy(d)]])}
+ function dcRisk(sub,box){const D=sub.detail||{},C=D.coins||[],ccy=v=>'$'+(+v).toLocaleString('en-US',{maximumFractionDigits:2});
+  const open=C.filter(c=>c.pos);
+  box.innerHTML=dcSec('Open trades · '+open.length,open.length?'<table class="pv-tbl"><thead><tr><th>Coin</th><th>Bought</th><th>Now</th><th>Change</th><th>Stop</th></tr></thead><tbody>'+open.map(c=>'<tr><td><b>'+dcE(c.coin)+'</b><br><span class="muted small">'+dashPeso(c.pos.php)+'</span></td><td>'+ccy(c.pos.entry)+'</td><td>'+ccy(c.pos.now)+'</td><td class="'+dashCls(c.pos.pct)+'">'+dashPct(c.pos.pct)+'</td><td>'+ccy(c.pos.stop)+'</td></tr>').join('')+'</tbody></table>':'<p class="dept-note">No open trade now. '+C.map(c=>dcE(c.coin)+' waits in cash ('+dashPeso(c.php)+')').join(' · ')+'</p>');
+  dcTools(box,[['journal','Trading journal',()=>dcSec('Trading journal',(D.journal||[]).length?'<div class="dc-list">'+D.journal.map(e=>'<div class="dc-ev"><span class="dc-t">'+dcE(new Date(e.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</span><div><b>'+dcE(e.coin+' '+e.kind+' $'+e.px)+(e.pct!=null?' <span class="'+dashCls(e.pct)+'">'+dashPct(e.pct)+'</span>':'')+'</b><small>'+dcE(e.why||'')+'</small>'+(e.plan?'<small>Plan: '+dcE(e.plan)+'</small>':'')+(e.result?'<small>'+dcE(e.result)+'</small>':'')+'</div></div>').join('')+'</div>':'<p class="dept-note">No trades yet.</p>')],
+   ['strategy','Strategy',()=>dcSec('Strategy','<ul class="dash-list">'+(D.rules||[]).map(r=>'<li>'+dcE(r)+'</li>').join('')+'</ul><p class="dept-note">'+dcE(D.test||'')+'</p>')]])}
+ async function dcVinvest(sub,box){box.innerHTML='<p class="dept-note">Loading investments…</p>';let g;try{g=await loadGuide()}catch(e){try{g=JSON.parse(localStorage.getItem('max_cache_guide')||'null')}catch(_q){maxQuiet(_q,'dcGuide')}if(!g)return dcFail(box,e)}
+  if(deptSubOpen!==sub.id)return;const v=g.virtual||{},P=v.parts||[];
+  box.innerHTML=dcSec('Open investments · '+P.filter(p=>p.product).length,P.length?'<table class="pv-tbl"><thead><tr><th>Where</th><th>Rate</th><th>Value</th></tr></thead><tbody>'+P.map(p=>'<tr><td><b>'+dcE(p.name)+'</b>'+(p.product?'<br><span class="muted small">'+dcE(p.product.name)+(p.product.until?' · until '+dcE(p.product.until):'')+'</span>':'<br><span class="muted small">not opened yet</span>')+'</td><td>'+dcE(p.product?.rateText||'–')+'</td><td>'+dashPeso(p.php)+(p.accrued?'<br><span class="muted small">+'+dashPeso(p.accrued)+' not credited yet</span>':'')+'</td></tr>').join('')+'</tbody></table><p class="dept-note">Gains count only when credited. Interest: '+P.map(p=>dcE((VSHORT[p.key]||p.name)+' '+(p.creditText||''))).join(' · ')+'</p>':'<p class="dept-note">The virtual accounts open at Max’s next daily check.</p>');
+  dcTools(box,[['journal','Journal',()=>dcSec('What Max did',(v.journal||[]).length?'<ul class="dash-list">'+v.journal.slice(0,60).map(e=>'<li>'+dcE(e.d+' — '+e.text)+'</li>').join('')+'</ul>':'<p class="dept-note">Nothing yet.</p>')],
+   ['strategy','Strategy',()=>dcSec('Rules',P.map(p=>'<p class="small"><b>'+dcE(p.name)+':</b> '+dcE(p.rule||'')+'</p>').join(''))+dcSec('My money plan',moneyPlan(g))]])}
+ async function dcRates(sub,box){box.innerHTML='<p class="dept-note">Loading rates…</p>';let g;try{g=await loadGuide()}catch(e){try{g=JSON.parse(localStorage.getItem('max_cache_guide')||'null')}catch(_q){maxQuiet(_q,'dcRates')}if(!g)return dcFail(box,e)}
+  if(deptSubOpen!==sub.id)return;const G=rateGroups(g),m=g.market||{};
+  box.innerHTML=G.map(x=>dcSec(x.title,'<div class="rate-cols muted small"><span>Name</span><span>% a year</span><span>₱/month</span></div>'+x.items.map(rateRow).join('')||'<p class="dept-note">No rates yet.</p>')).join('')+
+   '<p class="dept-note">Per ₱100,000, after tax. Inflation '+dcE(m.inflation||'–')+' · BSP rate '+dcE(m.bsp||'–')+' · PDIC '+dcE(m.pdic||'–')+' · checked '+dcE(g.checked||'–')+'. Not licensed financial advice.</p>';
+  dcTools(box,[['strategy','Money plan',()=>dcSec('My money plan',moneyPlan(g))]])}
+ function dcIncome(sub,box){const I=(sub.detail||{}).invoices||[],P=moneyProfile();
+  box.innerHTML=dcSec('This month',(+P.income||+P.expenses)?'<div class="dc-kv"><span>Income</span><b>'+dashPeso(+P.income||0)+'</b></div><div class="dc-kv"><span>Expenses</span><b>'+dashPeso(+P.expenses||0)+'</b></div><div class="dc-kv"><span>Left</span><b class="'+dashCls((+P.income||0)-(+P.expenses||0))+'">'+dashPeso((+P.income||0)-(+P.expenses||0))+'</b></div>':'<p class="dept-note">Tell Max your income and expenses, e.g. “my expenses are 25,000”.</p>')+
+   dcSec('Invoices and bills · '+I.length,I.length?'<table class="pv-tbl"><thead><tr><th>From</th><th>Due</th><th>Amount</th></tr></thead><tbody>'+I.map(v=>'<tr><td><b>'+dcE(String(v.from||'').replace(/<.*>/,'').trim()||'–')+'</b><br><span class="muted small">'+dcE(v.subject||'')+'</span></td><td>'+dcE(v.due||'–')+'</td><td>'+(v.amount!=null?dashPeso(v.amount):'–')+'</td></tr>').join('')+'</tbody></table>':'<p class="dept-note">No invoices yet. The Secretary files them here once email is switched on.</p>')+
+   dcSec('Income from apps and websites','<p class="dept-note">Starts when an app reaches Production or a site earns from affiliates.</p>')}
+ async function dcStatus(kind,sub,box){box.innerHTML=dcSec('',dcInfo(sub))+'<p class="dept-note">Loading checks…</p>';let d=null;try{d=await loadStatus()}catch(e){try{d=JSON.parse(localStorage.getItem('max_cache_status')||'null')}catch(_q){maxQuiet(_q,'dcStatus')}}
+  if(deptSubOpen!==sub.id)return;const L=(d&&d[kind])||[],x=L.find(a=>String(a.name||'').toLowerCase().includes(sub.name.toLowerCase().split(' ')[0]));
+  box.innerHTML=dcSec('',dcInfo(sub))+(x?dcSec('Live check',(kind==='sites'?siteFull:appFull)(x).replace('<details class="pv-strat st-item">','<details class="pv-strat st-item" open>')):'')}
+ function deptContent(dep,sub,box){deptToolOpen=null;
+  try{
+   if(sub.id==='calendar')return dcCalendar(sub,box);
+   if(sub.id==='moderate')return dcModerate(sub,box);
+   if(sub.id==='risk')return dcRisk(sub,box);
+   if(sub.id==='vinvest')return dcVinvest(sub,box);
+   if(sub.id==='investments')return dcRates(sub,box);
+   if(sub.id==='income')return dcIncome(sub,box);
+   if(dep==='apps')return dcStatus('apps',sub,box);
+   if(dep==='websites')return dcStatus('sites',sub,box);
+   if(dep==='sealex'){const U=(sub.detail||{}).updates||[];box.innerHTML=dcSec('Latest from this desk · '+U.length,U.length?'<div class="dc-list">'+U.map(u=>'<div class="dc-ev"><span class="dc-t">'+dcE(u.date)+'</span><div><b>'+dcE(u.title)+'</b>'+(u.lead?'<small>'+dcE(u.lead.slice(0,220))+'</small>':'')+(u.src&&/^https:\/\//.test(u.src[1]||'')?'<small><a href="'+dcE(u.src[1])+'" target="_blank" rel="noopener">'+dcE(u.src[0])+(u.official?' (official)':'')+'</a></small>':'')+'</div></div>').join('')+'</div>':'<p class="dept-note">Nothing found yet.</p>')+dcSec('Desk',dcInfo(sub));return}
+   box.innerHTML=dcSec('',dcInfo(sub));
+  }catch(e){dcFail(box,e)}}
+ $('deptBody').addEventListener('click',e=>{const pk=e.target.closest('[data-pj-kind],[data-pj-more]');if(!pk||!dashPaperData)return;if(pk.dataset.pjKind){pjKind=pk.dataset.pjKind;pjN=5}else pjN=+pk.dataset.pjMore;const p=$('deptToolPanel');if(p)p.innerHTML=pvJournal(dashPaperData)});
  let deptGuardOpen=false;
  function deptGuardList(list,body){body.append(deptEl('div','dept-sec','Guard checks'));const box=deptEl('div','dept-box');for(const s of list)for(const c of s.checks||[]){const r=deptEl('div','dept-row');r.append(deptEl('span','dept-dot l-'+(c.grey||s.later?'grey':c.ok?'green':c.soft?'amber':'red')),deptEl('span',null,(list.length>1?s.name+': ':'')+c.name+(c.detail?' — '+c.detail:'')));box.append(r)}if(!box.childNodes.length)box.append(deptEl('div','dept-row','No checks yet'));body.append(box)}
  $('deptTalk').onclick=()=>{document.body.classList.add('dept-talking');try{orbTap()}catch(_q){maxQuiet(_q,'deptTalk')}};

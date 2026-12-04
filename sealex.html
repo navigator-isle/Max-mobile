@@ -2239,8 +2239,8 @@ function fillLatest(){
   if(myOnly&&S.ship) list=list.filter(u=>applies(u.ap,S.ship).ok);
   if(term) list=list.filter(u=>updText(u).includes(term));
   const hits=term?ALL.filter(c=>codeText(c).includes(term)):[];
-  return `${teamLine()}${S.ship?`<div class="shipbar"><span>${esc(typeName(S.ship.type))} · ${S.ship.gt?Number(S.ship.gt).toLocaleString()+" GT":"GT not set"} · ${esc(S.ship.flag||"")}</span><button class="chip" aria-pressed="${myOnly}" data-myonly>Only my ship</button></div>`
-     :`<button class="setship" data-tool="ship">Set up your ship to see which updates apply →</button>`}
+  // 4 Dec 2026, Mark: no Research team line and no "Set up your ship" prompt on the home list (the team's status is in Max › SeaLex)
+  return `${S.ship?`<div class="shipbar"><span>${esc(typeName(S.ship.type))} · ${S.ship.gt?Number(S.ship.gt).toLocaleString()+" GT":"GT not set"} · ${esc(S.ship.flag||"")}</span><button class="chip" aria-pressed="${myOnly}" data-myonly>Only my ship</button></div>`:""}
    <div class="chips" role="group" aria-label="Filter">${tags.map(t=>`<button class="chip" aria-pressed="${t===filter}" data-f="${esc(t)}">${t}</button>`).join("")}</div>
    ${reqBlock("update",raw,list.length>0)}
    ${list.length||!term?`<div class="sh"><h2>${term?"Results":"Latest updates"}</h2><span>${list.length} item${list.length===1?"":"s"}</span></div>
