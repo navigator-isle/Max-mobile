@@ -62,7 +62,7 @@ await swipe(300, 30); await p.waitForTimeout(500);
 ok(!(await p.locator("#ovPane.open").count()), "swipe left closes it");
 await p.screenshot({ path: process.env.SHOT_DIR + "/home-tiles.png" });
 ok(/₱300,000 is now₱300,000/.test(tp) && ["PSE₱50,000", "Forex₱50,000", "Gold₱50,000", "Crypto₱50,000", "Copy trading₱50,000", "US stocks₱50,000"].every(x => tp.includes(x)), "paper tile: what ₱300,000 is worth now + the 6 categories", tp);
-ok(/Investments/.test(tg) && /MP2Pag-IBIG MP27\.12%₱593/.test(tg) && /SavingsMaya Savings15\.00%₱1,000/.test(tg) && /Time depositMetrobank Online Time Deposit6\.00%₱400/.test(tg), "investments card before the virtual accounts start: best MP2, savings, time deposit — % a year and ₱ a month per ₱100k", tg);
+ok(/Investments/.test(tg) && /MP2Pag-IBIG MP27\.12%₱593/.test(tg) && /SavingsMaya Savings15\.00%₱1,000/.test(tg) && /Time depositSalmon Time Deposit6\.00%₱400/.test(tg), "investments card before the virtual accounts start: best MP2, savings, time deposit — % a year and ₱ a month per ₱100k", tg);
 await ovTap("#tileGuide"); await p.waitForTimeout(600);
 ok(await p.locator("#dashFull").isVisible(), "tap a tile → full screen view");
 ok(/virtual accounts start/i.test(await p.locator("#dashFullBody").textContent()), "investments view: the 4 virtual accounts come first (not started yet here)");

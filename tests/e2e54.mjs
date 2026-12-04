@@ -27,7 +27,7 @@ const f = p.frames().find(x => /sealex\.html/.test(x.url()));
 ok(!!f, "SeaLex page is loaded inside Max");
 const cards = await f.locator(".upd").count();
 ok(cards >= 24, "all the updates are there, the saved weekly ones too (" + cards + ")", cards);
-ok(/NEWS TO 6 NOV 2026/.test(await f.innerText("#stamp")), "the header shows how fresh the news is", await f.innerText("#stamp"));
+ok(/NEWS TO 2 DEC 2026/.test(await f.innerText("#stamp")), "the header shows how fresh the news is", await f.innerText("#stamp"));
 const tx = await f.innerText("body");
 ok(/Greenland|Yangtze|Suez/.test(tx), "a saved weekly update shows (Greenland / Yangtze / Suez)");
 await p.screenshot({ path: process.env.SHOT_DIR + "/sea-updates.png" });

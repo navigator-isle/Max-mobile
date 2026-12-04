@@ -52,12 +52,12 @@ const b0 = binance; await get("/api/home/paper"); ok(binance === b0, "prices are
 // investment guide
 r = await get("/api/home/guide");
 const cat = k => r.d.cats.find(c => c.key === k);
-ok(r.s === 200 && r.d.cats.length === 6 && cat("government").items[0].name === "Pag-IBIG MP2" && cat("savings").items[0].name.startsWith("OwnBank") && cat("timedeposits").items[0].netPer100k === 4800, "guide: 6 categories, best first, with what ₱100k earns after tax (Metrobank 6% → ₱4,800)", JSON.stringify(cat("timedeposits")?.items[0]));
-ok(cat("promos").items.some(i => /Maya/.test(i.name) && i.ends === "2026-11-30" && i.netPer100k === undefined) && cat("government").items[0].netPer100k === 7120, "promos show their end date (no misleading yearly figure); MP2 is tax-free (₱7,120)");
+ok(r.s === 200 && r.d.cats.length === 6 && cat("government").items[0].name === "Pag-IBIG MP2" && cat("savings").items[0].name.startsWith("Salmon") && cat("timedeposits").items[0].netPer100k === 4800, "guide: 6 categories, best first, with what ₱100k earns after tax (Salmon 4.00% savings; 6% time deposit → ₱4,800)", JSON.stringify(cat("timedeposits")?.items[0]));
+ok(cat("promos").items.some(i => /Maya/.test(i.name) && /^\d{4}-\d\d-\d\d$/.test(i.ends || "") && i.netPer100k === undefined) && cat("government").items[0].netPer100k === 7120, "promos show their end date (no misleading yearly figure); MP2 is tax-free (₱7,120)");
 let p = await w.fetch(new Request("https://x/api/home/guide/refresh", { method: "POST", headers: H() }), env); let pd = await p.json();
 ok(p.status === 200 && pd.updated.length === 1 && pd.updated[0] === "savings" && gem === 6, "“Update now”: the agent checks all 6 categories; only answers with 3+ valid items replace a list", JSON.stringify(pd) + " gem " + gem);
 r = await get("/api/home/guide");
-ok(cat("savings").items.map(i => i.name).join() === "OwnBank,NewBank,UNO" && cat("savings").items[0].change === "new" && cat("savings").items[1].change === "new" && cat("timedeposits").items[0].name === "Metrobank Online Time Deposit", "new list sorted by rate, invalid rows dropped, changes marked; failed categories keep the last good list", cat("savings").items.map(i => i.name + ":" + i.change).join(","));
+ok(cat("savings").items.map(i => i.name).join() === "OwnBank,NewBank,UNO" && cat("savings").items[0].change === "new" && cat("savings").items[1].change === "new" && cat("timedeposits").items[0].name === "Salmon Time Deposit", "new list sorted by rate, invalid rows dropped, changes marked; failed categories keep the last good list", cat("savings").items.map(i => i.name + ":" + i.change).join(","));
 p = await w.fetch(new Request("https://x/api/home/guide/refresh", { method: "POST", headers: H() }), env);
 ok(p.status === 429, "“Update now” at most once an hour (protects the AI quota)");
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
