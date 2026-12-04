@@ -866,6 +866,7 @@ body.dept-talking .dh-orb{animation:dhPulse 1.2s ease-in-out infinite}
 .dc-kv:last-child,.dc-line:last-child{border-bottom:0}
 .dc-tools{margin-top:0}
 .dc-panel:empty{display:none}
+.dept-content .up,.dc-panel .up{color:#4fd1a5}.dept-content .down,.dc-panel .down{color:#ff8a8a}
 .dc-fresh td.up{color:#6ff0ae}.dc-fresh td.down{color:#ff8fa5}.dc-fresh td{vertical-align:top}
 .dc-panel{margin-top:12px}
 .dept-content>.pv-sec+.pv-sec{margin-top:16px}
@@ -6611,7 +6612,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    if(sub.id==='income')return dcIncome(sub,box);
    if(dep==='apps')return dcStatus('apps',sub,box);
    if(dep==='websites')return dcStatus('sites',sub,box);
-   if(sub.id==='chiefguard'){const D=sub.detail||{},R=D.rows||[],age=r=>!r.at?'never yet':r.age<1?Math.max(1,Math.round(r.age*24))+' h':Math.round(r.age)+' d';
+   if(sub.id==='chiefguard'){const D=sub.detail||{},R=D.rows||[],age=r=>!r.at?(r.waiting?'first run soon':'never ran'):r.age<1?Math.max(1,Math.round(r.age*24))+' h':Math.round(r.age)+' d';
     box.innerHTML=dcSec('Update schedule · '+R.filter(r=>!r.ok&&!r.soft).length+' too old','<table class="pv-tbl dc-fresh"><thead><tr><th>Information</th><th>Updated</th><th>Age</th></tr></thead><tbody>'+R.map(r=>'<tr><td><b>'+dcE(r.name)+'</b><br><span class="muted small">'+dcE(r.owner)+' · '+dcE(r.src||'')+'</span></td><td class="small">'+dcE(r.every)+'</td><td class="'+(r.ok?'up':r.soft?'muted':'down')+'">'+age(r)+(r.ok?'':' ⚠')+'<br><span class="muted small">max '+(r.max<1?Math.round(r.max*24)+' h':r.max+' d')+'</span></td></tr>').join('')+'</tbody></table><p class="dept-note">Too old → the Repair job refreshes rates, inflation/BSP and SeaLex by itself at 12 pm; the rest goes to the Chief Guard register.</p>')+
      ((D.log||[]).length?dcSec('Repair job',(D.log||[]).map(l=>'<div class="dc-kv"><span>'+dcE(new Date(l.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</span><b>'+dcE((l.did||[]).join('; ')||'everything fresh')+'</b></div>').join('')):'')+
      dcSec('Register',dcInfo(sub));return}

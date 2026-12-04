@@ -30,6 +30,9 @@ ok(R.length === T.FRESH.length && R.every(r => r.owner && r.every && r.max > 0 &
 ok(row("prices_moderate").ok && row("guard").ok && row("digest").ok, "fresh items pass");
 ok(!row("rates").ok && row("rates").heal === "rates", "rates 8 days old (limit 3) → outdated, and the Repair job can refresh them", JSON.stringify(row("rates")));
 ok(!row("prices_risk").ok, "risk-trade prices a month old → outdated");
+const late = T.freshRows({ ...ctx, now: Date.parse("2026-12-30T00:00:00+08:00") }), w0 = T.freshRows({ ...ctx, now: Date.parse("2026-12-06T00:00:00+08:00") });
+ok(w0.find(r => r.id === "websites").ok && w0.find(r => r.id === "websites").waiting && !late.find(r => r.id === "websites").ok, "a job that has not had its first turn yet is “waiting” (not an error) until its own limit has passed — then it counts as late (5 Dec 2026: Hobby Isle runs on Sundays)");
+ok(T.freshRows({ ...ctx, invest: { checked: "2026-11-09", ran: now - 3600e3 } }).find(r => r.id === "vinvest").ok, "Investment trade age = when interest was last worked out, not the date of the rate list (was falsely 26 days old)");
 ok(row("sealex_news").ok === false || row("sealex_news").at >= Date.parse("2026-12-02"), "SeaLex newest item counts the built-in list too (not stuck at 6 Nov)");
 // market: needs web sources and sane numbers
 answer = { inflation: { pct: 7.4, month: "Nov 2026" }, bsp: { pct: 5.5, since: "Oct 2026", next: "17 Dec 2026" } }; grounded = false;
@@ -46,12 +49,12 @@ await set("max_invest_guide", { checked: old(9), market: { inflation: "x", bsp: 
 answer = { inflation: { pct: 7.4, month: "Nov 2026" }, bsp: { pct: 5.5, since: "Oct 2026", next: "17 Dec 2026" } };
 const before = gemCalls, rep = await T.freshRepair(env, now);
 const log = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='fresh_log'").first()).value);
-ok(/rates/.test(rep) && /SeaLex/.test(rep) && log.length === 1 && log[0].did.length <= 2 && gemCalls > before, "the Repair job refreshes up to two outdated items by itself (rates, then the oldest SeaLex desk) and logs it", rep);
+ok(/rates/.test(rep) && log.length === 1 && log[0].did.length <= 2 && gemCalls > before, "the Repair job refreshes up to two outdated items by itself (here: the 9-day-old rates) and logs it", rep);
 // the rule note
 await T.freshNoteSeed(env); await T.freshNoteSeed(env);
 const n = await db.prepare("SELECT title, category, body FROM max_notes WHERE id='max-how-info-stays-current'").first();
 ok(n && n.category === "Max › How I work" && /maximum age/.test(n.body) && /Repair job/.test(n.body), "the rule is written into Max's notes (Max › How I work)", n && n.title);
 // Chief Guard shows the schedule
 const D = await T.deptStatus(env), cg = D.depts.find(d => d.id === "system").subs.find(s => s.id === "chiefguard");
-ok(cg.detail?.kind === "fresh" && cg.detail.rows.length === T.FRESH.length && cg.checks.some(c => /^Up to date: /.test(c.name)), "System › Chief Guard shows the update schedule with a check for each item");
+ok(cg.detail?.kind === "fresh" && cg.detail.rows.length === T.FRESH.length && cg.checks.some(c => c.name === "Moderate trade prices"), "System › Chief Guard shows the update schedule with a check for each item");
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -130,6 +130,8 @@ const LESSONS = [
     title: "Two test runs at the same time", cause: "A second run started while the first still used the same ports.", fix: "Wait for one run to finish before starting another.", you: "", prevent: "Never start a second tests/run.sh while one is running."},
   {id: "sealex-page-date", kind: "code", match: /wrong date|page date/i,
     title: "SeaLex took a date from the description instead of the page date", cause: "When reading an IMO page, SeaLex used the first date anywhere in the page. The description in the page head can quote another date (like an entry-into-force date), so an update could show 1 Jan 2028 instead of the day it was published (found by the Library Checker test, 3 Dec 2026).", fix: "SeaLex now skips the page head and meta tags and reads the date from the page body only.", you: "", prevent: "When reading a date from a web page, never take it from the head or meta description; use the published date in the body."},
+  {id: "fresh-false-alarm", kind: "code", match: /26 days old|never yet/i,
+    title: "The Information schedule raised false warnings", cause: "Investment trade age was read from the date of the rate list (9 Nov) instead of when interest was last worked out; Hobby Isle and Max-Social jobs never recorded their run time, and Hobby Isle's first weekly run had not come yet (found by Mark, 5 Dec 2026).", fix: "Each job now records when it ran (ranAt / at), the schedule reads that, and a job still waiting for its first turn counts as waiting until its own limit has passed.", you: "", prevent: "When adding a line to the schedule, read the field the job itself writes when it runs, and test a brand-new install."},
   {id: "stale-information", kind: "data", match: /too old|stale|outdated|not updated/i,
     title: "Information went out of date without anyone noticing", cause: "SeaLex's built-in news ended on 6 Nov 2026 and the research desks added nothing newer, promos stayed on screen after their end date, and inflation/BSP figures were never refreshed. The guards only checked that jobs ran, not how OLD the information was (found by Mark, 4 Dec 2026).", fix: "Information schedule: every item has an owner, a schedule, a maximum age and sources. The Chief Guard checks the ages every day; the Repair job (12 pm Manila) refreshes stale rates, inflation/BSP and SeaLex by itself; finished promos drop off on their end date.", you: "", prevent: "Every new kind of information gets a line in FRESH (owner, schedule, maximum age, sources) before it goes live."},
 ];
@@ -292,7 +294,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-04e";
+const WORKER_VERSION = "max-worker-2026-12-05a";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3209,7 +3211,7 @@ async function webWeekly(env) {
         const d = await r.json(), g = d?.data?.viewer?.zones?.[0]?.httpRequests1dGroups || [];
         st.analytics = {days: g.length, pageViews: g.reduce((s, x) => s + (x.sum?.pageViews || 0), 0), visitors: g.reduce((s, x) => s + (x.uniq?.uniques || 0), 0), at: Date.now()}; delete st.analyticsErr;
       } catch (e) { st.analyticsErr = String(e.message || e).slice(0, 100); } }
-      out.push(`${w.name}: ${pick.length} pages, ${seo.length} SEO, ${photo.length} picture notes`);
+      st.at = Date.now(); out.push(`${w.name}: ${pick.length} pages, ${seo.length} SEO, ${photo.length} picture notes`);
     } catch (e) { out.push(w.name + ": " + String(e.message || e).slice(0, 60)); }
   }
   await srvSetting(env, "web_state", JSON.stringify(S));
@@ -3276,6 +3278,7 @@ async function advDaily(env, now = Date.now()) {
       S.comments = S.comments.slice(0, 40); delete S.pageErr; out.push((d.data || []).length + " page posts read");
     } catch (e) { S.pageErr = String(e.message || e).slice(0, 120); }
   }
+  S.at = now;
   await srvSetting(env, "adv_state", JSON.stringify(S));
   return out.join("; ") || "nothing connected yet";
 }
@@ -3648,7 +3651,7 @@ const DEPT_BUILD = {
     return [
       Object.assign(deptSub("chiefguard", "Chief Guard", [dc("Daily Guard ran", !ctx.guard || now - (ctx.guard.at || 0) < 2 * 864e5, ctx.guard ? dayAgo(ctx.guard.at, now) + " day(s) ago" : "not yet", {soft: !ctx.guard}),
         dc("No open errors in any department", !reg.some(r => r.hard), reg.filter(r => r.hard).length + " error(s)", {soft: true}),
-        ...freshRows(ctx).map(r => dc("Up to date: " + r.name, r.ok, ageText(r) + " (limit " + (r.max < 1 ? Math.round(r.max * 24) + " h" : r.max + " days") + ")" + (r.ok ? "" : r.heal ? " — the Repair job refreshes it at 12 pm" : " — " + r.owner + " must run"), {soft: r.soft || r.max < 1}))],
+        ...freshRows(ctx).map(r => dc(r.name, r.ok, ageText(r) + " (limit " + (r.max < 1 ? Math.round(r.max * 24) + " h" : r.max + " days") + ")" + (r.ok ? "" : r.heal ? " — the Repair job refreshes it at 12 pm" : " — " + r.owner + " must run"), {soft: r.soft || r.max < 1}))],
         [reg.length ? reg.length + " open problem(s) in the register:" : "Register: no open problems", ...reg.sort((a, b) => b.hard - a.hard || b.days - a.days).slice(0, 12).map(r => (r.hard ? "ERROR " : "warning ") + r.text + " (" + r.days + " day" + (r.days === 1 ? "" : "s") + ")"),
          "Errors are reported at once, warnings after 3 days in a row; emails only when email is switched back on", "Lessons: each fix is saved in Max's lessons so it does not happen again"], ""), {detail: {kind: "fresh", rows: freshRows(ctx), log: (ctx.fresh_log || []).slice(-5).reverse()}}),
       deptSub("brain", "Brain system", [dc("At least one AI working", !meter.length || meter.some(m => m.status === "ok" || m.status === "idle"), meter.map(m => m.label + ": " + m.status).join(", ") || "no meter"), dc("No AI failing", !failing.length, failing.map(m => m.label).join(", ") || "none", {soft: true})],
@@ -3754,7 +3757,7 @@ const dayMs = d => { const t = Date.parse(String(d || "") + (/^\d{4}-\d\d-\d\d$/
 const FRESH = [
   {id: "prices_moderate", name: "Moderate trade prices", owner: "Finance › Fund Manager", every: "every hour", max: 0.5, at: c => c.paper?.lastStep?.at, src: "Exchanges and PSE (5 backup sources each)"},
   {id: "prices_risk", name: "Risk trade prices", owner: "Finance › Fund Manager", every: "every 20 minutes", max: 0.1, at: c => c.scalp?.lastRun, src: "Binance 1-second prices"},
-  {id: "vinvest", name: "Investment trade interest", owner: "Finance › Fund Manager", every: "every day", max: 2, at: c => dayMs(c.invest?.checked), src: "The rates list below"},
+  {id: "vinvest", name: "Investment trade interest", owner: "Finance › Fund Manager", every: "every day", max: 2, at: c => c.invest?.ran, src: "The rates list below"},
   {id: "rates", name: "Bank, MP2, bond and fund rates", owner: "Finance › Investments researcher", every: "every day, 9 am", max: 3, heal: "rates",
    at: c => { const g = c.guide; if (!g?.cats) return dayMs(GUIDE_SEED.checked); return Math.min(...GUIDE_SEED.cats.map(sc => dayMs((g.cats.find(x => x.key === sc.key) || sc).checked || g.checked))); }, src: "Bank and government websites, BSP, PDIC, Bureau of the Treasury"},
   {id: "market", name: "Inflation and BSP rate", owner: "Finance › Investments researcher", every: "weekly, and after each PSA release and BSP meeting", max: 10, heal: "market",
@@ -3769,14 +3772,15 @@ const FRESH = [
   {id: "backup", name: "Backup count", owner: "System › Backup", every: "every day", max: 2, at: c => c.backup_state?.lastCheck?.at, src: "Max's database"},
   {id: "digest", name: "Chief Analyst digest", owner: "System › Chief Analyst", every: "every day, 7 am", max: 2, at: c => c.digestAt, src: "every department"},
 ];
+const FRESH_START = Date.parse("2026-12-05T00:00:00+08:00");   // the schedule started here: a job with no first run yet is "waiting", not late, until its own limit has passed
 const SX_BUILTIN_NEWEST = "2026-12-02";   // newest dated item built into the SeaLex app (raise it whenever the built-in list is updated)
 function freshRows(ctx) {
   const now = ctx.now || Date.now();
   return FRESH.map(f => { let at = 0; try { at = Number(f.at(ctx)) || 0; } catch {}
-    const age = at ? (now - at) / 864e5 : null, ok = at > 0 && age <= f.max;
-    return {id: f.id, name: f.name, owner: f.owner, every: f.every, max: f.max, src: f.src, at, age: age == null ? null : +age.toFixed(1), ok, soft: !!f.soft || !at, heal: f.heal || ""}; });
+    const age = at ? (now - at) / 864e5 : null, waiting = !at && (now - FRESH_START) / 864e5 <= f.max, ok = (at > 0 && age <= f.max) || waiting;
+    return {id: f.id, name: f.name, owner: f.owner, every: f.every, max: f.max, src: f.src, at, age: age == null ? null : +age.toFixed(1), ok, waiting, soft: !!f.soft || !at, heal: f.heal || ""}; });
 }
-const ageText = r => !r.at ? "never yet" : r.age < 1 ? Math.max(1, Math.round(r.age * 24)) + " h old" : Math.round(r.age) + " day" + (Math.round(r.age) === 1 ? "" : "s") + " old";
+const ageText = r => !r.at ? (r.waiting ? "waiting for its first run" : "never ran") : r.age < 1 ? Math.max(1, Math.round(r.age * 24)) + " h old" : Math.round(r.age) + " day" + (Math.round(r.age) === 1 ? "" : "s") + " old";
 // Inflation and BSP rate: only taken when the answer comes with web sources (grounded), and the numbers are sane.
 async function refreshMarket(env) {
   const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
@@ -5784,7 +5788,7 @@ async function investStep(env, today) {
     }
     out.push(`${key}: ${peso(B.principal + B.accrued)}`);
   }
-  V.checked = g.checked;
+  V.checked = g.checked; V.ranAt = Date.now();   // ranAt: when interest was last worked out (the Information schedule reads it)
   await srvSetting(env, "max_invest_paper", JSON.stringify(V));
   // email only when money moves (open, switch, maturity) — interest credits are not emailed
   const fresh = V.journal.filter(e => e.id > (V.emailed || 0) && ["OPEN", "SWITCH", "MATURED"].includes(e.kind));
@@ -5808,7 +5812,8 @@ function investTotals(V) {
   return {parts, total, start, pct: +((total / start - 1) * 100).toFixed(3), pending: parts.reduce((s, p) => s + p.accrued, 0)};
 }
 async function investView(env) { const V = await setting(env, "max_invest_paper", null); if (!V) return null;
-  return {...investTotals(V), opened: V.opened, checked: V.checked, journal: V.journal.slice(-30).reverse()}; }
+  const ran = V.ranAt || Math.max(0, ...Object.values(V.books || {}).map(b => dayMs(b.last)));
+  return {...investTotals(V), opened: V.opened, checked: V.checked, ran, journal: V.journal.slice(-30).reverse()}; }
 async function refreshGuide(env, opts = {}) {
   const cur = await investGuide(env), out = {...cur, cats: [...cur.cats]}, done = [];
   for (const c of out.cats) {
