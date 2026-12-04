@@ -16,7 +16,7 @@ let down = false, calls = 0, depts = null;
   depts = await T.deptStatus({ MAX_MEMORY: db }); }
 const sP = http.createServer(async (q, r) => { const u = q.url.split("?")[0];
   if (q.method === "OPTIONS") return J(r, {});
-  if (u === "/health") return J(r, { ok: true, version: "max-worker-2026-12-04d", google: "linked", database: "bound" });
+  if (u === "/health") return J(r, { ok: true, version: "max-worker-2026-12-04e", google: "linked", database: "bound" });
   if (u === "/api/depts") { calls++; return down ? J(r, { error: "down" }, 500) : J(r, depts); }
   if (u.startsWith("/api/")) return J(r, {});
   const f = { "/sw.js": "sw.js", "/sealex.html": "sealex.html" }[u] || "index.html"; r.writeHead(200, { "Content-Type": f.endsWith(".js") ? "text/javascript" : "text/html" }); r.end(fs.readFileSync(path.join(dir, f))); });

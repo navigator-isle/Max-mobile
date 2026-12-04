@@ -866,6 +866,7 @@ body.dept-talking .dh-orb{animation:dhPulse 1.2s ease-in-out infinite}
 .dc-kv:last-child,.dc-line:last-child{border-bottom:0}
 .dc-tools{margin-top:0}
 .dc-panel:empty{display:none}
+.dc-fresh td.up{color:#6ff0ae}.dc-fresh td.down{color:#ff8fa5}.dc-fresh td{vertical-align:top}
 .dc-panel{margin-top:12px}
 .dept-content>.pv-sec+.pv-sec{margin-top:16px}
 .dc-panel>.pv-sec{padding:16px;border-radius:20px;border:1px solid rgba(90,200,255,.16);background:rgba(10,26,44,.6)}
@@ -6610,6 +6611,10 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    if(sub.id==='income')return dcIncome(sub,box);
    if(dep==='apps')return dcStatus('apps',sub,box);
    if(dep==='websites')return dcStatus('sites',sub,box);
+   if(sub.id==='chiefguard'){const D=sub.detail||{},R=D.rows||[],age=r=>!r.at?'never yet':r.age<1?Math.max(1,Math.round(r.age*24))+' h':Math.round(r.age)+' d';
+    box.innerHTML=dcSec('Update schedule · '+R.filter(r=>!r.ok&&!r.soft).length+' too old','<table class="pv-tbl dc-fresh"><thead><tr><th>Information</th><th>Updated</th><th>Age</th></tr></thead><tbody>'+R.map(r=>'<tr><td><b>'+dcE(r.name)+'</b><br><span class="muted small">'+dcE(r.owner)+' · '+dcE(r.src||'')+'</span></td><td class="small">'+dcE(r.every)+'</td><td class="'+(r.ok?'up':r.soft?'muted':'down')+'">'+age(r)+(r.ok?'':' ⚠')+'<br><span class="muted small">max '+(r.max<1?Math.round(r.max*24)+' h':r.max+' d')+'</span></td></tr>').join('')+'</tbody></table><p class="dept-note">Too old → the Repair job refreshes rates, inflation/BSP and SeaLex by itself at 12 pm; the rest goes to the Chief Guard register.</p>')+
+     ((D.log||[]).length?dcSec('Repair job',(D.log||[]).map(l=>'<div class="dc-kv"><span>'+dcE(new Date(l.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</span><b>'+dcE((l.did||[]).join('; ')||'everything fresh')+'</b></div>').join('')):'')+
+     dcSec('Register',dcInfo(sub));return}
    if(dep==='sealex'){const U=(sub.detail||{}).updates||[];box.innerHTML=dcSec('Latest from this desk · '+U.length,U.length?'<div class="dc-list">'+U.map(u=>'<div class="dc-ev"><span class="dc-t">'+dcE(u.date)+'</span><div><b>'+dcE(u.title)+'</b>'+(u.lead?'<small>'+dcE(u.lead.slice(0,220))+'</small>':'')+(u.src&&/^https:\/\//.test(u.src[1]||'')?'<small><a href="'+dcE(u.src[1])+'" target="_blank" rel="noopener">'+dcE(u.src[0])+(u.official?' (official)':'')+'</a></small>':'')+'</div></div>').join('')+'</div>':'<p class="dept-note">Nothing found yet.</p>')+dcSec('Desk',dcInfo(sub));return}
    box.innerHTML=dcSec('',dcInfo(sub));
   }catch(e){dcFail(box,e)}}

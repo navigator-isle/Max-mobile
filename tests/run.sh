@@ -80,6 +80,7 @@ run "Phone: Prices icon and price comparison screen" tests/e2e53.mjs "$PWD/index
 run "Phone: SeaLex inside Max" tests/e2e54.mjs "$PWD/index.html"
 run "Phone: departments" tests/e2e56.mjs "$PWD/index.html" "$TMP/worker.mjs"
 run "System department (server)" tests/test-worker54.mjs "$TMP/worker.mjs"
+run "Information schedule (server)" tests/test-worker55.mjs "$TMP/worker.mjs"
 run "Advertising department (server)" tests/test-worker53.mjs "$TMP/worker.mjs"
 run "Websites department and Mark's to-dos (server)" tests/test-worker52.mjs "$TMP/worker.mjs"
 run "Apps department (server)" tests/test-worker51.mjs "$TMP/worker.mjs"
