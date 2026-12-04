@@ -5096,14 +5096,14 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  const perMonth=i=>100000*(+i.rateNum||0)/100*(TAXF[i.tax]||.8)/12;
  // ₱100,000 split by the plan weights, each part grown by its book's result
  function paperAlloc(d){
-  if(Array.isArray(d.cats)&&d.cats.length){const st=+d.startPhp||250000,parts=d.cats.map(c=>({key:c.key,label:CATC[c.key]?.label||c.name,full:c.name,color:CATC[c.key]?.color||'#7cc4ff',w:c.startPhp/st,start:c.startPhp,now:c.php,pct:+c.pct||0,open:(d.books||[]).filter(b=>b.cat===c.key).reduce((s,b)=>s+(b.positions||[]).length,0)}));
+  if(Array.isArray(d.cats)&&d.cats.length){const st=+d.startPhp||300000,parts=d.cats.map(c=>({key:c.key,label:CATC[c.key]?.label||c.name,full:c.name,color:CATC[c.key]?.color||'#7cc4ff',w:c.startPhp/st,start:c.startPhp,now:c.php,pct:+c.pct||0,open:(d.books||[]).filter(b=>b.cat===c.key).reduce((s,b)=>s+(b.positions||[]).length,0)}));
    return {parts,total:d.totalPhp??parts.reduce((s,p)=>s+p.now,0),pct:+d.combinedSince||0,start:st}}
   const plan=d.plan||{},parts=Object.entries(plan).map(([k,w])=>{const b=(d.books||[]).find(x=>x.key===k)||{};const start=b.startPhp||100000*w,now=b.valuePhp??start*(1+(+(b.sinceNow??b.since)||0)/100);return {key:k,label:PART[k]?.label||b.name||k,color:PART[k]?.color||'#7cc4ff',w,start,now,pct:+(b.sinceNow??b.since)||0,open:(b.positions||[]).length,note:b.note}});
   const total=d.totalPhp??parts.reduce((s,p)=>s+p.now,0);return {parts,total,pct:(total/(d.startPhp||100000)-1)*100,start:d.startPhp||100000}}
  const allocBar=parts=>'<div class="alloc-bar">'+parts.map(p=>'<span style="width:'+(p.w*100).toFixed(1)+'%;background:'+p.color+'" title="'+dashE(p.label)+'"></span>').join('')+'</div>';
  // the rate lists: % a year and what ₱100,000 earns a month after tax, highest first
  function rateGroups(g){
-  const cat=k=>((g.cats||[]).find(c=>c.key===k)?.items||[]),pr=cat('promos').filter(i=>+i.rateNum>0).map(i=>({...i,promo:true}));
+  const cat=k=>((g.cats||[]).find(c=>c.key===k)?.items||[]),pr=cat('promos').filter(i=>+i.rateNum>0&&!(/^\d{4}-\d\d-\d\d$/.test(i.ends||'')&&i.ends<new Date(Date.now()+288e5).toISOString().slice(0,10))).map(i=>({...i,promo:true}));
   const gov=cat('government').filter(i=>/mp2|sss|pag-ibig/i.test(i.name)),bonds=cat('government').filter(i=>!/mp2|sss|pag-ibig/i.test(i.name));
   const sort=a=>[...a].sort((x,y)=>(+y.rateNum||0)-(+x.rateNum||0));
   return [{key:'gov',title:'MP2, SSS & Pag-IBIG',sub:'tax-free · government',items:sort(gov)},
