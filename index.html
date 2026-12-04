@@ -774,6 +774,99 @@ details.dept-more{margin-top:10px}details.dept-more>summary{cursor:pointer;color
 .dept-kv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:.84rem;line-height:1.35}
 .dept-kv:last-child{border-bottom:0}.dept-kv span:first-child{color:#9fb4c8;flex:0 0 42%}.dept-kv span:last-child{text-align:right;flex:1;min-width:0;color:#e8f3ff}
 
+
+/* ---- department screens v3 (4 Dec 2026, Mark): fixed order, one spacing scale (4·8·12·16·24), no per-part status ---- */
+.dept-rail{top:calc(64px + env(safe-area-inset-top,0px));transform:none;gap:12px}
+.dept-rail button{width:64px;height:64px;padding:0;justify-content:center;gap:5px;border-radius:20px}
+.dept-rail button .dept-svg{width:24px;height:24px}
+.dept-rail button span.dept-lbl{font-size:.52rem;letter-spacing:.06em;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dept-rail button .dept-dot{top:7px;right:7px;width:7px;height:7px}
+body.on-dept .topbar{display:none}
+body.on-dept .mini-max{display:none}
+body.on-dept.dept-talking .mini-max{display:flex;position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));top:auto;margin:0;z-index:40;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+#deptScreen.dept{padding:0 0 96px}
+.dh-bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:8px 0 16px;position:sticky;top:0;z-index:15;background:linear-gradient(#07111d 75%,rgba(7,17,29,0))}
+.dh-back{justify-self:start;display:inline-flex;align-items:center;gap:4px;height:40px;max-width:100%;padding:0 12px 0 8px;border-radius:20px;border:1px solid rgba(90,200,255,.22);background:rgba(16,40,62,.7);color:#cfe8ff;font:inherit;font-size:.8rem;cursor:pointer}
+.dh-back span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh-title{text-align:center;min-width:0;max-width:56vw}
+.dh-title h1{margin:0;font-size:1.2rem;font-weight:700;letter-spacing:.01em;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dh-title p{margin:2px 0 0;font-size:.72rem;color:#8fa6bc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dh-talk{justify-self:end;width:44px;height:44px;border-radius:50%;border:1px solid rgba(90,220,255,.4);background:radial-gradient(circle,rgba(56,214,255,.15),rgba(7,17,29,.2) 70%);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.dh-orb{width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e9fbff 0,#7fdcff 30%,#1f8fc9 65%,#0b3c60 100%);box-shadow:0 0 14px rgba(80,210,255,.65)}
+body.dept-talking .dh-orb{animation:dhPulse 1.2s ease-in-out infinite}
+@keyframes dhPulse{50%{transform:scale(1.15);box-shadow:0 0 22px rgba(80,230,255,.9)}}
+/* sub-department row: small icons, no status */
+.dept-icons{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;margin:0 -16px;padding:0 16px 4px;scrollbar-width:none}
+.dept-icons::-webkit-scrollbar{display:none}
+.dept-icons button{flex:0 0 64px;width:64px;padding:0;gap:6px}
+.dept-icons .ic{width:48px;height:48px;border-radius:16px;transition:border-color .15s,box-shadow .15s}
+.dept-icons button.on .ic{border-color:#5fd8ff;box-shadow:0 0 0 1px #5fd8ff,0 6px 18px rgba(56,190,255,.3);color:#e9fbff}
+.dept-icons button.on .lbl{color:#e9fbff;font-weight:600}
+.dept-icons span.lbl{font-size:.64rem;color:#a9c3d8;max-width:64px}
+.dept-icons .dept-dot{display:none}
+.dept-icons.fit{display:grid;overflow:visible;margin:0;padding:0 0 4px}
+.dept-icons.fit button{width:auto;flex:none}
+/* search + menu */
+.dh-search{display:flex;gap:8px;margin:16px 0 0}
+.dh-search label{flex:1;display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:22px;border:1px solid rgba(90,200,255,.2);background:rgba(12,30,48,.7);color:#8fa6bc}
+.dh-search input{flex:1;min-width:0;border:0;background:none;color:#e8f3ff;font:inherit;font-size:.9rem;outline:none}
+.dh-menu-btn{flex:none;width:44px;height:44px;border-radius:22px;border:1px solid rgba(90,200,255,.2);background:rgba(12,30,48,.7);color:#cfe8ff;font-size:1.2rem;cursor:pointer}
+.dh-menu{margin:8px 0 0;padding:8px;border-radius:16px;border:1px solid rgba(90,200,255,.2);background:#0b1b2c;display:flex;flex-direction:column;gap:4px}
+.dh-menu[hidden]{display:none}
+.dh-menu button{text-align:left;height:44px;padding:0 12px;border-radius:12px;border:0;background:none;color:#e8f3ff;font:inherit;font-size:.88rem;cursor:pointer}
+.dh-menu button:hover{background:rgba(56,214,255,.08)}
+/* main summary */
+.dh-main{margin:16px 0 0;padding:16px;border-radius:24px;border:1px solid rgba(90,200,255,.22);background:radial-gradient(120% 140% at 0% 0%,rgba(40,120,170,.35),rgba(10,26,44,.75) 60%)}
+.dh-main-top{display:flex;align-items:center;gap:12px}
+.dh-main-top .ic{width:48px;height:48px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:rgba(56,214,255,.12);border:1px solid rgba(56,214,255,.35);color:#8fe1ff;flex:none}
+.dh-main-top .ic .dept-svg{width:26px;height:26px}
+.dh-main-top b{display:block;font-size:1rem;line-height:1.3}
+.dh-main-top small{display:block;font-size:.72rem;color:#8fa6bc;margin-top:2px}
+.dh-main.l-green .dh-state{color:#6ff0ae}.dh-main.l-amber .dh-state{color:#ffd27a}.dh-main.l-red .dh-state{color:#ff8fa5}.dh-main.l-grey .dh-state{color:#c3d2df}
+.dh-main.l-green,.dh-main.l-amber,.dh-main.l-red,.dh-main.l-grey{background-color:transparent}
+.dh-lead{margin:12px 0 0;font-size:.92rem;line-height:1.45;color:#e8f3ff}
+.dh-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;margin:16px 0 0}
+.dh-stat{min-width:0;padding:12px;border-radius:16px;background:rgba(7,17,29,.45);border:1px solid rgba(255,255,255,.06)}
+.dh-stat b{display:block;font-size:1.05rem;font-weight:700;color:#e9fbff;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dh-stat i{display:block;font-style:normal;font-size:.72rem;color:#b9d0e4;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dh-stat span{display:block;margin-top:4px;font-size:.66rem;letter-spacing:.04em;color:#8fa6bc;text-transform:uppercase}
+.dh-open{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:44px;margin:16px 0 0;border-radius:14px;border:0;background:linear-gradient(160deg,#4fdcf5,#2aa7d8);color:#04121f;font:inherit;font-weight:700;font-size:.9rem;cursor:pointer}
+/* sections */
+.dept-sec{margin:24px 4px 8px;font-size:.7rem;letter-spacing:.1em}
+.dept-box{border-radius:20px;padding:0 16px}
+.dept-box.warn .dept-row{align-items:center}
+.dept-box.warn .dept-row .dept-dot{display:none}
+.dept-box.warn .dept-row::before{content:"!";flex:none;width:22px;height:22px;border-radius:50%;background:rgba(245,184,61,.2);color:#ffd27a;font-weight:800;font-size:.78rem;display:flex;align-items:center;justify-content:center}
+.dept-ov{padding:12px 0;align-items:center}
+.dept-ov .ic{width:36px;height:36px;border-radius:12px}
+.dept-ov .tx b{font-size:.9rem}
+.dept-ov .tx p{font-size:.78rem}
+.dept-ov .st{display:none!important}
+.dept-ov::after{content:"";flex:none;width:8px;height:8px;border-right:2px solid #5f7f9b;border-top:2px solid #5f7f9b;transform:rotate(45deg);margin-right:4px}
+.dh-results .dept-ov::after{display:none}
+.dh-hide{display:none!important}
+/* Library parts inside the vault: same layout as the department windows */
+.lib-talk{display:none}
+body.on-lib .topbar{display:none}
+body.on-lib .mini-max{display:none}
+body.on-lib.dept-talking .mini-max{display:flex;position:fixed;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom,0px));top:auto;margin:0;z-index:40;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+body.on-lib #notesScreen .notes-top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;padding:8px 0 16px}
+body.on-lib #notesHome{justify-self:start;height:40px;border-radius:20px;padding:0 12px 0 10px;font-size:.8rem}
+body.on-lib #notesScreen .notes-title{text-align:center;max-width:56vw}
+body.on-lib #notesScreen .notes-title h1{font-size:1.2rem;margin:0}
+body.on-lib #notesScreen .notes-title p{font-size:.72rem;margin:2px 0 0}
+body.on-lib .lib-talk{display:flex;justify-self:end}
+body.on-lib #libRow{margin-bottom:0}
+.lib-sr{margin:16px 0 8px}
+.lib-sr .search-box{flex:1;margin:0;height:44px;min-height:44px;border-radius:22px}
+.lib-sr #vaultMoreBtn{flex:none;width:44px;height:44px;border-radius:22px}
+body.on-lib #vaultTrash{padding:0 0 8px}
+body.on-lib #notesScreen{padding-top:0}
+body.on-lib #notesScreen.vault .vault-head{margin:0}
+.lib-sr .search-box span{font-size:1.15rem}
+.lib-sr .search-box input{font-size:.9rem}
+
+.dept-actions .pill{min-height:40px}
 </style>
 <script>if(/\.github\.io$/.test(location.hostname))document.getElementById('movedNote').hidden=false;</script>
 <script>
@@ -892,9 +985,10 @@ details.dept-more{margin-top:10px}details.dept-more>summary{cursor:pointer;color
     <div id="dashFullBody" class="dash-full-body"></div>
   </div>
   <main id="deptScreen" class="section-screen dept">
-    <div class="notes-header sea-head">
-      <button id="deptBack" class="home-btn" aria-label="Back"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg><span id="deptBackLbl">Home</span></button>
-      <div class="notes-title"><h1 id="deptTitle">Department</h1><p id="deptSub">Max</p></div>
+    <div class="dh-bar">
+      <button id="deptBack" class="dh-back" aria-label="Back"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg><span id="deptBackLbl">Home</span></button>
+      <div class="dh-title"><h1 id="deptTitle">Department</h1><p id="deptSub">Max</p></div>
+      <button id="deptTalk" class="dh-talk" aria-label="Talk to Max"><span class="dh-orb"></span></button>
     </div>
     <div id="deptBody"></div>
   </main>
@@ -961,6 +1055,7 @@ details.dept-more{margin-top:10px}details.dept-more>summary{cursor:pointer;color
       <button id="notesHome" class="home-btn" aria-label="Home"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>Home</span></button>
       <div class="notes-title"><h1>My notes</h1><p id="notesCount">Max checks these first</p></div>
       <button id="vaultMoreBtn" class="menu-btn" title="More" aria-label="More notes actions" aria-expanded="false">⋯</button>
+      <button id="libTalk" class="dh-talk lib-talk" aria-label="Talk to Max"><span class="dh-orb"></span></button>
     </div>
     <div id="vaultMore" class="vault-more notes-menu" hidden>
       <button id="newFolder" class="pill">New folder</button>
@@ -971,11 +1066,13 @@ details.dept-more{margin-top:10px}details.dept-more>summary{cursor:pointer;color
       <button id="offlineBrainBtn" class="pill">Offline brain</button>
       <button id="maxBrainBtn" class="pill">Max’s brain (study)</button>
       <button id="importVault" class="pill">Import Obsidian vault</button>
+      <button id="vaultTrashBtn" class="pill">Trash</button>
       <button id="exportVault" class="pill">Export vault for Obsidian</button>
       <button id="exportAll" class="pill">Export all as one file</button>
       <button id="restoreBackup" class="pill">Restore from a Max backup</button>
       <button id="codeBackupBtn" class="pill">Download all of Max’s code</button>
     </div>
+    <div id="vaultTrash" class="dept" hidden></div>
     <label class="search-box"><span aria-hidden="true">⌕</span><input id="notesSearch" placeholder="Search notes…" aria-label="Search notes"></label>
     <div id="organizeBanner" class="banner" hidden></div>
     <div id="savedBanner" class="saved-banner" role="status" aria-live="polite" hidden></div>
@@ -1669,7 +1766,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   if(!['home','notes','editor','research','projects','display','crew','shop','sealex','dept'].includes(name))name='home';
   screen=name;
   ['homeScreen','notesScreen','editorScreen','researchScreen','projectsScreen','displayScreen','crewScreen','shopScreen','sealexScreen','deptScreen'].forEach(id=>$(id).classList.toggle('active',id===name+'Screen'));
-  document.body.classList.toggle('on-home',name==='home');
+  document.body.classList.toggle('on-home',name==='home');document.body.classList.toggle('on-dept',name==='dept');if(name!=='dept')document.body.classList.remove('dept-talking');
   document.body.classList.toggle('vault-mode',name==='notes'||name==='editor');
   $('miniMax').hidden=name==='home';
   if(name==='notes'){renderList();syncNotes()}
@@ -6322,8 +6419,8 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   deptRails();if(screen==='dept')deptRender();
  }
  function deptShow(id,sub){deptOpen=id;deptSubOpen=sub||null;setSection('dept');deptRender();if(!deptData||Date.now()-(deptData.at||0)>10*60e3)deptRefresh()}
- function libOpen(part){libPart=part;setSection('notes');$('notesScreen').dataset.lib=part;{const l=document.querySelector('#notesHome span');if(l)l.textContent='Library'}const h=document.querySelector('#notesScreen .notes-title h1');if(h)h.textContent={research:'Research',notes:'Notes',journal:'Journal',todo:'To-do'}[part]||'My notes';try{setHub(part==='journal'||part==='todo'?part:'notes')}catch(_q){maxQuiet(_q,'libOpen')}renderList()}
- function libClose(){libPart='';delete $('notesScreen').dataset.lib;{const l=document.querySelector('#notesHome span');if(l)l.textContent='Home'}const h=document.querySelector('#notesScreen .notes-title h1');if(h)h.textContent='My notes'}
+ function libOpen(part){libPart=part;setSection('notes');libChrome(true);$('notesScreen').dataset.lib=part;{const l=document.querySelector('#notesHome span');if(l)l.textContent='Library'}const h=document.querySelector('#notesScreen .notes-title h1');if(h)h.textContent={research:'Research',notes:'Notes',journal:'Journal',todo:'To-do'}[part]||'My notes';try{setHub(part==='journal'||part==='todo'?part:'notes')}catch(_q){maxQuiet(_q,'libOpen')}renderList()}
+ function libClose(){libChrome(false);libPart='';delete $('notesScreen').dataset.lib;{const l=document.querySelector('#notesHome span');if(l)l.textContent='Home'}const h=document.querySelector('#notesScreen .notes-title h1');if(h)h.textContent='My notes'}
  function deptOpenLink(o){
   if(!o)return;
   if(o.startsWith('notes:')){libOpen(o.slice(6));return}
@@ -6340,48 +6437,90 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  function deptRows(lines,dots){const box=deptEl('div','dept-box'+(dots==='warn'?' warn':''));for(const l of lines){const r=deptEl('div','dept-row');if(dots)r.append(deptEl('span','dept-dot l-'+(dots==='warn'?'amber':dots)));r.append(deptEl('span',null,plainLine(l)));box.append(r)}return box}
  function deptKV(lines){const box=deptEl('div','dept-box');for(const l0 of lines){const l=plainLine(l0).replace(/^\s+/,''),m=/^([^:—]{2,40}?)(?::| — )\s*(.+)$/.exec(l);const r=deptEl('div',m?'dept-kv':'dept-row');if(m)r.append(deptEl('span',null,m[1]),deptEl('span',null,m[2]));else r.append(deptEl('span',null,l));box.append(r)}return box}
  function deptActions(list,body){if(!list.length)return;const a=deptEl('div','dept-actions');for(const x of list){const b=deptEl('button','pill',x.label);b.onclick=async()=>{b.disabled=true;try{const res=await postJson(x.path,x.body,30000);b.textContent=res.r.ok?'Done':((res.data&&res.data.error)||'Failed')}catch(e){b.textContent=e.message}await deptRefresh()};a.append(b)}body.append(a)}
- function deptGlance(list,body,openFn){
-  const g=deptEl('div','dept-icons');
-  for(const s of list){const c=deptEl('button',s.later?'later':'');c.dataset.sub=s.id;c.append(deptIc(s.id,'ic'),deptEl('span','lbl',s.name),deptEl('span','dept-dot l-'+s.light));c.onclick=()=>openFn(s);g.append(c)}
-  body.append(g,deptEl('div','dept-sec','At a glance'));const box=deptEl('div','dept-box');
-  for(const s of list){const r=deptEl('div','dept-ov');r.style.cursor='pointer';r.onclick=()=>openFn(s);r.append(deptIc(s.id,'ic'));const tx=deptEl('div','tx'),b=deptEl('b'),st=deptEl('span','st');st.append(deptEl('span','dept-dot l-'+s.light),deptEl('span',null,s.later?'Later':LIGHT_WORD[s.light]));b.append(deptEl('span',null,s.name),st);tx.append(b);
+ // ---- department screen v3 (4 Dec 2026, Mark): header · sub-department row · search · main summary · needs attention · at a glance
+ function deptIconRow(list,body,activeId,openFn){const g=deptEl('div','dept-icons'+(list.length<=5?' fit':''));if(list.length<=5)g.style.gridTemplateColumns='repeat(5,minmax(0,1fr))';for(const s of list){const c=deptEl('button',(s.later?'later ':'')+(s.id===activeId?'on':''));c.dataset.sub=s.id;c.setAttribute('aria-label',s.name);c.append(deptIc(s.id,'ic'),deptEl('span','lbl',s.name));c.onclick=()=>openFn(s);g.append(c)}body.append(g)}
+ function deptGlance(list,body,openFn,title){
+  body.append(deptEl('div','dept-sec',title||'At a glance'));const box=deptEl('div','dept-box');
+  for(const s of list){const r=deptEl('div','dept-ov');r.style.cursor='pointer';r.onclick=()=>openFn(s);r.append(deptIc(s.id,'ic'));const tx=deptEl('div','tx'),b=deptEl('b');b.append(deptEl('span',null,s.name));tx.append(b);
    const lines=[s.summary||(s.later?'Later':s.info[0]||'')].concat(s.problems.length?['⚠ '+s.problems[0].replace(/^[^:]*:\s*/,'')]:[]);for(const l of lines.filter(Boolean).slice(0,2))tx.append(deptEl('p',null,plainLine(l)));r.append(tx);box.append(r)}
   body.append(box)}
+ function deptStats(list){const st=deptEl('div','dh-stats');for(const s of list.slice(0,3)){const k=s.stat||[String(s.summary||(s.later?'Later':'—')).split(' · ')[0],''];const t=deptEl('div','dh-stat');t.append(deptEl('b',null,k[0]),deptEl('i',null,k[1]||''),deptEl('span',null,s.name));st.append(t)}return st}
+ function deptSearchBar(body,rest,items,menu,place,extra){
+  const row=deptEl('div','dh-search'),lab=deptEl('label');lab.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
+  const inp=deptEl('input');inp.type='search';inp.id='deptSearch';inp.placeholder=place;inp.setAttribute('aria-label',place);lab.append(inp);row.append(lab);
+  const mb=deptEl('button','dh-menu-btn','⋯');mb.setAttribute('aria-label','More');mb.id='deptMenuBtn';row.append(mb);
+  const m=deptEl('div','dh-menu');m.hidden=true;m.id='deptMenu';for(const [lbl,fn] of menu){const x=deptEl('button',null,lbl);x.onclick=()=>{m.hidden=true;fn(x)};m.append(x)}mb.onclick=()=>{m.hidden=!m.hidden};
+  const res=deptEl('div','dh-results');body.append(row,m,res);
+  inp.oninput=()=>{const q=inp.value.trim().toLowerCase();res.replaceChildren();rest.classList.toggle('dh-hide',!!q);if(!q)return;const w=q.split(/\s+/);
+   const hits=items.filter(it=>w.every(x=>(it.title+' '+it.line).toLowerCase().includes(x))).slice(0,12);
+   res.append(deptEl('div','dept-sec',hits.length?'Found '+hits.length+(hits.length===12?'+':''):'Nothing found here'));
+   const box=deptEl('div','dept-box');for(const it of hits){const r=deptEl('div','dept-ov');r.style.cursor='pointer';r.onclick=it.open;r.append(deptIc(it.icon,'ic'));const tx=deptEl('div','tx');tx.append(deptEl('b',null,it.title),deptEl('p',null,plainLine(it.line)));r.append(tx);box.append(r)}
+   if(extra){const r=deptEl('div','dept-ov');r.style.cursor='pointer';r.onclick=()=>extra(inp.value.trim());r.append(deptIc('notes','ic'));const tx=deptEl('div','tx');tx.append(deptEl('b',null,'Search all notes for “'+inp.value.trim()+'”'),deptEl('p',null,'Opens the Library vault'));r.append(tx);box.append(r)}
+   if(box.childNodes.length)res.append(box)}}
  function deptRender(){
   const meta=DEPTS0.find(x=>x[0]===deptOpen)||DEPTS0[0],d=deptFind(meta[0]),body=$('deptBody');body.replaceChildren();
   const subs=deptSubs(meta[0]),{sub,parent}=deptLocate(subs,deptSubOpen);
-  $('deptBackLbl').textContent=parent?parent.name:sub?meta[1]:'Home';$('deptTitle').textContent=sub?sub.name:meta[1];$('deptSub').textContent=parent?meta[1]+' › '+parent.name:sub?meta[1]:'Manager: '+meta[2];
-  const checked=d&&deptData?'checked '+new Date(deptData.at).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'not checked yet';
+  $('deptBackLbl').textContent=parent?parent.name.replace(/^Virtual /,''):sub?meta[1]:'Home';$('deptTitle').textContent=sub?sub.name:meta[1];$('deptSub').textContent=parent?meta[1]+' › '+parent.name:sub?meta[1]:'Manager: '+meta[2];
+  const checked=d&&deptData?'Checked '+new Date(deptData.at).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Not checked yet';
+  const go=s=>{if(meta[0]==='library'&&['research','notes','journal','todo'].includes(s.id)){libOpen(s.id);return}deptSubOpen=s.id;deptRender();try{$('deptScreen').scrollTop=0;window.scrollTo(0,0)}catch(_q){maxQuiet(_q,'deptGo')}};
+  const items=[];for(const s of subs)for(const x of [s,...(s.parts||[])]){const o=()=>{deptSubOpen=x.id;deptRender()};items.push({icon:x.id,title:x.name,line:x.summary||'',open:meta[0]==='library'&&x===s?()=>go(s):o});for(const l of x.info||[])items.push({icon:x.id,title:x.name,line:l,open:meta[0]==='library'&&x===s?()=>go(s):o})}
+  const checkNow=async b=>{const t=$('deptMenuBtn');if(t)t.textContent='…';await deptRefresh()};
+  const guard=()=>{deptGuardOpen=!deptGuardOpen;deptRender()};
+  const menu=[['Check now',checkNow],['Guard checks'+(deptGuardOpen?' (hide)':''),guard]];
+  const libSearch=meta[0]==='library'?q=>{libOpen('');libClose();setTimeout(()=>{try{const i=$('notesSearch');i.value=q;i.dispatchEvent(new Event('input'));i.focus()}catch(_q){maxQuiet(_q,'libSearch')}},150)}:null;
+  const rest=deptEl('div');
   if(!sub){
    const probs=(d&&d.problems)||[],light=(d&&d.light)||'grey';
-   body.append(deptHero(meta[0],meta[1],'Checked '+checked.replace(/^checked /,''),light,probs.length?probs.length+' thing'+(probs.length===1?'':'s')+' to look at':LIGHT_WORD[light]));
-   if(probs.length){body.append(deptEl('div','dept-sec','Needs your attention'),deptRows(probs.slice(0,6),'warn'))}
-   const openSub=s=>{if(meta[0]==='library'&&['research','notes','journal','todo'].includes(s.id)){libOpen(s.id);return}deptSubOpen=s.id;deptRender();try{$('deptScreen').scrollTop=0}catch(_q){maxQuiet(_q,'deptCard')}};
-   if(!subs.length)body.append(deptEl('p','dept-note','No data yet. Tap “Check now”.'));else deptGlance(subs,body,openSub);
-   if(meta[0]==='library'){
-    const a=deptEl('div','dept-actions'),sb=deptEl('button','pill pill-ok','Search the Library');sb.onclick=()=>{libOpen('');libClose();setTimeout(()=>{try{$('notesSearch').focus()}catch(_q){maxQuiet(_q,'libSearch')}},150)};
-    const st=deptEl('button','pill','Status of each part');st.onclick=()=>{deptSubOpen='research';deptRender()};a.append(sb,st);body.append(a);
-    const gone=loadAll().filter(n=>n.deleted&&(n.title||plain(n.body||'').trim())).sort((x,y)=>(y.updatedAt||0)-(x.updatedAt||0)).slice(0,10);
-    body.append(deptEl('div','dept-sec','Trash'));
-    if(!gone.length)body.append(deptEl('p','dept-note','Nothing in the Trash.'));
-    else{const box=deptEl('div','dept-box');for(const n of gone){const r=deptEl('div','dept-row'),t=deptEl('span',null,(n.title||'Untitled')+(n.category?' · '+n.category:''));t.style.flex='1';const rb=deptEl('button','pill','Restore');rb.onclick=()=>{const all=loadAll(),x=all.find(z=>z.id===n.id);if(x){x.deleted=false;x.updatedAt=Date.now();putNotes(all);try{syncNotes()}catch(_q){maxQuiet(_q,'libRestore')}}deptRender()};r.append(t,rb);box.append(r)}body.append(box)}
-   }
-   body.append(deptEl('p','dept-note','Each sub-department has an Analyst (feeds Max’s brain) and a Guard (checks for errors). They work on their own, so one failing never stops the others.'));
+   if(subs.length)deptIconRow(subs,body,null,go);
+   deptSearchBar(body,rest,items,menu,'Search '+meta[1],libSearch);
+   const main=deptEl('div','dh-main l-'+light),top=deptEl('div','dh-main-top');top.append(deptIc(meta[0],'ic'));const tt=deptEl('div');
+   tt.append(deptEl('b','dh-state',probs.length?probs.length+' thing'+(probs.length===1?'':'s')+' to look at':LIGHT_WORD[light]),deptEl('small',null,checked+' · '+subs.length+' sub-department'+(subs.length===1?'':'s')));top.append(tt);main.append(top);
+   if(subs.length)main.append(deptStats(subs.filter(s=>!s.later)));else main.append(deptEl('p','dh-lead','No data yet. Tap ⋯ › Check now.'));
+   rest.append(main);
+   if(probs.length)rest.append(deptEl('div','dept-sec','Needs your attention'),deptRows(probs.slice(0,6),'warn'));
+   if(subs.length)deptGlance(subs,rest,go);
+   if(deptGuardOpen)deptGuardList(subs,rest);
+   rest.append(deptEl('p','dept-note','Each sub-department has an Analyst (feeds Max’s brain) and a Guard (checks for errors). They work on their own, so one failing never stops the others.'));
   }else{
-   const okN=sub.checks.filter(c=>c.ok).length,bad=sub.checks.filter(c=>!c.ok);
-   body.append(deptHero(sub.id,sub.name,(sub.summary?sub.summary+' · ':'')+checked,sub.later?'grey':sub.light,bad.length?bad.length+' check'+(bad.length===1?'':'s')+' to look at':sub.later?'Later':LIGHT_WORD[sub.light]));
-   if(sub.open){const a=deptEl('div','dept-actions'),b=deptEl('button','pill pill-ok','Open '+sub.name);b.onclick=()=>deptOpenLink(sub.open);a.append(b);body.append(a)}
-   if(bad.length||(sub.actions||[]).length){body.append(deptEl('div','dept-sec','Needs your attention'));if(bad.length)body.append(deptRows(bad.map(c=>c.name+' — '+c.detail),'warn'));deptActions(sub.actions||[],body)}
-   if((sub.parts||[]).length)deptGlance(sub.parts,body,s=>{deptSubOpen=s.id;deptRender();try{$('deptScreen').scrollTop=0}catch(_q){maxQuiet(_q,'deptPart')}});
+   const bad=sub.checks.filter(c=>!c.ok),row=(parent?parent.parts:sub.parts&&sub.parts.length?sub.parts:subs);
+   deptIconRow(row,body,sub.id,s=>{if(row===subs){go(s)}else{deptSubOpen=s.id;deptRender()}});
+   deptSearchBar(body,rest,items,menu,'Search '+meta[1],libSearch);
+   const light=sub.later?'grey':sub.light,main=deptEl('div','dh-main l-'+light),top=deptEl('div','dh-main-top');top.append(deptIc(sub.id,'ic'));const tt=deptEl('div');
+   tt.append(deptEl('b','dh-state',bad.length?bad.length+' check'+(bad.length===1?'':'s')+' to look at':sub.later?'Later':LIGHT_WORD[sub.light]),deptEl('small',null,checked));top.append(tt);main.append(top);
+   if(sub.summary)main.append(deptEl('p','dh-lead',sub.summary));
+   if((sub.parts||[]).length)main.append(deptStats(sub.parts));
+   if(sub.open){const b=deptEl('button','dh-open','Open '+sub.name);b.onclick=()=>deptOpenLink(sub.open);main.append(b)}
+   rest.append(main);
+   if(bad.length||(sub.actions||[]).length){rest.append(deptEl('div','dept-sec','Needs your attention'));if(bad.length)rest.append(deptRows(bad.map(c=>c.name+' — '+c.detail),'warn'));deptActions(sub.actions||[],rest)}
+   if((sub.parts||[]).length)deptGlance(sub.parts,rest,s=>{deptSubOpen=s.id;deptRender()});
    const info=sub.info.length?sub.info:['Nothing yet'];
-   body.append(deptEl('div','dept-sec','Key facts'),deptKV(info.slice(0,5)));
-   if(info.length>5){const m=deptEl('details','dept-more');m.append(deptEl('summary',null,'More details ('+(info.length-5)+')'),deptKV(info.slice(5)));body.append(m)}
-   if(sub.checks.length){const m=deptEl('details','dept-more');m.append(deptEl('summary',null,'Guard checks — '+okN+' of '+sub.checks.length+' OK'));const box=deptEl('div','dept-box');for(const c of sub.checks){const r=deptEl('div','dept-row');r.append(deptEl('span','dept-dot l-'+(c.grey||sub.later?'grey':c.ok?'green':c.soft?'amber':'red')),deptEl('span',null,c.name+(c.detail?' — '+c.detail:'')));box.append(r)}m.append(box);body.append(m)}
-   if(meta[0]==='library'){const a=deptEl('div','dept-actions');for(const s of subs.filter(x=>x.id!==sub.id)){const b=deptEl('button','pill',s.name);b.onclick=()=>{deptSubOpen=s.id;deptRender()};a.append(b)}body.append(deptEl('div','dept-sec','Other parts'),a)}
+   rest.append(deptEl('div','dept-sec',(sub.parts||[]).length?'Key facts':'At a glance'),deptKV(info.slice(0,6)));
+   if(info.length>6){const m=deptEl('details','dept-more');m.append(deptEl('summary',null,'More details ('+(info.length-6)+')'),deptKV(info.slice(6)));rest.append(m)}
+   if(deptGuardOpen)deptGuardList([sub],rest);
   }
-  const a2=deptEl('div','dept-actions'),r=deptEl('button','pill','Check now');r.onclick=async()=>{r.disabled=true;r.textContent='Checking…';await deptRefresh();r.disabled=false;r.textContent='Check now'};a2.append(r);body.append(a2);
+  body.append(rest);
  }
- $('deptBack').onclick=()=>{if(deptSubOpen){const {parent}=deptLocate(deptSubs(deptOpen),deptSubOpen);deptSubOpen=parent?parent.id:null;deptRender()}else setSection('home')};
+ // Library Trash: inside the vault, under the ⋯ menu (4 Dec 2026, Mark)
+ function vaultTrashRender(){const box=$('vaultTrash');box.replaceChildren();if(box.hidden)return;
+  const gone=loadAll().filter(n=>n.deleted&&(n.title||plain(n.body||'').trim())).sort((x,y)=>(y.updatedAt||0)-(x.updatedAt||0)).slice(0,20);
+  const head=deptEl('div','dept-sec','Trash · '+gone.length);box.append(head);
+  if(!gone.length){box.append(deptEl('p','dept-note','Nothing in the Trash.'));}
+  else{const b=deptEl('div','dept-box');for(const n of gone){const r=deptEl('div','dept-row'),t=deptEl('span',null,(n.title||'Untitled')+(n.category?' · '+n.category:''));t.style.flex='1';const rb=deptEl('button','pill','Restore');rb.onclick=()=>{const all=loadAll(),x=all.find(z=>z.id===n.id);if(x){x.deleted=false;x.updatedAt=Date.now();putNotes(all);try{syncNotes()}catch(_q){maxQuiet(_q,'libRestore')}}vaultTrashRender();try{renderList()}catch(_q){maxQuiet(_q,'libRestoreList')}};r.append(t,rb);b.append(r)}box.append(b)}
+  const c=deptEl('button','pill','Close Trash');c.style.marginTop='12px';c.onclick=()=>{box.hidden=true;vaultTrashRender()};box.append(c)}
+ $('vaultTrashBtn').onclick=()=>{$('vaultMore').hidden=true;$('vaultTrash').hidden=!$('vaultTrash').hidden;vaultTrashRender()};
+ // Library parts (Research, Notes, Journal, To-do) use the same layout as every department window
+ function libChrome(on){const scr=$('notesScreen'),head=scr.querySelector('.notes-top'),lab=scr.querySelector('label.search-box'),mb=$('vaultMoreBtn'),vm=$('vaultMore'),vt=$('vaultTrash');
+  document.body.classList.toggle('on-lib',on);if(!on)document.body.classList.remove('dept-talking');
+  const old=$('libRow');if(old)old.remove();let sr=$('libSearchRow');
+  if(on){const tmp=deptEl('div');deptIconRow(deptSubs('library').length?deptSubs('library'):[{id:'research',name:'Research'},{id:'notes',name:'Notes'},{id:'journal',name:'Journal'},{id:'todo',name:'To-do'},{id:'books',name:'Books',later:true}],tmp,libPart,x=>{if(['research','notes','journal','todo'].includes(x.id))libOpen(x.id);else{libClose();deptShow('library',x.id)}});
+   const row=tmp.firstChild;row.id='libRow';head.after(row);
+   if(!sr){sr=deptEl('div','dh-search lib-sr');sr.id='libSearchRow'}row.after(sr);sr.hidden=false;sr.append(lab,mb);sr.after(vm);vm.after(vt)}
+  else if(sr){sr.before(lab);head.insertBefore(mb,$('libTalk'));head.after(vm);vm.after(vt);sr.hidden=true}}
+ $('libTalk').onclick=()=>{document.body.classList.add('dept-talking');try{orbTap()}catch(_q){maxQuiet(_q,'libTalk')}};
+ let deptGuardOpen=false;
+ function deptGuardList(list,body){body.append(deptEl('div','dept-sec','Guard checks'));const box=deptEl('div','dept-box');for(const s of list)for(const c of s.checks||[]){const r=deptEl('div','dept-row');r.append(deptEl('span','dept-dot l-'+(c.grey||s.later?'grey':c.ok?'green':c.soft?'amber':'red')),deptEl('span',null,(list.length>1?s.name+': ':'')+c.name+(c.detail?' — '+c.detail:'')));box.append(r)}if(!box.childNodes.length)box.append(deptEl('div','dept-row','No checks yet'));body.append(box)}
+ $('deptTalk').onclick=()=>{document.body.classList.add('dept-talking');try{orbTap()}catch(_q){maxQuiet(_q,'deptTalk')}};
+ $('deptBack').onclick=()=>{deptGuardOpen=false;if(deptSubOpen){const {parent}=deptLocate(deptSubs(deptOpen),deptSubOpen);deptSubOpen=parent?parent.id:null;deptRender()}else setSection('home')};
  deptRails();setTimeout(()=>{if(apiBase()||workerBase())deptRefresh()},4000);
 
  $('seaHome').onclick=()=>setSection('home');

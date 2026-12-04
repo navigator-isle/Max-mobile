@@ -290,7 +290,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-03b";
+const WORKER_VERSION = "max-worker-2026-12-04a";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3673,10 +3673,37 @@ function deptSummary(d, s, ctx) {
   } catch {}
   return "";
 }
+// big number + caption for the main summary tiles (4 Dec 2026)
+function deptStat(d, s, ctx) {
+  const peso = v => v >= 1e6 ? "₱" + (v / 1e6).toFixed(2) + "M" : v >= 1e4 ? "₱" + (v / 1e3).toFixed(1).replace(/\.0$/, "") + "k" : "₱" + Math.round(v).toLocaleString("en-US"), pct = v => (v >= 0 ? "+" : "") + v.toFixed(1) + "%", now = ctx.now;
+  try {
+    if (s.later) return ["Later", "not started"];
+    if (d === "library") { const list = (ctx.notes || []).filter(n => libSubOf(n) === s.id);
+      if (s.id === "todo") { const t = list.find(n => n.title === "To-do list"), open = (libPlain(t?.body || "").match(/☐/g) || []).length; return [String(open), "to do"]; }
+      return [String(list.length), list.length === 1 ? "note" : "notes"]; }
+    if (s.id === "fund") { const st = PAPER_START + 50000 + Object.keys(VBOOK).length * 100000, v = (ctx.ptot?.total ?? PAPER_START) + (ctx.scalp?.total ?? 50000) + (ctx.invest?.total ?? Object.keys(VBOOK).length * 100000); return [peso(v), pct((v / st - 1) * 100) + " overall"]; }
+    if (s.id === "moderate") { const v = ctx.ptot?.total ?? PAPER_START; return [peso(v), pct((v / PAPER_START - 1) * 100)]; }
+    if (s.id === "risk") { const v = ctx.scalp?.total ?? 50000; return [peso(v), pct((v / 50000 - 1) * 100)]; }
+    if (s.id === "vinvest") { const n = Object.keys(VBOOK).length, v = ctx.invest?.total ?? n * 100000; return [peso(v), pct((v / (n * 100000) - 1) * 100)]; }
+    if (s.id === "investments") return [String((ctx.guide?.cats || []).length), "rate lists"];
+    if (s.id === "income") return [String((ctx.fin_invoices || []).length), "invoices filed"];
+    if (s.id === "calendar") return [String((ctx.dates || []).length), (ctx.sec_cal_pending || []).length ? ctx.sec_cal_pending.length + " wait for your OK" : "dates collected"];
+    if (s.id === "email") return ctx.sec_email_on ? [String((ctx.sec_mail_log || []).filter(m => now - m.at < 7 * 864e5).length), "emails this week"] : ["Paused", "until you say so"];
+    if (d === "apps") { const st = (ctx.apps || {})[s.id] || {}; return [APP_STAGE_WORDS[st.stage] || "Building", "checklist " + APP_STEPS.filter(([k]) => st.steps?.[k]).length + "/" + APP_STEPS.length]; }
+    if (d === "websites") { const site = (ctx.guard?.sites || []).find(x => /hobbyisle/.test(x.url || "")); return [site ? (site.up ? "Online" : "DOWN") : "—", Number.isFinite(site?.score) ? "score " + site.score + "/100" : "not checked yet"]; }
+    if (d === "advertising") { const c = ctx.adv?.social?.counts || {}; return [String(c.pending || 0), "waiting for your OK"]; }
+    if (s.id === "chiefguard") { const r = Object.values(ctx.chief_register || {}); const h = r.filter(x => x.hard).length, w = r.length - h; return [String(h), (h === 1 ? "error" : "errors") + (w ? " · " + w + " warn." : "")]; }
+    if (s.id === "brain") { const m = ctx.meter || []; return [m.filter(x => x.status === "ok" || x.status === "idle").length + "/" + m.length, "AIs working"]; }
+    if (s.id === "backup") { const l = ctx.backup_state?.lastCheck; return [l ? String(l.notes) : "—", "notes saved"]; }
+    if (s.id === "chiefanalyst") return [ctx.digestAt ? dayAgo(ctx.digestAt, now) + "d" : "—", "since last digest"];
+    if (d === "sealex") { const r = (ctx.sx || {})[s.id]; return [r ? String(r.added) : "—", "new items"]; }
+  } catch {}
+  return null;
+}
 async function deptStatus(env) {
   const ctx = await deptCtx(env), out = {at: ctx.now, depts: []};
   for (const d of DEPT_LIST) {
-    let subs; try { subs = await DEPT_BUILD[d.id](env, ctx); for (const x of subs) { x.summary = deptSummary(d.id, x, ctx); for (const y of x.parts || []) y.summary = deptSummary(d.id, y, ctx); } } catch (e) { subs = [deptSub("error", "Department check", [dc("Check ran", false, String(e.message || e).slice(0, 120))], [], "")]; }
+    let subs; try { subs = await DEPT_BUILD[d.id](env, ctx); for (const x of subs) { x.summary = deptSummary(d.id, x, ctx); x.stat = deptStat(d.id, x, ctx); for (const y of x.parts || []) { y.summary = deptSummary(d.id, y, ctx); y.stat = deptStat(d.id, y, ctx); } } } catch (e) { subs = [deptSub("error", "Department check", [dc("Check ran", false, String(e.message || e).slice(0, 120))], [], "")]; }
     const lights = subs.filter(s => !s.later).map(s => s.light), light = lights.includes("red") ? "red" : lights.includes("amber") ? "amber" : lights.length ? "green" : "grey";
     out.depts.push({...d, light, subs, problems: subs.flatMap(s => s.problems)});
   }
