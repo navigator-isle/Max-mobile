@@ -867,6 +867,7 @@ body.dept-talking .dh-orb{animation:dhPulse 1.2s ease-in-out infinite}
 .dc-tools{margin-top:0}
 .dc-panel:empty{display:none}
 .dc-panel{margin-top:12px}
+.dept-content>.pv-sec+.pv-sec{margin-top:16px}
 .dc-panel>.pv-sec{padding:16px;border-radius:20px;border:1px solid rgba(90,200,255,.16);background:rgba(10,26,44,.6)}
 .dc-panel>.pv-sec h3{font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;color:#8fe1ff}
 
@@ -6575,7 +6576,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  }
  async function dcModerate(sub,box){box.innerHTML='<p class="dept-note">Loading open positions…</p>';let d;try{d=await loadPaper()}catch(e){try{d=JSON.parse(localStorage.getItem('max_cache_paper')||'null')}catch(_q){maxQuiet(_q,'dcPaper')}if(!d)return dcFail(box,e)}
   if(deptSubOpen!==sub.id)return;
-  box.innerHTML=(Array.isArray(d.cats)?pvPositions(d).replace('<h3>Positions and sell levels</h3>','<h3>Open positions by category</h3>'):paperHtml(d));
+  box.innerHTML=(Array.isArray(d.cats)?pvOverview(d)+pvPositions(d):paperHtml(d));   // 4 Dec 2026, Mark: the same view as the Paper trading screen, right here
   dcTools(box,[['journal','Trading journal',()=>pvJournal(d)],['strategy','Strategy',()=>pvStrategy(d)]])}
  function dcRisk(sub,box){const D=sub.detail||{},C=D.coins||[],ccy=v=>'$'+(+v).toLocaleString('en-US',{maximumFractionDigits:2});
   const open=C.filter(c=>c.pos);
