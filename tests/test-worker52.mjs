@@ -31,9 +31,12 @@ ok(hb.light === "red" && hb.info.some(x => /500 page views/.test(x)) && hb.info.
 // Mark's to-dos go into Max's To-do list (and only once)
 await db.prepare("CREATE TABLE IF NOT EXISTS max_notes (id TEXT PRIMARY KEY, title TEXT, category TEXT, tags TEXT, body TEXT, analysis TEXT, created_at INTEGER, updated_at INTEGER, deleted INTEGER DEFAULT 0)").run();
 await db.prepare("INSERT INTO max_notes VALUES ('t1','To-do list','To-do','[]','<p>☐ Buy rice (due 2026-12-05)</p>',null,1,1,0)").run();
-ok(/added 8/.test(await T.markTodosSeed(env)) && (await T.markTodosSeed(env)) === "already added", "Mark's 8 to-dos added once");
+ok(/added 8/.test(await T.markTodosSeed(env)) && /^already added/.test(await T.markTodosSeed(env)), "Mark's 8 to-dos added once");
 const td = await db.prepare("SELECT body FROM max_notes WHERE id='t1'").first();
-ok(/Buy rice/.test(td.body) && (td.body.match(/☐/g) || []).length === 9 && /MAXSOCIAL_URL/.test(td.body) && /\(due 2026-12-06\)/.test(td.body), "they are added to his own To-do list, his items kept, each with a due date");
+ok(/Buy rice/.test(td.body) && (td.body.match(/☐/g) || []).length === 7 && (td.body.match(/☑/g) || []).length === 2 && /MAXSOCIAL_URL/.test(td.body) && /\(due 2026-12-06\)/.test(td.body), "they are added to his own To-do list, his items kept, each with a due date");
+{ const e2 = { ...env, PLAY_SERVICE_ACCOUNT: "{}", FB_PAGE_ID: "1", FB_PAGE_TOKEN: "t", CF_ANALYTICS_TOKEN: "c" };
+  const r = await T.markTodosTick(e2), b = (await db.prepare("SELECT body FROM max_notes WHERE title='To-do list'").first()).body;
+  ok(/2 ticked/.test(r) && /☑ Google Play: check the PLAY_SERVICE_ACCOUNT/.test(b) && /☑ Google Play: add Quick Draft/.test(b) && /☑ All about sea: add FB_PAGE_ID/.test(b) && /☑ Hobby Isle analytics/.test(b) && /☐ Passage Planner: start the closed test/.test(b), "Max ticks a setup job himself once he can see it is done (Hobby Isle and Quick Draft were ticked when the list was added; the closed test stays for Mark)", r); }
 await T.genoDaily(env);
 const dates = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='dept_dates'").first()).value);
 ok(dates.some(d => /MAXSOCIAL_URL/.test(d.text)), "their due dates reach the Secretary's Date collector (reminders after his OK)");

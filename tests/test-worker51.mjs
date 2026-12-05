@@ -11,7 +11,8 @@ let pass = 0, fail = 0; const ok = (c, l, x = "") => { c ? pass++ : fail++; cons
 const kp = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
 const pem = "-----BEGIN PRIVATE KEY-----\n" + Buffer.from(await crypto.subtle.exportKey("pkcs8", kp.privateKey)).toString("base64") + "\n-----END PRIVATE KEY-----\n";
 const calls = { replies: [] }; let privacyUp = true;
-globalThis.fetch = async (u, o = {}) => { const url = String(u);
+const pkgsRead = new Set();
+globalThis.fetch = async (u, o = {}) => { const url = String(u); const pm = /applications\/([\w.]+)\//.exec(url) || /apps\/([\w.]+)\//.exec(url); if (pm) pkgsRead.add(pm[1]);
   if (url.includes("privacy.html")) return new Response("ok", { status: privacyUp ? 200 : 404 });
   if (url.includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "pt", expires_in: 3600 }));
   if (url.includes(":reply")) { calls.replies.push(JSON.parse(o.body)); return new Response("{}"); }
@@ -27,7 +28,7 @@ const S = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key
 ok(S.passage.privacyOk === true && S.passage.steps.privacy > 0, "privacy policy page checked and ticked on the checklist");
 ok(S.passage.reviews?.[0]?.stars === 4 && /map is slow/.test(S.passage.reviews[0].text) && /faster/.test(S.passage.reviews[0].draft), "new store review read and a reply drafted (not posted)", JSON.stringify(S.passage.reviews));
 ok(Math.abs(S.passage.crash.rate - 0.004) < 1e-9 && S.passage.crash.users === 37, "crash rate read from Android vitals", JSON.stringify(S.passage.crash));
-ok(!S.quickdraft.reviews, "Quick Draft has no Play package yet, so nothing is read for it");
+ok(pkgsRead.has("com.markjun.quickdraft") && pkgsRead.has("app.passageplanner.navigation"), "Quick Draft is read from Google Play too (package com.markjun.quickdraft, 5 Dec 2026)", [...pkgsRead].join(","));
 ok(calls.replies.length === 0, "no reply is posted by itself");
 const st = await T.deptStatus(env), ap = st.depts.find(d => d.id === "apps"), pp = ap.subs.find(x => x.id === "passage");
 ok(pp.info.some(x => /Stage: Internal test/.test(x)) && pp.info.some(x => /Release checklist: 1 of 7/.test(x)) && pp.checks.some(c => /Crash rate/.test(c.name) && c.ok), "window: stage, checklist and crash rate", JSON.stringify(pp.info.slice(0, 4)));

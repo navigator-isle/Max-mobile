@@ -294,7 +294,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-05a";
+const WORKER_VERSION = "max-worker-2026-12-05b";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3129,7 +3129,7 @@ function scalpView(S) {
 // Google Play service account (secret PLAY_SERVICE_ACCOUNT) — crash rate and store reviews, with reply drafts that wait for his OK.
 const APPS = {
   passage: {name: "Passage Planner", url: "https://passage-planner-6pm.pages.dev/", privacy: "https://passage-planner-6pm.pages.dev/privacy.html", pkg: "app.passageplanner.navigation"},
-  quickdraft: {name: "Quick Draft", url: "https://draft-calculator.github.io/Draft-Calculator/", privacy: "", pkg: ""}};
+  quickdraft: {name: "Quick Draft", url: "https://draft-calculator.github.io/Draft-Calculator/", privacy: "", pkg: "com.markjun.quickdraft"}};   // package name given by Mark, 5 Dec 2026
 const APP_STAGES = ["building", "internal", "closed", "production"], APP_STAGE_WORDS = {building: "Building", internal: "Internal test", closed: "Closed test", production: "Production"};
 const APP_STEPS = [["listing", "Store listing (name, text, pictures)"], ["privacy", "Privacy policy page live"], ["rating", "Content rating questionnaire"], ["datasafety", "Data safety form"],
   ["closed", "Closed test: 12+ testers opted in for 14 days in a row"], ["apply", "Apply for production access"], ["release", "First production release"]];
@@ -3227,7 +3227,23 @@ const MARK_TODOS = [
   ["2026-12-10", "Hobby Isle analytics: add CF_ANALYTICS_TOKEN (read-only Cloudflare token) and HOBBY_ZONE_ID to Max's server"],
   ["2026-12-10", "Email: tell Claude when Max may read and route email again (paused now)"],
   ["2026-12-10", "All about sea: add FB_PAGE_ID and FB_PAGE_TOKEN (page token that can read and manage comments) to Max's server for Facebook numbers and comments"]];
+// Max ticks Mark's setup jobs himself once he can see they are done (5 Dec 2026)
+const MARK_TODO_DONE = [[/MAXSOCIAL_URL and MAXSOCIAL_TOKEN/, e => e.MAXSOCIAL_URL && e.MAXSOCIAL_TOKEN], [/Max-Social: make a new token/, e => e.MAXSOCIAL_TOKEN && e.__socialOk],
+  [/PLAY_SERVICE_ACCOUNT secret/, e => e.PLAY_SERVICE_ACCOUNT], [/Quick Draft's package name/, e => /com\.markjun\.quickdraft/.test(String(e.PLAY_APPS || "")) || APPS.quickdraft.pkg],
+  [/CF_ANALYTICS_TOKEN/, e => e.CF_ANALYTICS_TOKEN && e.HOBBY_ZONE_ID], [/FB_PAGE_ID and FB_PAGE_TOKEN/, e => e.FB_PAGE_ID && e.FB_PAGE_TOKEN]];
+async function markTodosTick(env) {
+  const db = env.MAX_MEMORY, notes = await listNotes(db), n = notes.find(x => !x.deleted && x.title === "To-do list" && /^To-?do/i.test(x.category || ""));
+  if (!n) return "no list";
+  let socialOk = false; if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) { try { const r = await fetch(String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/api/status", {headers: {Authorization: "Bearer " + env.MAXSOCIAL_TOKEN}, signal: AbortSignal.timeout(10000)}); socialOk = r.ok; } catch {} }
+  const e = {...env, __socialOk: socialOk}; let body = String(n.body || ""), done = 0;
+  body = body.replace(/<p>☐ ([^<]*)<\/p>/g, (m, t) => { const hit = MARK_TODO_DONE.find(([re]) => re.test(t)); if (hit && hit[1](e)) { done++; return `<p>☑ ${t}</p>`; } return m; });
+  if (done) await db.prepare("UPDATE max_notes SET body = ?, updated_at = ? WHERE id = ?").bind(body, Date.now(), n.id).run();
+  return done + " ticked";
+}
 async function markTodosSeed(env) {
+  const r = await markTodosAdd(env); let t = ""; try { t = await markTodosTick(env); } catch {} return r + "; " + t;
+}
+async function markTodosAdd(env) {
   if ((await srvSetting(env, "mark_todos_v1").catch(() => null)) === "1") return "already added";
   const db = env.MAX_MEMORY, notes = await listNotes(db), now = Date.now();
   let n = notes.find(x => !x.deleted && x.title === "To-do list" && /^To-?do/i.test(x.category || ""));
@@ -5953,7 +5969,7 @@ async function marketRoutes(request, env, url, origin) {
 // Needs a Cloudflare secret PLAY_SERVICE_ACCOUNT (the service account's JSON key) and, optionally, a text variable
 // PLAY_APPS like "Passage Planner=app.passageplanner.navigation; Other App=com.example.other".
 const PLAY = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/";
-const playApps = env => { const m = {"passage planner": "app.passageplanner.navigation"};
+const playApps = env => { const m = {"passage planner": "app.passageplanner.navigation", "quick draft": "com.markjun.quickdraft"};
   for (const part of String(env.PLAY_APPS || "").split(/[;\n]/)) { const [n, p] = part.split("="); if (n && p && /^[a-z][\w]*(\.[\w]+)+$/i.test(p.trim())) m[n.trim().toLowerCase()] = p.trim(); }
   return m; };
 function playApp(env, name) { const m = playApps(env), k = String(name || "").toLowerCase().trim();
@@ -6048,7 +6064,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
