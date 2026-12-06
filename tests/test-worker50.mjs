@@ -14,14 +14,17 @@ globalThis.fetch = async (u, o = {}) => { const url = String(u);
     return new Response(JSON.stringify({ data: b.symbols.tickers.map(t => ({ s: t, d: [price, Date.parse(day + "T21:00:00Z") / 1000, 2] })) })); }
   if (url.includes("finance/spark")) { const syms = new URL(url).searchParams.get("symbols").split(",");
     return new Response(JSON.stringify({ spark: { result: syms.map(s => ({ symbol: s, response: [{ timestamp: [Date.parse(day + "T20:00:00Z") / 1000], indicators: { quote: [{ close: [price] }] } }] })) } })); }
+  if (url.includes("/v8/finance/chart/")) { const sym = url.split("/chart/")[1].split("?")[0], g = { SPY: 0.10, EFA: 0.05, SHY: 0.01 }[sym] ?? 0;
+    const ts = [], cl = []; for (let i = 0; i < 100; i++) { ts.push(Date.parse("2026-08-23T20:00:00Z") / 1000 + i * 86400); cl.push(100 * (1 + g * i / 99) / (1 + g)); }
+    return new Response(JSON.stringify({ chart: { result: [{ timestamp: ts, indicators: { adjclose: [{ adjclose: cl }] } }] } })); }
   return new Response("{}", { status: 404 }); };
 const { __test: T } = await import(process.argv[2]);
 const S = T.paperNew(); S.usdphp = 58; const B = S.books.us_etf;
 B.w = { SPY: 0.5, SHY: 0.5 }; B.px = { SPY: 600, SHY: 82 }; B.value = 50000 / 58;   // an old ETF mix
 let r = await T.usStep({}, S, { n: 0, max: 30 }, day);
-ok(B.stocks && Object.keys(B.w).length === 24 && Object.values(B.w).every(w => Math.abs(w - 1 / 24) < 1e-9), "switch: the ETFs are sold and 24 US stocks bought in equal parts", JSON.stringify(B.w).slice(0, 200));
-ok(S.journal.some(e => e.book === "us_etf" && e.kind === "SELL" && /SPY/.test(e.text)) && S.journal.filter(e => e.book === "us_etf" && e.kind === "BUY").length === 24, "journal: SELL the old ETFs, BUY each of the 24 stocks");
-ok(Math.abs(B.value * 58 - 50000 * (1 - 0.002 * 2)) < 5, "fees 0.2% a trade counted on the switch", B.value * 58);
+ok(B.stocks && Object.keys(B.w).length === 25 && Object.entries(B.w).every(([k, w]) => k === "SPY" ? Math.abs(w - 0.5) < 1e-9 : Math.abs(w - 1 / 48) < 1e-9) && B.dm.pick === "SPY", "6 Dec 2026 strategy: half in 24 US stocks (equal parts), half dual momentum → US market (SPY +10% beat world +5% and bonds +1% over 3 months)", JSON.stringify(B.w).slice(0, 200));
+ok(S.journal.some(e => e.book === "us_etf" && e.kind === "SELL" && /SHY/.test(e.text)) && S.journal.filter(e => e.book === "us_etf" && e.kind === "BUY").length === 24 && S.journal.some(e => e.book === "us_etf" && /Dual momentum \(3 months\): US \+\d.*hold the US market/.test(e.why || "")), "journal: SELL the old bond ETF, BUY the 24 stocks, with the dual-momentum reason", JSON.stringify(S.journal.filter(e => e.book === "us_etf").map(e => e.kind + " " + (e.text || "").slice(0, 30))).slice(0, 300));
+ok(B.value * 58 < 50000 && B.value * 58 > 50000 * (1 - 0.002 * 2) - 5, "fees 0.2% a trade counted on the switch (SPY half partly kept, so less to trade)", B.value * 58);
 const buy = S.journal.find(e => e.book === "us_etf" && e.kind === "BUY");
 ok(/24 large US companies/.test(buy.outcome) && /25%/.test(buy.outcome) && /US-stock app/.test(buy.copy), "each BUY says the tested result, the fee and the 25% dividend tax");
 const v0 = B.value; day = "2026-12-02"; price = 110; tvDown = true;

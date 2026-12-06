@@ -54,7 +54,7 @@ ok(P.positions[0].shares > 600 && P.positions[0].shares <= 600 + 1700 && P.cash 
 // ---------- 2) forex: carry + trend, monthly ----------
 let r = await T.fxStep(env, S, {n: 0, max: 30}, today);
 const F = S.books.fx_carry, w = F.w;
-ok(w.ZAR > 0 && w.MXN > 0 && w.CHF < 0 && w.JPY < 0 && Object.values(w).reduce((s, x) => s + Math.abs(x), 0) <= 1.0001, "forex: long the high-interest currencies (ZAR, MXN), short the low ones (CHF, JPY); never more than 100% of the money (no leverage)", JSON.stringify(w));
+ok(!w.ZAR && w.MXN > 0 && !w.CHF && w.JPY < 0 && Object.values(w).reduce((s, x) => s + Math.abs(x), 0) <= 1.0001, "forex: carry only where the trend agrees (6 Dec 2026) — MXN long and JPY short kept, ZAR and CHF skipped (their trend disagrees); never more than 100% of the money", JSON.stringify(w));
 ok(S.journal.some(e => e.book === "fx_carry" && /Opened the currency mix/.test(e.text) && /forex broker/.test(e.copy)), "forex: journal with why + how to copy", JSON.stringify(S.journal.slice(-1)));
 const v0 = F.value; S.fxHist[today] = {...FXP[fxDays[fxDays.length - 1]], ZAR: 18.5 * 0.98}; F.last_day = fxDays[fxDays.length - 1];
 M.down = /frankfurter/; r = await T.fxStep(env, S, {n: 0, max: 30}, today); M.down = /^$/;

@@ -296,7 +296,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-06a";
+const WORKER_VERSION = "max-worker-2026-12-06b";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -4526,25 +4526,25 @@ async function priceOnDate(env, sym, kind, date) {
 // bought is sold for this); gold moves under Forex (brokers trade it as XAU/USD); crypto keeps its 70/30 swing/Bitcoin-trend split.
 const PAPER_START = 300000;   // 3 Dec 2026: 6 desks × ₱50,000 (forex and gold separated)
 const PBOOK = {
-  pse_dividend: {name: "PSE dividend top-10", php: 50000, cat: "pse", ccy: "PHP"},
+  pse_dividend: {name: "PSE: 6 most consistent dividend payers", php: 50000, cat: "pse", ccy: "PHP"},
   gold_trend: {name: "Gold trend (above 200-day average)", php: 50000, cat: "gold", ccy: "USDT"},
   fx_carry: {name: "Currencies: carry + trend (9 vs US dollar)", php: 50000, cat: "forex", ccy: "USD"},
   crypto_swing: {name: "Crypto swing (20-day breakout)", php: 35000, cat: "crypto", ccy: "USDT"},
   btc_trend: {name: "Bitcoin trend (above 100-day average)", php: 15000, cat: "crypto", ccy: "USDT"},
   copy_steady: {name: "Copy 10 steady traders (Hyperliquid)", php: 50000, cat: "copy", ccy: "USD"},
-  us_etf: {name: "US stocks: 24 large companies, equal parts", php: 50000, cat: "us", ccy: "USD"}};
+  us_etf: {name: "US stocks: 24 large companies + dual momentum", php: 50000, cat: "us", ccy: "USD"}};
 for (const b of Object.values(PBOOK)) b.w = b.php / PAPER_START;
 const PCAT = {pse: {name: "PSE stocks", php: 50000}, forex: {name: "Forex (currencies)", php: 50000}, gold: {name: "Gold / commodities", php: 50000}, crypto: {name: "Crypto", php: 50000}, copy: {name: "Copy trading", php: 50000}, us: {name: "US stocks", php: 50000}};
 const ETF_UNIV = ["SPY", "QQQ", "IWM", "EFA", "EEM", "TLT", "GLD", "VNQ"], ETF_CASH = "SHY";
-const ETF_TV = {SPY: "AMEX:SPY", QQQ: "NASDAQ:QQQ", IWM: "AMEX:IWM", EFA: "AMEX:EFA", EEM: "AMEX:EEM", TLT: "NASDAQ:TLT", GLD: "AMEX:GLD", VNQ: "AMEX:VNQ", SHY: "NASDAQ:SHY"};
+const ETF_TV = {SPY: "AMEX:SPY", QQQ: "NASDAQ:QQQ", IWM: "AMEX:IWM", EFA: "AMEX:EFA", EEM: "AMEX:EEM", TLT: "NASDAQ:TLT", GLD: "AMEX:GLD", VNQ: "AMEX:VNQ", SHY: "NASDAQ:SHY", IEF: "NASDAQ:IEF"};
 const ETF_NAME = {SPY: "S&P 500", QQQ: "Nasdaq 100", IWM: "US small companies", EFA: "Europe/Japan/Australia stocks", EEM: "emerging-market stocks", TLT: "long US government bonds", GLD: "gold", VNQ: "US real estate (REITs)", SHY: "short US government bonds (cash)"};
 const FX_CCY = ["EUR", "JPY", "GBP", "CHF", "CAD", "AUD", "NZD", "MXN", "ZAR"], FX_COST = {MXN: 0.001, ZAR: 0.001};
 // From Max's tests (notes: Trading › … › Strategy). Past results are not a promise.
 const PTESTED = {plan: "Each part was tested on its own (below). The new 5-part mix (11 Nov 2026) has no combined test yet — Max shows each category's own result",
   fx_carry: "+0.7% a year in 2000–Oct 2026, worst drop −10% — currencies barely pay; the gold part does the work in this category",
   copy_steady: "+81% a year on unseen 2025 → Oct 2026 (worst month −13.7%, worst drop −30.7%) after a 0.5%/month copy cost — likely too good (survivor bias), treat as unproven",
-  us_etf: "24 large US companies in equal parts, rebalanced monthly: +13.7% a year in 2006–2017 and +14.3% in unseen 2018–Nov 2026 (S&P 500: +13.6%). A top-4 rotation made only +5.1% on the unseen years. These are companies still big today (survivor bias), so treat the past as too good.",
-  pse_dividend: "+8.4% a year in 2014–2026, worst drop −24% (with the 25% safety stop)", crypto_swing: "+46% a year on the top-20 coins, worst drop −28% (1,180 test trades)",
+  us_etf: "Tested 6 Dec 2026 on 463 strategies (chosen on 2006–2016, checked on unseen 2017–Nov 2026): half in 24 large US companies (equal parts) + half dual momentum (US market, world outside the US, or bonds — whichever is strongest over 3 months). 2006–2026: +12.9% a year, worst fall −24%, 2008 −9%, 2022 −12%. The 24 stocks alone: +14.1% a year but −44% worst fall (2008 −28%). The 24 are companies still big today (survivor bias), so the stock half looks better than it really was.",
+  pse_dividend: "New rule 6 Dec 2026 (10+ years of dividends in a row, 6 stocks, 1 per industry) — not back-tested: PSE dividend and price history going back far enough is not available to Max. The old rule (highest yield, 10 stocks) tested +8.4% a year in 2014–2026 but bought short-record payers like OGP and PLUS", crypto_swing: "+46% a year on the top-20 coins, worst drop −28% (1,180 test trades)",
   btc_trend: "+63% a year in 2011–2026, worst drop −35% (plain Bitcoin: −92%)", gold_trend: "worst drop −34% in 2000–2026 (plain gold: −44%)"};
 const PLAN_YEARS = {"2014": 9.8, "2015": 5.2, "2016": 20.7, "2017": 70.2, "2018": -7.7, "2019": 21.2, "2020": 34.3, "2021": 34.6, "2022": -5.5, "2023": 16.1, "2024": 36.5, "2025": 18.0};
 const CRYPTO_POOL = "BTC ETH SOL ZEC XRP BNB NEAR PEPE DOGE HYPE UNI SUI ENA ONE TRX WLD PUMP LINK ARB ADA AAVE HOT INJ AVAX LTC QNT ASTER TAO RSR TON FET TRUMP XPL BCH XLM ONDO FIL NEIRO ZRO HBAR DOT SHIB APT ATOM ETC".split(" ");
@@ -4756,6 +4756,7 @@ const monthKey = d => d.slice(0, 7);
 // ---- Forex currencies: 50% carry (long the 3 highest interest rates, short the 3 lowest) + 50% trend (each currency long/short by its 6-month direction), monthly ----
 async function fxStep(env, S, ctx, today) {
   const B = S.books.fx_carry, H = S.fxHist = S.fxHist || {};
+  if (!S.fxTrendFilter) { if (B.month) B.month = "2000-01"; S.fxTrendFilter = "2026-12-06"; }   // apply the new carry rule at the next price day, not only next month
   let src = "ECB (Frankfurter)";
   try {
     const start = pAdd(today, -300), d = await (await pFetch(ctx, `https://api.frankfurter.dev/v1/${start}..${today}?base=USD&symbols=${FX_CCY.join(",")}`)).json();
@@ -4779,9 +4780,12 @@ async function fxStep(env, S, ctx, today) {
       for (const c of FX_CCY) if (H[last][c] && H[back][c]) trend[c] = Math.sign(H[back][c] / H[last][c] - 1);
       const tn = Object.values(trend).reduce((s, x) => s + Math.abs(x), 0) || 1;
       if (ranked.length >= 6) { for (const c of ranked.slice(0, 3)) carryW[c] = 1 / 6; for (const c of ranked.slice(-3)) carryW[c] = -1 / 6; }
+      // 6 Dec 2026 (Mark): a carry position is taken only when the currency's own 6-month trend agrees (no buying a high-interest
+      // currency that is falling — MXN, ZAR and AUD lost 4–6% in Nov 2026 while the trend half gained). That slice stays in dollars.
+      const carryOff = []; for (const c of Object.keys(carryW)) if (Math.sign(carryW[c]) !== (trend[c] || 0)) { carryOff.push(c); delete carryW[c]; }
       const target = {}; for (const c of FX_CCY) { const w = 0.5 * (carryW[c] || 0) + 0.5 * (trend[c] || 0) / tn; if (Math.abs(w) > 1e-6) target[c] = +w.toFixed(4); }
       const px = Object.fromEntries(FX_CCY.map(c => [c, H[d][c]])), lines = Object.entries(target).sort((a, b) => b[1] - a[1]).map(([c, w]) => `${w > 0 ? "long" : "short"} ${c} ${Math.round(Math.abs(w) * 100)}%`).join(", ");
-      const why = `Monthly forex re-check (${d}). Carry: ${ranked.length >= 6 ? "highest interest " + ranked.slice(0, 3).map(c => `${c} ${rates.rates[c].rate}%`).join(", ") + " · lowest " + ranked.slice(-3).map(c => `${c} ${rates.rates[c].rate}%`).join(", ") + ` (US dollar ${usdR}%)` : "interest rates not available — carry part skipped"}. Trend: ${Object.entries(trend).map(([c, s]) => c + (s > 0 ? " up" : " down")).join(", ")} vs the dollar over 6 months. New mix: ${lines}.`;
+      const why = (carryOff.length ? `Carry skipped where the trend disagrees: ${carryOff.join(", ")} (kept in dollars). ` : "") + `Monthly forex re-check (${d}). Carry: ${ranked.length >= 6 ? "highest interest " + ranked.slice(0, 3).map(c => `${c} ${rates.rates[c].rate}%`).join(", ") + " · lowest " + ranked.slice(-3).map(c => `${c} ${rates.rates[c].rate}%`).join(", ") + ` (US dollar ${usdR}%)` : "interest rates not available — carry part skipped"}. Trend: ${Object.entries(trend).map(([c, s]) => c + (s > 0 ? " up" : " down")).join(", ")} vs the dollar over 6 months. New mix: ${lines}.`;
       if (B.month) rbRebalance(S, "fx_carry", target, px, d, why, {cost: c => FX_COST[c] || 0.0003, entry: o => ({
         text: `${o.to === 0 ? "CLOSE" : o.to > 0 ? "LONG" : "SHORT"} ${o.s}/USD: ${usd(Math.abs(o.to - o.from) * B.value)} (${peso(Math.abs(o.to - o.from) * B.value * S.usdphp)}) → ${o.to === 0 ? "nothing" : (o.to > 0 ? "long " : "short ") + Math.round(Math.abs(o.to) * 100) + "% of this money"} @ ${g6(1 / o.p)} USD per ${o.s}`,
         copy: o.to === 0 ? `If you copied: close your ${o.s}/USD position.` : `On a forex broker (no leverage): ${o.to > 0 ? "buy" : "sell"} ${o.s} against the US dollar for about ${peso(Math.abs(o.to) * B.value * S.usdphp)} in total.`,
@@ -4800,6 +4804,11 @@ async function fxStep(env, S, ctx, today) {
 
 // ---- Copy trading: paper-copy the 10 "steady" Hyperliquid traders (list refreshed weekly by GitHub; new list used each month) ----
 const COPY_DRAG_DAY = 0.005 / 30;          // copy delay + extra costs, 0.5% a month (as in the test)
+function copySteadyOk(t) {
+  const m = (t.monthsPct || []).map(Number).filter(Number.isFinite); if (m.length < 3) return false;
+  let eq = 1, hi = 1, dd = 0; for (const x of m) { eq *= 1 + x / 100; hi = Math.max(hi, eq); dd = Math.max(dd, 1 - eq / hi); }
+  return dd < 0.15 && Math.min(...m) > -10;
+}
 async function copyStep(env, S, ctx, today) {
   const B = S.books.copy_steady, T = B.tr = B.tr || {};
   let list = S.copyList;
@@ -4822,18 +4831,23 @@ async function copyStep(env, S, ctx, today) {
   B.lastAt = now;
   // 2) safety stop: stop copying a trader whose slice fell 20% from where Max started copying (or from its best since)
   for (const a of Object.keys(B.w)) { const x = T[a]; if (!x || a === "CASH") continue; const slice = B.w[a] * B.value; x.hi = Math.max(x.hi || slice, slice); x.start = x.start || slice;
-    if (slice < x.hi * 0.8) { const tgt = {...B.w}; delete tgt[a]; tgt.CASH = (tgt.CASH || 0) + B.w[a];
-      rbRebalance(S, "copy_steady", tgt, {}, today, `Safety stop: copying ${a.slice(0, 10)}… lost 20% from its best (${usd(x.hi)} → ${usd(slice)}). Max stops copying this trader; the money waits until the next monthly pick.`, {cost: () => 0.001, side: (s, f, t) => s === "CASH" ? "HOLD" : t ? "BUY" : "SELL", entry: o => o.s === "CASH" ? {text: `Moved ${usd(o.amt)} to cash`} : {text: `STOP copying ${o.s.slice(0, 10)}… (${usd(o.amt)}, ${peso(o.amt * S.usdphp)})`, copy: `In your copy app: stop copying wallet ${o.s} and close its copied trades.`}}); } }
+    // 6 Dec 2026 (Mark): stop at −15% from the money put in (was only −20% from the best — 5 of 10 traders lost 20–29% each in Nov 2026); the −20%-from-best stop still protects gains
+    const fromStart = slice < x.start * 0.85, fromBest = slice < x.hi * 0.8;
+    if (fromStart || fromBest) { const tgt = {...B.w}; delete tgt[a]; tgt.CASH = (tgt.CASH || 0) + B.w[a];
+      rbRebalance(S, "copy_steady", tgt, {}, today, fromStart ? `Safety stop: copying ${a.slice(0, 10)}… lost 15% of the money put in (${usd(x.start)} → ${usd(slice)}). Max stops copying this trader; the money waits until the next monthly pick.` : `Safety stop: copying ${a.slice(0, 10)}… lost 20% from its best (${usd(x.hi)} → ${usd(slice)}). Max stops copying this trader; the money waits until the next monthly pick.`, {cost: () => 0.001, side: (s, f, t) => s === "CASH" ? "HOLD" : t ? "BUY" : "SELL", entry: o => o.s === "CASH" ? {text: `Moved ${usd(o.amt)} to cash`} : {text: `STOP copying ${o.s.slice(0, 10)}… (${usd(o.amt)}, ${peso(o.amt * S.usdphp)})`, copy: `In your copy app: stop copying wallet ${o.s} and close its copied trades.`}}); } }
   // 3) monthly: copy the newest steady list, equal shares
   if (monthKey(today) !== (B.month || "") && list.traders.length) {
-    const pick = list.traders.slice(0, 10), target = Object.fromEntries(pick.map(t => [t.addr, 1 / pick.length]));
+    // 6 Dec 2026 (Mark): only traders with a steady record of at least 3 months — worst fall (month by month) under 15% and no month below −10%.
+    // Fewer than 10 pass → the rest of the money waits in cash (each trader keeps a 1/10 share).
+    const steady = list.traders.filter(copySteadyOk), pick = steady.slice(0, 10), target = Object.fromEntries(pick.map(t => [t.addr, 1 / 10]));
+    if (pick.length < 10) target.CASH = (10 - pick.length) / 10;
     const why = `Monthly pick (${list.asOf} list): the ${pick.length} steadiest traders on Hyperliquid — ${list.rule}. They passed ${list.passed} of ${list.checked} active accounts checked. Copy apps' "hot" leaderboards lost −45% to −97% in Max's test, so Max never copies by last month's profit.`;
     rbRebalance(S, "copy_steady", target, {}, today, why, {cost: () => 0.001, side: (s, f, t) => s === "CASH" ? "HOLD" : t > f ? "BUY" : "SELL", entry: o => {
       const info = pick.find(t => t.addr === o.s) || {};
       return o.s === "CASH" ? {text: `Cash ${usd(o.amt)} goes back to copying`} : o.to === 0 ? {text: `STOP copying ${o.s.slice(0, 10)}… (${usd(o.amt)}, ${peso(o.amt * S.usdphp)}) — no longer among the 10 steadiest`, copy: `In your copy app: stop copying wallet ${o.s}.`} : {
         text: `COPY ${o.s.slice(0, 10)}… with ${usd(Math.abs(o.to) * B.value)} (${peso(Math.abs(o.to) * B.value * S.usdphp)}) — account ${usd(info.accountValue || 0)}, ${info.greenMonths || "?"} green months, last 90 days ${info.r90Pct != null ? "+" + info.r90Pct + "%" : "?"}`,
         copy: `In a copy-trading app that follows Hyperliquid wallets: copy wallet ${o.s} with about ${peso(Math.abs(o.to) * B.value * S.usdphp)}, same size per trade as their account (no extra leverage).`,
-        sellPlan: "Max stops copying if this trader's slice falls 20% from its best, or at the next monthly pick if the trader is no longer among the 10 steadiest.",
+        sellPlan: "Max stops copying if this trader's slice falls 15% below the money put in or 20% from its best, or at the next monthly pick if the trader is no longer among the 10 steadiest.",
         outcome: `Last 6 months of this trader: ${(info.monthsPct || []).map(x => (x > 0 ? "+" : "") + x + "%").join(", ")}. Tested rule: ${PTESTED.copy_steady}.`}; }});
     for (const a of Object.keys(target)) T[a] = {...(T[a] || {}), hi: null, start: null};
     B.month = monthKey(today); B.market = {date: today, list: list.asOf, traders: pick.length};
@@ -4874,24 +4888,47 @@ async function usCloses(ctx) {
     for (const x of d?.spark?.result || []) { const r = x.response?.[0]; const ts = r?.timestamp || [], cl = r?.indicators?.quote?.[0]?.close || []; for (let i = ts.length - 1; i >= 0; i--) if (cl[i] > 0) { out[x.symbol] = {d: pD(ts[i] * 1000 - 5 * 3600e3), c: +cl[i], dy: 0}; break; } } } catch (e) { if (/budget/.test(e.message)) throw e; } }
   return out;
 }
+// 6 Dec 2026 (Mark: "simulate hundreds of strategies on US history, pick the best or best combination"): 463 strategies tested on 2006–2016,
+// checked on unseen 2017–Nov 2026. Winner on both periods = half the 24 stocks (equal parts) + half DUAL MOMENTUM: each month hold the
+// US market (SPY) or the world outside the US (EFA), whichever rose more in the last 3 months (63 trading days) — but only if it beat
+// short bonds (SHY); otherwise hold 7–10-year US bonds (IEF). 2006–2026: +12.9% a year, worst fall −24% (24 stocks alone: +14.1%, −44%).
+const US_DM = ["SPY", "EFA"], US_DM_SAFE = "IEF", US_DM_CASH = "SHY", US_DM_LB = 63;
+function usDualPick(H) {
+  const m = s => { const ks = Object.keys(H[s] || {}).sort(); return ks.length > US_DM_LB ? H[s][ks[ks.length - 1]] / H[s][ks[ks.length - 1 - US_DM_LB]] - 1 : null; };
+  const r = Object.fromEntries([...US_DM, US_DM_CASH].map(s => [s, m(s)]));
+  if (US_DM.some(s => r[s] == null) || r[US_DM_CASH] == null) return null;
+  const best = r.SPY >= r.EFA ? "SPY" : "EFA";
+  return {pick: r[best] > r[US_DM_CASH] ? best : US_DM_SAFE, r};
+}
 async function usStep(env, S, ctx, today) {
-  const B = S.books.us_etf, latest = await usCloses(ctx);
+  const B = S.books.us_etf, latest = await usCloses(ctx), spyQ = latest.SPY;
   if (latest.SPY) { S.bench.spy = latest.SPY.c; S.bench.spy0 = S.bench.spy0 || latest.SPY.c; delete latest.SPY; }   // the S&P 500, for the scoreboard
+  let etf = {}; try { etf = await tvUs(ctx, [...US_DM, US_DM_SAFE, US_DM_CASH]); } catch (e) { if (/budget/.test(e.message)) throw e; }
+  if (!etf.SPY && spyQ) etf.SPY = spyQ;   // SPY is also in the stock request (backup when TradingView fails)
   const syms = Object.keys(latest);
   if (syms.length < 18) throw new Error("US stock prices not available (" + syms.length + " of 24) — Max retries tomorrow");
   const d = syms.map(s => latest[s].d).sort().pop();
   if (B.stocks && B.last_day && d <= B.last_day) return "us stocks: no new US day";
   B.px = B.px || {};
-  const rets = {}; for (const s of Object.keys(B.w || {})) if (latest[s] && B.px[s]) rets[s] = latest[s].c / B.px[s] - 1;
+  const rets = {}; for (const s of Object.keys(B.w || {})) { const q = latest[s] || etf[s]; if (q && B.px[s]) rets[s] = q.c / B.px[s] - 1; }
   if (B.stocks) {
     // dividends: each day 1/365 of the recent yield, after the 25% US tax for Philippine residents (treaty rate)
-    for (const s of Object.keys(rets)) rets[s] += (latest[s].dy || 0) / 100 / 365 * 0.75 * Math.max(1, Math.round((Date.parse(d) - Date.parse(B.last_day || d)) / 864e5));
+    for (const s of Object.keys(rets)) rets[s] += ((latest[s] || etf[s])?.dy || 0) / 100 / 365 * 0.75 * Math.max(1, Math.round((Date.parse(d) - Date.parse(B.last_day || d)) / 864e5));
     rbMove(B, rets);
   }
-  if (!B.stocks || monthKey(d) !== (B.month || "")) {
-    const target = Object.fromEntries(syms.map(s => [s, 1 / syms.length]));
-    const px = {...B.px, ...Object.fromEntries(syms.map(s => [s, latest[s].c]))};
-    const why = B.stocks ? `Monthly US check: back to equal parts (1/${syms.length} each) in ${syms.length} large US companies.` : `Change asked by Mark (3 Dec 2026): US ETFs → US stocks. Tested: hold 24 large US companies in equal parts, rebalanced monthly (+14.3% a year on 2018–2026; a top-4 rotation made only +5.1%).`;
+  if (!B.stocks || monthKey(d) !== (B.month || "") || !B.dm) {
+    // dual momentum half: 3-month history of SPY, EFA, SHY (kept in S.etfHist, read once a month)
+    const H = S.etfHist = S.etfHist || {};
+    for (const x of [...US_DM, US_DM_CASH]) { try { const r = await etfDaily(ctx, x); for (const [dd, c] of r.rows.slice(-300)) (H[x] = H[x] || {})[dd] = c; } catch (e) { if (/budget/.test(e.message)) throw e; } }
+    for (const [x, q] of Object.entries(etf)) (H[x] = H[x] || {})[q.d] = q.c;
+    const dm = usDualPick(H), pick = dm ? dm.pick : (B.dm?.pick || US_DM_SAFE), pq = etf[pick];
+    const half = pq ? 0.5 : 0;   // no price for the pick today → all in the stocks until tomorrow's check
+    const target = Object.fromEntries(syms.map(s => [s, (1 - half) / syms.length])); if (half) target[pick] = half;
+    const px = {...B.px, ...Object.fromEntries(syms.map(s => [s, latest[s].c])), ...Object.fromEntries(Object.entries(etf).map(([x, q]) => [x, q.c]))};
+    const pctTxt = v => v == null ? "?" : (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + "%";
+    const dmWhy = dm ? `Dual momentum (3 months): US ${pctTxt(dm.r.SPY)}, world outside the US ${pctTxt(dm.r.EFA)}, short bonds ${pctTxt(dm.r.SHY)} → ${pick === "SPY" ? "hold the US market (SPY)" : pick === "EFA" ? "hold the world outside the US (EFA)" : "both lost to bonds → hold US bonds (IEF)"}.` : "Dual momentum: 3-month history not readable — kept " + pick + ".";
+    const why = (B.dm ? `Monthly US check: half in 24 large US companies (equal parts), half by dual momentum. ` : `Change asked by Mark (6 Dec 2026) after testing 463 strategies: half the 24 stocks, half dual momentum. `) + dmWhy;
+    if (half) B.dm = {pick, at: d, r: dm?.r || null};
     rbRebalance(S, "us_etf", target, px, d, why, {cost: () => 0.002, entry: o => ({
       text: `${o.side} ${usd(o.amt)} (${peso(o.amt * S.usdphp)}) of ${o.s} @ $${g6(o.p)} → ${(o.to * 100).toFixed(1)}% of this money`,
       copy: o.side === "BUY" ? `On a US-stock app for Filipinos: buy about ${peso(o.amt * S.usdphp)} of ${o.s}.` : `If you copied: sell ${o.to === 0 ? "all your" : "some"} ${o.s}.`,
@@ -4900,6 +4937,7 @@ async function usStep(env, S, ctx, today) {
     B.stocks = true; B.month = monthKey(d);
   }
   for (const s of syms) B.px[s] = latest[s].c;
+  for (const [x, q] of Object.entries(etf)) B.px[x] = q.c;
   B.hist.push([d, +B.value.toFixed(2)]); if (B.hist.length > 400) B.hist.splice(0, B.hist.length - 400); B.last_day = d;
   return `us stocks: ${syms.length} priced up to ${d}, ${ctx.n} requests`;
 }
@@ -5226,15 +5264,52 @@ async function pseStep(env, S, ctx, today) {
   }
   B.value = +equity().toFixed(2); B.lastPx = Object.fromEntries(B.positions.map(x => [x.sym, lastPx(x.sym)]));
   if (prices.AETF) { const a = lastPx("AETF"); S.bench.psei = a; S.bench.psei0 = S.bench.psei0 || a; }
+  if (!S.pseConsist) { S.pseConsist = today; B.next_rebalance = today; }   // 6 Dec 2026: re-pick now with the consistency rule
   const scan = await setting(env, "max_paper_scan", null);
   if ((!B.positions.length && !B.pending.length && !(scan && scan.phase !== "done")) || (B.next_rebalance && B.next_rebalance <= today && !(scan && scan.phase !== "done" && scan.started >= pAdd(today, -10))))
     await srvSetting(env, "max_paper_scan", JSON.stringify({phase: "list", page: 1, divs: {}, started: today, cands: [], i: 0, info: {}}));
   return `pse: ${days.length} day(s), ${ctx.n} requests`;
 }
 // The 3-month dividend re-check, a few dozen requests per hour: 1) PSE Edge's whole dividend list, 2) price and trading value of every payer, 3) the new top-10.
+// 6 Dec 2026 (Mark): "stick to dividend stocks, but choose the best and most consistent payers over all their history; 10 is too many".
+// One TradingView request gives every PSE payer's consecutive years of dividends, years of growth, payout ratio, sector and liquidity.
+// Rule: paid every year for at least 10 years in a row · yield ≥ 3% · payout ratio ≤ 100% (when known) · ≥ ₱5M traded a day · price ≥ ₱1.
+// Score = yield + 0.25 × years of dividend growth. Only 6 stocks, at most 1 per business group — telecoms, banks, property, utilities… (telecoms TEL + GLO together
+// lost ~19% each in Nov 2026). The old pick (highest yield only) bought OGP (2 years of dividends) and PLUS (3 years, then −78%).
+const PSE_N = 6, PSE_MIN_YEARS = 10, PSE_MIN_YIELD = 3;
+async function pseTvScan(ctx) {
+  const cols = ["name", "close", "dividends_yield_current", "continuous_dividend_payout", "continuous_dividend_growth", "dividend_payout_ratio_ttm", "sector", "industry", "average_volume_30d_calc", "type", "subtype", "description"];
+  const r = await pFetch(ctx, "https://scanner.tradingview.com/philippines/scan", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({filter: [{left: "dividends_yield_current", operation: "greater", right: 0}], columns: cols, range: [0, 400]})});
+  const d = await r.json(), out = [];
+  for (const x of d?.data || []) { const o = Object.fromEntries(cols.map((c, i) => [c, x.d?.[i]]));
+    out.push({sym: String(o.name), p: +o.close || 0, y: (+o.dividends_yield_current || 0) / 100, years: +o.continuous_dividend_payout || 0, growth: +o.continuous_dividend_growth || 0,
+      payout: +o.dividend_payout_ratio_ttm || 0, sector: o.sector || "", industry: o.industry || "", val: (+o.average_volume_30d_calc || 0) * (+o.close || 0), common: o.type === "stock" && (!o.subtype || o.subtype === "common"), name: o.description || ""}); }
+  if (out.length < 30) throw new Error("TradingView PSE list too short (" + out.length + ")");
+  return out;
+}
+function psePick(list, held = []) {
+  const ok = list.filter(x => x.common && x.p >= 1 && x.val >= 5e6 && x.years >= PSE_MIN_YEARS && x.y * 100 >= PSE_MIN_YIELD && (!x.payout || x.payout <= 100));
+  const score = x => x.y * 100 + 0.25 * x.growth;
+  const ranked = ok.sort((a, b) => score(b) - score(a) || b.years - a.years);
+  // a stock already held stays if it still passes and is within the best 2 × N (avoids selling and buying back for a tiny difference)
+  const order = [...ranked.filter((x, i) => held.includes(x.sym) && i < PSE_N * 2), ...ranked.filter(x => !(held.includes(x.sym) && ranked.indexOf(x) < PSE_N * 2))];
+  // one stock per business group: all telecoms count as one group, all banks one, all property one (TradingView splits them finer)
+  const group = x => /Telecommunications/i.test(x.industry) ? "telecom" : /Banks/i.test(x.industry) ? "banks" : /Real Estate/i.test(x.industry) ? "property" : /Utilities/i.test(x.sector) ? "utilities" : x.industry || x.sector;
+  const pick = [], used = new Set();
+  for (const x of order) { if (pick.length >= PSE_N) break; const g = group(x); if (used.has(g)) continue; pick.push(x); used.add(g); }
+  return {pick, ranked, score};
+}
 async function pseScanStep(env, S, ctx, today) {
   const sc = await setting(env, "max_paper_scan", null); if (!sc || sc.phase === "done") return null;
   if (!sc.fx) { try { sc.fx = await usdPhp(ctx); } catch { sc.fx = {php: S.usdphp, cadphp: S.usdphp * 0.72}; } S.cadphp = sc.fx.cadphp; }
+  if (sc.phase === "list" && !sc.tvTried) {
+    sc.tvTried = true;
+    try { const tv = await pseTvScan(ctx), held = S.books.pse_dividend.positions.map(p => p.sym), P = psePick(tv, held);
+      sc.info = Object.fromEntries(P.ranked.map(x => [x.sym, {p: x.p, val: Math.round(x.val), div12: +(x.p * x.y).toFixed(4), y: +x.y.toFixed(4), years: x.years, growth: x.growth, industry: x.industry, sector: x.sector, name: x.name}]));
+      sc.tvPick = P.pick.map(x => x.sym); sc.tvRanked = P.ranked.map(x => x.sym); sc.phase = "prices"; sc.cands = []; sc.i = 0;
+    } catch (e) { if (/budget/.test(e.message)) throw e; sc.tvErr = cleanText(String(e.message), 100); }
+  }
   if (sc.phase === "list") {
     for (let k = 0; k < 18 && sc.phase === "list"; k++) {
       const r = await divPage(ctx, sc.page); mergeDivs(sc.divs, r.rows, sc.fx);
@@ -5251,24 +5326,24 @@ async function pseScanStep(env, S, ctx, today) {
       } catch (e) { if (/budget/.test(e.message)) break; sc.i++; }
     }
     if (sc.i >= sc.cands.length) {
-      const B = S.books.pse_dividend, ranked = Object.keys(sc.info).sort((a, b) => sc.info[b].y - sc.info[a].y);
-      const keep = B.positions.map(p => p.sym).filter(s => ranked.slice(0, 20).includes(s)), pick = [...keep, ...ranked.filter(s => !keep.includes(s))].slice(0, 10);
+      const B = S.books.pse_dividend, ranked = sc.tvRanked || Object.keys(sc.info).sort((a, b) => sc.info[b].y - sc.info[a].y);
+      const keep = B.positions.map(p => p.sym).filter(s => ranked.slice(0, 20).includes(s)), pick = sc.tvPick || [...keep, ...ranked.filter(s => !keep.includes(s))].slice(0, PSE_N);
       const eq = B.cash + B.positions.reduce((t, x) => t + x.shares * ((B.lastPx || {})[x.sym] || x.ep), 0);
       B.pending = B.pending.filter(o => o.side === "sell" && o.stop);
       for (const p of B.positions) if (!pick.includes(p.sym)) {
-        const why = `${p.sym} is no longer among the top dividend payers (${sc.info[p.sym] ? "now " + (sc.info[p.sym].y * 100).toFixed(1) + "%, rank " + (ranked.indexOf(p.sym) + 1) : "no longer passes the rules"}) — the money moves to a higher-yield stock.`;
+        const why = sc.tvPick ? `${p.sym} is not among the ${PSE_N} most consistent dividend payers (${sc.info[p.sym] ? sc.info[p.sym].years + " years of dividends in a row, " + (sc.info[p.sym].y * 100).toFixed(1) + "% yield" : "fewer than " + PSE_MIN_YEARS + " years of dividends in a row, or yield under " + PSE_MIN_YIELD + "%"}) — new rule asked by Mark on 6 Dec 2026: only long, steady payers, 6 stocks, 1 per industry.` : `${p.sym} is no longer among the top dividend payers (${sc.info[p.sym] ? "now " + (sc.info[p.sym].y * 100).toFixed(1) + "%, rank " + (ranked.indexOf(p.sym) + 1) : "no longer passes the rules"}) — the money moves to a higher-yield stock.`;
         B.pending.push({sym: p.sym, side: "sell", after: today, why}); pj(S, {book: "pse_dividend", kind: "ORDER", sym: p.sym, d: today, side: "sell", text: `SELL ${p.sym} at the next opening (3-month re-check)`, why, copy: `If you copied: sell your ${p.sym} at the opening of the next trading day.`});
       }
       const n = Math.max(1, pick.length);
       for (const s of pick) if (!B.positions.some(p => p.sym === s)) {
-        const i = sc.info[s], lot = boardLot(i.p), why = `${s} paid ₱${g6(i.div12)} per share in cash dividends in the last 12 months; at ₱${g6(i.p)} that is a ${(i.y * 100).toFixed(1)}% yield (rank ${ranked.indexOf(s) + 1} of ${ranked.length} PSE stocks that pass the rules: yield ≥3%, ≥₱5M traded a day, price ≥₱1). Traded ${peso(i.val)} a day on average.`;
+        const i = sc.info[s], lot = boardLot(i.p), why = (i.years ? `${s}${i.name ? " (" + i.name + ")" : ""} has paid a dividend every year for ${i.years} years in a row${i.growth ? ", raising it " + i.growth + " years in a row" : ""} (${i.industry || "its industry"}). ` : "") + `${s} paid ₱${g6(i.div12)} per share in cash dividends in the last 12 months; at ₱${g6(i.p)} that is a ${(i.y * 100).toFixed(1)}% yield (rank ${ranked.indexOf(s) + 1} of ${ranked.length} PSE stocks that pass the rules: yield ≥3%, ≥₱5M traded a day, price ≥₱1). Traded ${peso(i.val)} a day on average.`;
         B.pending.push({sym: s, side: "buy", php: eq / n, yield: i.y, after: today, why});
         pj(S, {book: "pse_dividend", kind: "ORDER", sym: s, d: today, side: "buy", php: Math.round(eq / n), text: `BUY about ${peso(eq / n)} of ${s} at the next opening (1 board lot = ${lot} shares ≈ ${peso(lot * i.p)})`, why,
           sellPlan: `Stop-loss about ₱${g6(i.p * 0.75)} (25% below today's price; set exactly from your buy price). Planned sell only at a 3-month re-check if it drops out of the top 20 dividend payers (next: ${pAdd(today, 91)}).`,
           copy: `If you copy: put a buy order for ${s} at the opening of the next trading day (about ${peso(eq / n)}, in whole board lots of ${lot}).`});
       }
-      B.next_rebalance = pAdd(today, 91); B.picks = pick.map(s => ({sym: s, yieldPct: +(sc.info[s].y * 100).toFixed(1)}));
-      pj(S, {book: "pse_dividend", kind: "REBALANCE", d: today, text: "New top-10 by dividend yield: " + (pick.map(s => `${s} ${(sc.info[s].y * 100).toFixed(1)}%`).join(", ") || "none passed the rules") + `. Orders at the next opening; next re-check ${B.next_rebalance}.`});
+      B.next_rebalance = pAdd(today, 91); B.picks = pick.map(s => ({sym: s, yieldPct: +(sc.info[s].y * 100).toFixed(1), years: sc.info[s].years || null}));
+      pj(S, {book: "pse_dividend", kind: "REBALANCE", d: today, text: (sc.tvPick ? `New ${pick.length} most consistent dividend payers (paid every year for ${PSE_MIN_YEARS}+ years, 1 per industry): ` + pick.map(s => `${s} ${(sc.info[s].y * 100).toFixed(1)}% · ${sc.info[s].years} yrs`).join(", ") : "New top-10 by dividend yield: " + (pick.map(s => `${s} ${(sc.info[s].y * 100).toFixed(1)}%`).join(", ") || "none passed the rules")) + `. Orders at the next opening; next re-check ${B.next_rebalance}.`});
       sc.phase = "done"; sc.finished = today; sc.divs = {}; sc.ranked = ranked.slice(0, 30).map(s => [s, sc.info[s].y]);
     }
   }
@@ -5373,6 +5448,8 @@ async function backgroundStep(env, when) {
   const t = new Date(when || Date.now()), h = t.getUTCHours(), dow = t.getUTCDay(), today = pD(t), now = today;
   if (BUSY(dow, h)) return "quiet hour (other jobs run now)";
   let S; try { S = await paperLoad(env); } catch (e) { return "paper account not readable right now — nothing changed (" + cleanText(String(e.message), 80) + ")"; }
+  if (!S.plan6Dec) { S.plan6Dec = today; pj(S, {book: "plan", kind: "PLAN", d: today, text: "Strategy changes (6 Dec 2026, asked by Mark after reviewing the first month): Crypto and Gold unchanged. Forex: a carry position only when the currency's own trend agrees. PSE: 6 most consistent dividend payers (10+ years of dividends in a row, 1 per business group) instead of the 10 highest yields. Copy trading: only traders with a steady 3-month record (worst fall under 15%, no month below −10%), stop at −15% of the money put in. US stocks: half the 24 stocks, half dual momentum (tested on 463 strategies).",
+    why: "First month: trend rules worked (crypto, gold and the forex trend half gained, then waited in cash); losses came from high-yield PSE stocks with short dividend records, too much in telecoms, falling high-interest currencies, and copy traders whose past record did not hold (5 of 10 stopped in 2 weeks)."}); }
   const ctx = {n: 0, max: 38}, out = [];
   const fails = j => (S.errors || []).filter(e => e.job === j && pD(e.at) === today).length;   // after 3 failures a job waits until tomorrow, so the others still run
   // PSE (10 Nov 2026): PSE Edge often publishes the day's prices late, sometimes only the next morning. So Max tries every evening hour
@@ -6066,7 +6143,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
