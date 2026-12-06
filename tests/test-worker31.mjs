@@ -62,13 +62,13 @@ ok(F.value > v0 && /backup/.test(S.fxSrc), "forex: ECB down → backup rate sour
 // ---------- 3) copy trading ----------
 r = await T.copyStep(env, S, {n: 0, max: 30}, today);
 const C = S.books.copy_steady;
-ok(Object.keys(C.w).length === 10 && Object.values(C.w).every(x => Math.abs(x - 0.1) < 1e-9) && S.journal.filter(e => e.book === "copy_steady" && e.kind === "BUY").length === 10, "copy: 10 steady traders, equal shares, 10 journal entries", JSON.stringify(C.w));
+ok(Object.keys(C.w).length === 5 && Object.values(C.w).every(x => Math.abs(x - 0.2) < 1e-9) && S.journal.filter(e => e.book === "copy_steady" && e.kind === "BUY").length === 5, "copy: the 5 steadiest of 10 listed traders (6 Dec 2026: fewer fees), equal shares, 5 journal entries", JSON.stringify(C.w));
 ok(S.journal.some(e => e.book === "copy_steady" && /copy wallet 0x0000/.test(e.copy) && /stops copying if/.test(e.sellPlan)), "copy: each entry says which wallet to copy and when Max stops");
 const c0 = C.value; PNL["0x" + "0".repeat(40)] = 30000; for (const a of Object.keys(C.w)) if (!(a in PNL)) PNL[a] = 0;
 r = await T.copyStep(env, S, {n: 0, max: 30}, today);      // first look sets the baseline
 PNL["0x" + "0".repeat(40)] = 60000; C.lastAt = Date.now() - DAY;
 r = await T.copyStep(env, S, {n: 0, max: 30}, today);
-ok(C.value > c0 * 1.0085 && C.value < c0 * 1.0095, "copy: trader 1 made +30k on 330k (+9.1%) → 10% slice → book +0.9% (minus the small copy cost)", `${c0} → ${C.value}`);
+ok(C.value > c0 * 1.0175 && C.value < c0 * 1.0185, "copy: trader 1 made +30k on 330k (+9.1%) → 20% slice → book +1.8% (minus the small copy cost)", `${c0} → ${C.value}`);
 PNL["0x" + "1".repeat(40)] = -90000; C.lastAt = Date.now();
 r = await T.copyStep(env, S, {n: 0, max: 30}, today);
 ok(!C.w["0x" + "1".repeat(40)] && C.w.CASH > 0.05 && S.journal.some(e => /STOP copying 0x11111111/.test(e.text)), "copy: a trader's slice down 30% → safety stop, money to cash", JSON.stringify(C.w));

@@ -106,7 +106,7 @@ r = await run("apps");
 const appFacts = prompts.filter(t => /Apps agent/.test(t)).at(-1);
 ok(/sulit-o-hindi/.test(appFacts) && /Build script returned non-zero/.test(appFacts) && /Android build \(/.test(appFacts) && /Fix notes toolbar/.test(appFacts), "apps: Netlify deploys (with the error), GitHub changes and failed builds per app", appFacts?.slice(0, 300));
 r = await run("trading");
-ok(r.data.report.tables[0].title === "₱300,000 paper account (6 × ₱50,000)" && r.data.report.tables[0].rows.length === 14 && /PSE dividend/.test(r.data.report.tables[0].rows[0][0]), "trading: the ₱300,000 account table (7 parts, 6 categories, total) and this week's trades", JSON.stringify(r.data.report.tables.map(t => t.title)));
+ok(r.data.report.tables[0].title === "₱300,000 paper account (6 × ₱50,000)" && r.data.report.tables[0].rows.length === 14 && /PSE: 5 best dividend/.test(r.data.report.tables[0].rows[0][0]), "trading: the ₱300,000 account table (7 parts, 6 categories, total) and this week's trades", JSON.stringify(r.data.report.tables.map(t => t.title)));
 ok(/Pretend money only/.test(repText(r)), "trading report says pretend money / not advice");
 // investments: week-on-week changes
 mp2Rate = "7.10%"; r = await run("investments");
