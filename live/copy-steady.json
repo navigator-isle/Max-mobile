@@ -1,170 +1,170 @@
 {
- "asOf": "2026-11-29",
+ "asOf": "2026-12-06",
  "rule": "\u22654 of the last 6 months green, last 90 days positive, account \u2265 $100,000; top 10 by (average month \u00f7 its swings) over 6 months; very high-turnover accounts (likely market makers) left out",
  "tested": "Copy top-10 steady: +81% a year on unseen 2025 \u2192 Oct 2026 (worst month \u221213.7%, worst drop \u221230.7%) after a 0.5%/month copy cost; survivor bias likely \u2014 treat as unproven",
  "source": "Hyperliquid public leaderboard and api.hyperliquid.xyz portfolio",
  "checked": 400,
- "passed": 109,
+ "passed": 126,
  "traders": [
   {
-   "addr": "0x0b8aa35c28b7c6ab18f11dc168f437a8a69fd4f8",
-   "accountValue": 7176178,
-   "r90Pct": 0.8,
+   "addr": "0xf97ad6704baec104d00b88e0c157e2b7b3a1ddd1",
+   "accountValue": 821487,
+   "r90Pct": 27.4,
    "greenMonths": "6/6",
-   "sharpe6": 3.92,
+   "sharpe6": 2.38,
    "monthsPct": [
-    0.5,
-    0.9,
-    0.7,
-    1.0,
-    0.7,
-    0.5
+    11.7,
+    6.5,
+    13.0,
+    12.6,
+    8.7,
+    2.3
    ],
-   "thisMonthPct": -0.8
-  },
-  {
-   "addr": "0x3e781befd071c59d820725f70ce109298f750706",
-   "accountValue": 257053,
-   "r90Pct": 28.8,
-   "greenMonths": "6/6",
-   "sharpe6": 2.08,
-   "monthsPct": [
-    16.3,
-    12.1,
-    3.4,
-    26.7,
-    12.5,
-    15.1
-   ],
-   "thisMonthPct": -8.5
+   "thisMonthPct": -6.1
   },
   {
    "addr": "0x51651b81c895e654e5402a3fc371e3b60b0dfb1e",
-   "accountValue": 239443,
-   "r90Pct": 39.2,
+   "accountValue": 296319,
+   "r90Pct": 99.9,
    "greenMonths": "6/6",
-   "sharpe6": 1.67,
+   "sharpe6": 1.99,
    "monthsPct": [
-    75.2,
     56.6,
     36.1,
     28.5,
     7.2,
-    21.8
+    20.7,
+    29.8
    ],
-   "thisMonthPct": 56.5
-  },
-  {
-   "addr": "0x76c2cd1b8a249f465f8445c455cb78e0eed36f1e",
-   "accountValue": 428635,
-   "r90Pct": 33.9,
-   "greenMonths": "5/6",
-   "sharpe6": 1.52,
-   "monthsPct": [
-    14.4,
-    29.8,
-    21.1,
-    8.7,
-    -2.1,
-    20.2
-   ],
-   "thisMonthPct": 0.8
-  },
-  {
-   "addr": "0x81f6b887657b679d9e23153ffcd703e111010240",
-   "accountValue": 185641,
-   "r90Pct": 9.3,
-   "greenMonths": "6/6",
-   "sharpe6": 1.51,
-   "monthsPct": [
-    15.2,
-    22.2,
-    16.6,
-    0.5,
-    10.1,
-    3.5
-   ],
-   "thisMonthPct": -1.3
-  },
-  {
-   "addr": "0xfba7c3e68638fda0a13994ddb6733cbd016ec826",
-   "accountValue": 158596,
-   "r90Pct": 67.2,
-   "greenMonths": "6/6",
-   "sharpe6": 1.43,
-   "monthsPct": [
-    44.2,
-    96.6,
-    44.4,
-    11.5,
-    13.5,
-    33.1
-   ],
-   "thisMonthPct": 24.0
-  },
-  {
-   "addr": "0xe0afe5de6831901db80d7ca9d17475f78b1a870c",
-   "accountValue": 327080,
-   "r90Pct": 12.7,
-   "greenMonths": "6/6",
-   "sharpe6": 1.32,
-   "monthsPct": [
-    11.7,
-    3.0,
-    0.2,
-    8.0,
-    4.0,
-    3.1
-   ],
-   "thisMonthPct": 5.5
-  },
-  {
-   "addr": "0xdd0c5de50d72e5eaa96816e920e41ce89c4b8888",
-   "accountValue": 886820,
-   "r90Pct": 37.0,
-   "greenMonths": "5/6",
-   "sharpe6": 1.29,
-   "monthsPct": [
-    23.0,
-    20.5,
-    22.3,
-    5.4,
-    40.7,
-    -3.4
-   ],
-   "thisMonthPct": 1.6
-  },
-  {
-   "addr": "0x3895d155b005191686476a39580d43258a518e46",
-   "accountValue": 211156,
-   "r90Pct": 15.9,
-   "greenMonths": "6/6",
-   "sharpe6": 1.26,
-   "monthsPct": [
-    8.6,
-    4.5,
-    0.9,
-    1.6,
-    12.5,
-    3.0
-   ],
-   "thisMonthPct": -0.1
+   "thisMonthPct": 10.5
   },
   {
    "addr": "0x880ac484a1743862989a441d6d867238c7aa311c",
-   "accountValue": 629365,
-   "r90Pct": 179.6,
+   "accountValue": 1549062,
+   "r90Pct": 177.8,
    "greenMonths": "6/6",
-   "sharpe6": 1.24,
+   "sharpe6": 1.74,
    "monthsPct": [
-    0.4,
     11.5,
     0.2,
     22.6,
     8.9,
-    17.9
+    17.9,
+    22.7
    ],
-   "thisMonthPct": 22.7
+   "thisMonthPct": -8.6
+  },
+  {
+   "addr": "0xf5a523b171032c060d49c39fbf2e9bec473e1286",
+   "accountValue": 643529,
+   "r90Pct": 10.1,
+   "greenMonths": "6/6",
+   "sharpe6": 1.4,
+   "monthsPct": [
+    7.0,
+    1.9,
+    4.0,
+    3.3,
+    0.6,
+    1.2
+   ],
+   "thisMonthPct": 9.6
+  },
+  {
+   "addr": "0x3e781befd071c59d820725f70ce109298f750706",
+   "accountValue": 263529,
+   "r90Pct": 31.7,
+   "greenMonths": "6/6",
+   "sharpe6": 1.34,
+   "monthsPct": [
+    12.1,
+    3.4,
+    26.7,
+    12.5,
+    11.6,
+    0.7
+   ],
+   "thisMonthPct": 2.6
+  },
+  {
+   "addr": "0xa522301c25e833b75b223a21a7f528eef9862d0e",
+   "accountValue": 1845074,
+   "r90Pct": 65.1,
+   "greenMonths": "5/6",
+   "sharpe6": 1.33,
+   "monthsPct": [
+    12.8,
+    16.9,
+    2.6,
+    -3.0,
+    14.3,
+    13.6
+   ],
+   "thisMonthPct": 29.6
+  },
+  {
+   "addr": "0xfba7c3e68638fda0a13994ddb6733cbd016ec826",
+   "accountValue": 180820,
+   "r90Pct": 81.7,
+   "greenMonths": "6/6",
+   "sharpe6": 1.27,
+   "monthsPct": [
+    96.6,
+    44.4,
+    11.5,
+    13.5,
+    13.4,
+    52.5
+   ],
+   "thisMonthPct": 16.5
+  },
+  {
+   "addr": "0xab81fef97356d57cd30f8ceb15285b988682c608",
+   "accountValue": 2842704,
+   "r90Pct": 106.3,
+   "greenMonths": "5/6",
+   "sharpe6": 1.24,
+   "monthsPct": [
+    5.4,
+    14.4,
+    26.1,
+    -5.5,
+    30.7,
+    32.7
+   ],
+   "thisMonthPct": 24.2
+  },
+  {
+   "addr": "0x74c8b2b012b161c3f2b52ebb2b142944c79b86af",
+   "accountValue": 443823,
+   "r90Pct": 57.8,
+   "greenMonths": "5/6",
+   "sharpe6": 1.11,
+   "monthsPct": [
+    -1.8,
+    12.4,
+    14.6,
+    7.8,
+    10.3,
+    38.8
+   ],
+   "thisMonthPct": 29.7
+  },
+  {
+   "addr": "0x549de4f045f71d962fff89e8c023b52b9db89c2c",
+   "accountValue": 119426,
+   "r90Pct": 5.6,
+   "greenMonths": "5/6",
+   "sharpe6": 1.08,
+   "monthsPct": [
+    12.2,
+    18.3,
+    6.9,
+    13.1,
+    6.5,
+    -6.6
+   ],
+   "thisMonthPct": 0.0
   }
  ]
 }
