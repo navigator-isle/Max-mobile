@@ -296,7 +296,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-06c";
+const WORKER_VERSION = "max-worker-2026-12-06d";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -4544,7 +4544,7 @@ const PTESTED = {plan: "Each part was tested on its own (below). The new 5-part 
   fx_carry: "+0.7% a year in 2000–Oct 2026, worst drop −10% — currencies barely pay; the gold part does the work in this category",
   copy_steady: "+81% a year on unseen 2025 → Oct 2026 (worst month −13.7%, worst drop −30.7%) after a 0.5%/month copy cost — likely too good (survivor bias), treat as unproven",
   us_etf: "Tested 6 Dec 2026 (463 strategies + 400 top-K/stop variants, chosen on 2006–2016, checked on unseen 2017–Nov 2026): half in the 5 best of 24 large US companies by 12-month total return (monthly, 20% trailing stop) + half dual momentum (US market, world outside the US, or bonds — whichever is strongest over 3 months). 2006–2026: +12.8% a year, worst fall −25%. Tighter stops lost: 10% → +11.7%. The 24 are companies still big today (survivor bias), so the stock half looks better than it really was.",
-  pse_dividend: "Tested 6 Dec 2026 on 1,200 variants (PSE Edge prices + 20 years of dividends, fees included; chosen on 2016–2020, checked on unseen 2021–2026): 5 stocks with 5+ years of dividends in a row, ranked by dividend yield + 12-month total return, re-picked every 3 months → +11.3% a year on the unseen years, worst fall −18% (PSEi −2% a year). Tight stops hurt badly (10% stop → about +2%); a 25% stop is kept as a safety net only", crypto_swing: "+46% a year on the top-20 coins, worst drop −28% (1,180 test trades)",
+  pse_dividend: "Tested 6 Dec 2026 on 1,200 variants (PSE Edge prices + 20 years of dividends, fees included; chosen on 2016–2020, checked on unseen 2021–2026): 5 stocks with 5+ years of dividends in a row, ranked by dividend yield + 12-month total return, re-picked every 3 months → +11.3% a year on the unseen years, worst fall −18% (PSEi −2% a year). Tight stops hurt badly (10% stop → about +2%); a 25% trailing stop (from the highest close) is kept as a safety net only", crypto_swing: "+46% a year on the top-20 coins, worst drop −28% (1,180 test trades)",
   btc_trend: "+63% a year in 2011–2026, worst drop −35% (plain Bitcoin: −92%)", gold_trend: "worst drop −34% in 2000–2026 (plain gold: −44%)"};
 const PLAN_YEARS = {"2014": 9.8, "2015": 5.2, "2016": 20.7, "2017": 70.2, "2018": -7.7, "2019": 21.2, "2020": 34.3, "2021": 34.6, "2022": -5.5, "2023": 16.1, "2024": 36.5, "2025": 18.0};
 const CRYPTO_POOL = "BTC ETH SOL ZEC XRP BNB NEAR PEPE DOGE HYPE UNI SUI ENA ONE TRX WLD PUMP LINK ARB ADA AAVE HOT INJ AVAX LTC QNT ASTER TAO RSR TON FET TRUMP XPL BCH XLM ONDO FIL NEIRO ZRO HBAR DOT SHIB APT ATOM ETC".split(" ");
@@ -5300,18 +5300,18 @@ async function pseStep(env, S, ctx, today) {
 // lost ~19% each in Nov 2026). The old pick (highest yield only) bought OGP (2 years of dividends) and PLUS (3 years, then −78%).
 const PSE_N = 5, PSE_MIN_YEARS = 5, PSE_MIN_YIELD = 3;   // 6 Dec 2026 (Mark, after a 1,200-variant PSE test 2016–2026): 5 stocks, 5+ years of dividends in a row, REITs allowed
 async function pseTvScan(ctx) {
-  const cols = ["name", "close", "dividends_yield_current", "continuous_dividend_payout", "continuous_dividend_growth", "dividend_payout_ratio_ttm", "sector", "industry", "average_volume_30d_calc", "type", "subtype", "description", "Perf.Y"];
+  const cols = ["name", "close", "dividends_yield_current", "continuous_dividend_payout", "continuous_dividend_growth", "dividend_payout_ratio_ttm", "sector", "industry", "average_volume_30d_calc", "type", "subtype", "description", "Perf.Y", "earnings_per_share_basic_ttm"];
   const r = await pFetch(ctx, "https://scanner.tradingview.com/philippines/scan", {method: "POST", headers: {"Content-Type": "application/json"},
     body: JSON.stringify({filter: [{left: "dividends_yield_current", operation: "greater", right: 0}], columns: cols, range: [0, 400]})});
   const d = await r.json(), out = [];
   for (const x of d?.data || []) { const o = Object.fromEntries(cols.map((c, i) => [c, x.d?.[i]]));
     out.push({sym: String(o.name), p: +o.close || 0, y: (+o.dividends_yield_current || 0) / 100, years: +o.continuous_dividend_payout || 0, growth: +o.continuous_dividend_growth || 0,
-      payout: +o.dividend_payout_ratio_ttm || 0, sector: o.sector || "", industry: o.industry || "", val: (+o.average_volume_30d_calc || 0) * (+o.close || 0), common: o.type === "stock" && (!o.subtype || o.subtype === "common"), name: o.description || "", perfY: o["Perf.Y"] == null ? null : (+o["Perf.Y"] || 0) / 100}); }
+      payout: +o.dividend_payout_ratio_ttm || 0, sector: o.sector || "", industry: o.industry || "", val: (+o.average_volume_30d_calc || 0) * (+o.close || 0), common: o.type === "stock" && (!o.subtype || o.subtype === "common"), name: o.description || "", perfY: o["Perf.Y"] == null ? null : (+o["Perf.Y"] || 0) / 100, eps: o.earnings_per_share_basic_ttm == null ? null : +o.earnings_per_share_basic_ttm}); }
   if (out.length < 30) throw new Error("TradingView PSE list too short (" + out.length + ")");
   return out;
 }
 function psePick(list, held = []) {
-  const ok = list.filter(x => x.common && x.p >= 1 && x.val >= 5e6 && x.years >= PSE_MIN_YEARS && x.y * 100 >= PSE_MIN_YIELD && (!x.payout || x.payout <= 100));
+  const ok = list.filter(x => x.common && x.p >= 1 && x.val >= 5e6 && x.years >= PSE_MIN_YEARS && x.y * 100 >= PSE_MIN_YIELD && (!x.payout || x.payout <= 100) && !(x.eps != null && x.eps <= 0));   // 6 Dec 2026: and profitable (a company losing money cannot keep paying)
   // score = rank by dividend yield + rank by 12-month total return (price change + yield); lower is better.
   // Tested 2016–2026 (train 2016–2020, unseen 2021–2026): 5 stocks re-picked every 3 months → +11% a year unseen, worst fall −18% (PSEi −2% a year).
   const tr = x => (x.perfY == null ? -1 : x.perfY) + x.y;
@@ -5365,7 +5365,7 @@ async function pseScanStep(env, S, ctx, today) {
         const i = sc.info[s], lot = boardLot(i.p), why = (i.years ? `${s}${i.name ? " (" + i.name + ")" : ""} has paid a dividend every year for ${i.years} years in a row${i.growth ? ", raising it " + i.growth + " years in a row" : ""} (${i.industry || "its industry"}). ` : "") + `${s} paid ₱${g6(i.div12)} per share in cash dividends in the last 12 months; at ₱${g6(i.p)} that is a ${(i.y * 100).toFixed(1)}% yield${i.tr12 != null ? ", 12-month total return " + (i.tr12 >= 0 ? "+" : "") + (i.tr12 * 100).toFixed(1) + "%" : ""} (rank ${ranked.indexOf(s) + 1} of ${ranked.length} PSE stocks that pass the rules: yield ≥3%, ≥₱5M traded a day, price ≥₱1). Traded ${peso(i.val)} a day on average.`;
         B.pending.push({sym: s, side: "buy", php: eq / n, yield: i.y, after: today, why});
         pj(S, {book: "pse_dividend", kind: "ORDER", sym: s, d: today, side: "buy", php: Math.round(eq / n), text: `BUY about ${peso(eq / n)} of ${s} at the next opening (1 board lot = ${lot} shares ≈ ${peso(lot * i.p)})`, why,
-          sellPlan: `Stop-loss about ₱${g6(i.p * 0.75)} (25% below today's price; set exactly from your buy price). Planned sell only at a 3-month re-check if it drops out of the top 20 dividend payers (next: ${pAdd(today, 91)}).`,
+          sellPlan: `Safety stop: sold if it closes 25% below its highest close since buying (today that is about ₱${g6(i.p * 0.75)}; it rises as the price rises). Planned sell only at a 3-month re-check if it drops out of the best ${PSE_N * 2} (next: ${pAdd(today, 91)}); the replacement must pass the same rules.`,
           copy: `If you copy: put a buy order for ${s} at the opening of the next trading day (about ${peso(eq / n)}, in whole board lots of ${lot}).`});
       }
       B.next_rebalance = pAdd(today, 91); B.picks = pick.map(s => ({sym: s, yieldPct: +(sc.info[s].y * 100).toFixed(1), years: sc.info[s].years || null}));
