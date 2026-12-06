@@ -296,7 +296,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-06d";
+const WORKER_VERSION = "max-worker-2026-12-06e";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -4919,10 +4919,11 @@ async function usStep(env, S, ctx, today) {
   const syms = Object.keys(latest);
   if (syms.length < 18) throw new Error("US stock prices not available (" + syms.length + " of 24) — Max retries tomorrow");
   const d = syms.map(s => latest[s].d).sort().pop();
-  if (B.stocks && B.last_day && d <= B.last_day) return "us stocks: no new US day";
+  const sameDay = !!(B.stocks && B.last_day && d <= B.last_day);
+  if (sameDay && B.top) return "us stocks: no new US day";   // 6 Dec 2026: a new rule (no B.top yet) is applied at once, even on a weekend, at the last close
   B.px = B.px || {};
   const rets = {}; for (const s of Object.keys(B.w || {})) { const q = latest[s] || etf[s]; if (q && B.px[s]) rets[s] = q.c / B.px[s] - 1; }
-  if (B.stocks) {
+  if (B.stocks && !sameDay) {
     // dividends: each day 1/365 of the recent yield, after the 25% US tax for Philippine residents (treaty rate)
     for (const s of Object.keys(rets)) rets[s] += ((latest[s] || etf[s])?.dy || 0) / 100 / 365 * 0.75 * Math.max(1, Math.round((Date.parse(d) - Date.parse(B.last_day || d)) / 864e5));
     rbMove(B, rets);
@@ -5286,7 +5287,7 @@ async function pseStep(env, S, ctx, today) {
   }
   B.value = +equity().toFixed(2); B.lastPx = Object.fromEntries(B.positions.map(x => [x.sym, lastPx(x.sym)]));
   if (prices.AETF) { const a = lastPx("AETF"); S.bench.psei = a; S.bench.psei0 = S.bench.psei0 || a; }
-  if (!S.pseConsist) { S.pseConsist = today; B.next_rebalance = today; }   // 6 Dec 2026: re-pick now with the consistency rule
+  if (!S.pse5) { S.pse5 = today; B.next_rebalance = today; }   // 6 Dec 2026: re-pick now with the consistency rule
   const scan = await setting(env, "max_paper_scan", null);
   if ((!B.positions.length && !B.pending.length && !(scan && scan.phase !== "done")) || (B.next_rebalance && B.next_rebalance <= today && !(scan && scan.phase !== "done" && scan.started >= pAdd(today, -10))))
     await srvSetting(env, "max_paper_scan", JSON.stringify({phase: "list", page: 1, divs: {}, started: today, cands: [], i: 0, info: {}}));
@@ -5331,7 +5332,7 @@ async function pseScanStep(env, S, ctx, today) {
   if (!sc.fx) { try { sc.fx = await usdPhp(ctx); } catch { sc.fx = {php: S.usdphp, cadphp: S.usdphp * 0.72}; } S.cadphp = sc.fx.cadphp; }
   if (sc.phase === "list" && !sc.tvTried) {
     sc.tvTried = true;
-    try { const tv = await pseTvScan(ctx), held = S.books.pse_dividend.positions.map(p => p.sym), P = psePick(tv, held);
+    try { const tv = await pseTvScan(ctx), held = sc.fresh ? [] : S.books.pse_dividend.positions.map(p => p.sym), P = psePick(tv, held);   // fresh = new rule: pick from scratch, old holdings get no preference
       sc.info = Object.fromEntries(P.ranked.map(x => [x.sym, {tr12: x.perfY == null ? null : +(x.perfY + x.y).toFixed(4), p: x.p, val: Math.round(x.val), div12: +(x.p * x.y).toFixed(4), y: +x.y.toFixed(4), years: x.years, growth: x.growth, industry: x.industry, sector: x.sector, name: x.name}]));
       sc.tvPick = P.pick.map(x => x.sym); sc.tvRanked = P.ranked.map(x => x.sym); sc.phase = "prices"; sc.cands = []; sc.i = 0;
     } catch (e) { if (/budget/.test(e.message)) throw e; sc.tvErr = cleanText(String(e.message), 100); }
@@ -5484,6 +5485,10 @@ async function backgroundStep(env, when) {
   const pseLast = S.books.pse_dividend.last_day || "", hourKey = today + "T" + h, pseTriedNow = S.step.pseHour === hourKey;
   const pseEvening = h >= 9 && h <= 15 && dow >= 1 && dow <= 5 && pseLast < today, pseMorning = [2, 4, 6].includes(h) && dow >= 2 && dow <= 6 && pseLast < prevWd(today);
   let job = S.step.crypto !== today && fails("crypto") < 3 ? "crypto" : (pseEvening || pseMorning) && !pseTriedNow && fails("pse") < 3 ? "pse" : null;
+  // 6 Dec 2026 (Mark: "the trades are not yet executed"): start the PSE re-pick for the new rule at once, any day — orders then fill at the next PSE opening
+  if (!S.pse5 && S.books.pse_dividend) { const sc0 = await setting(env, "max_paper_scan", null);
+    if (!(sc0 && sc0.phase !== "done" && sc0.started >= pAdd(today, -10))) { S.pse5 = today; S.books.pse_dividend.next_rebalance = today;
+      await srvSetting(env, "max_paper_scan", JSON.stringify({phase: "list", page: 1, divs: {}, started: today, cands: [], i: 0, info: {}, fresh: true})); } }
   const scan = job ? null : await setting(env, "max_paper_scan", null);
   if (!job && scan && scan.phase !== "done" && fails("scan") < 6) job = "scan";
   // 11 Nov 2026 (after the PSE re-check, which needs several hours in a row): three more daily jobs — US ETFs after the US close (9 am–8 pm Manila), copy trading any time, forex after the ECB rates (from midnight Manila)

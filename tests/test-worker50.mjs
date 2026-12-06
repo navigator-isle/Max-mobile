@@ -41,4 +41,8 @@ const db = new D1(new DatabaseSync(":memory:")); await db.prepare("CREATE TABLE 
 S.plan = 4; await db.prepare("INSERT INTO max_settings VALUES ('max_paper', ?, 1)").bind(JSON.stringify(S)).run();
 const st = await T.deptStatus({ MAX_MEMORY: db }), fund = st.depts.find(d => d.id === "finance").subs.find(x => x.id === "fund").parts.find(x => x.id === "moderate");
 ok(fund.info.some(x => /Scoreboard/.test(x)) && fund.info.some(x => /US stocks: \+\d.*vs S&P 500 \+10\.0%/.test(x)), "Finance window: scoreboard of each desk vs simply holding", JSON.stringify(fund.info.filter(x => /vs|Score/.test(x))));
+// 6 Dec 2026 (weekend deploy): a new rule is applied at once at the last close, not only after the next US trading day
+{ const nj = S.journal.length; delete B.top; const r1 = await T.usStep({}, S, { n: 0, max: 30 }, day);
+  ok(B.top && !/no new US day/.test(String(r1)), "new rule without a new US day → applied at once at the last close", String(r1));
+  const r2 = await T.usStep({}, S, { n: 0, max: 30 }, day); ok(/no new US day/.test(String(r2)), "then waits for the next US day as before", String(r2)); }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
