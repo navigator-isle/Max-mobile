@@ -130,6 +130,8 @@ const LESSONS = [
     title: "Two test runs at the same time", cause: "A second run started while the first still used the same ports.", fix: "Wait for one run to finish before starting another.", you: "", prevent: "Never start a second tests/run.sh while one is running."},
   {id: "sealex-page-date", kind: "code", match: /wrong date|page date/i,
     title: "SeaLex took a date from the description instead of the page date", cause: "When reading an IMO page, SeaLex used the first date anywhere in the page. The description in the page head can quote another date (like an entry-into-force date), so an update could show 1 Jan 2028 instead of the day it was published (found by the Library Checker test, 3 Dec 2026).", fix: "SeaLex now skips the page head and meta tags and reads the date from the page body only.", you: "", prevent: "When reading a date from a web page, never take it from the head or meta description; use the published date in the body."},
+  {id: "dept-wrong-field", kind: "code", match: /0 rate lists|0 of 5 opened/i,
+    title: "Finance showed 0 rate lists and 0 of 5 investments opened", cause: "The department check read the saved rate list alone (empty until the first refresh) instead of the merged list, and counted opened investments from a field the investment view does not return (found by Mark, 6 Dec 2026).", fix: "Read the merged list (investGuide) and count opened investments from parts[].product.", you: "", prevent: "When a window shows a number, read it from the same function the detail screen uses."},
   {id: "fresh-false-alarm", kind: "code", match: /26 days old|never yet/i,
     title: "The Information schedule raised false warnings", cause: "Investment trade age was read from the date of the rate list (9 Nov) instead of when interest was last worked out; Hobby Isle and Max-Social jobs never recorded their run time, and Hobby Isle's first weekly run had not come yet (found by Mark, 5 Dec 2026).", fix: "Each job now records when it ran (ranAt / at), the schedule reads that, and a job still waiting for its first turn counts as waiting until its own limit has passed.", you: "", prevent: "When adding a line to the schedule, read the field the job itself writes when it runs, and test a brand-new install."},
   {id: "stale-information", kind: "data", match: /too old|stale|outdated|not updated/i,
@@ -294,7 +296,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-05b";
+const WORKER_VERSION = "max-worker-2026-12-06a";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3492,7 +3494,7 @@ async function deptCtx(env) {
   await tryi("checkLog", async () => await setting(env, "lib_checker_log", []));
   for (const k of ["sec_mail_log", "sec_followups", "sec_outbox", "sec_clashes", "fin_invoices"]) await tryi(k, async () => await setting(env, k, []));
   for (const k of ["mail_apps", "mail_websites", "mail_advertising"]) await tryi(k, async () => await setting(env, k, []));
-  await tryi("guide", async () => await setting(env, "max_invest_guide", null));
+  await tryi("guide", async () => await investGuide(env));   // the merged list (saved + built-in); the saved copy alone can be empty → "0 rate lists" (6 Dec 2026)
   await tryi("apps", async () => await appsState(env));
   await tryi("web", async () => await setting(env, "web_state", {}));
   await tryi("adv", async () => await setting(env, "adv_state", {}));
@@ -3691,7 +3693,7 @@ function deptSummary(d, s, ctx) {
     if (s.id === "fund") { const st = PAPER_START + 50000 + Object.keys(VBOOK).length * 100000, v = (ctx.ptot?.total ?? PAPER_START) + (ctx.scalp?.total ?? 50000) + (ctx.invest?.total ?? Object.keys(VBOOK).length * 100000); return peso(v) + " of " + peso(st) + " (" + pct((v / st - 1) * 100) + ") · 3 parts"; }
     if (s.id === "moderate" && ctx.ptot) return peso(ctx.ptot.total) + " of " + peso(PAPER_START) + " (" + pct((ctx.ptot.total / PAPER_START - 1) * 100) + ") · 6 desks";
     if (s.id === "risk" && ctx.scalp) return ctx.scalp.coins.map(c => c.coin + " " + pct(c.pct)).join(" · ") + " · " + ctx.scalp.coins.reduce((a, c) => a + c.trades, 0) + " trades";
-    if (s.id === "vinvest") { const n = Object.keys(VBOOK).filter(k => ctx.invest?.books?.[k]?.product).length; return (ctx.invest ? peso(ctx.invest.total) + " · " : "") + n + " of " + Object.keys(VBOOK).length + " opened"; }
+    if (s.id === "vinvest") { const n = (ctx.invest?.parts || []).filter(p => p.product).length; /* investView gives parts, not books (6 Dec 2026: showed "0 of 5 opened") */ return (ctx.invest ? peso(ctx.invest.total) + " · " : "") + n + " of " + Object.keys(VBOOK).length + " opened"; }
     if (s.id === "investments") return (ctx.guide?.cats || []).length + " rate lists · checked " + (ctx.guide?.checked || "—");
     if (s.id === "income") return (ctx.fin_invoices || []).length ? ctx.fin_invoices.length + " invoices filed" : "No invoices yet";
     if (s.id === "calendar") return (ctx.dates || []).length + " dates collected" + ((ctx.sec_cal_pending || []).length ? " · " + ctx.sec_cal_pending.length + " wait for your OK" : "");
@@ -3719,7 +3721,7 @@ function deptStat(d, s, ctx) {
     if (s.id === "moderate") { const v = ctx.ptot?.total ?? PAPER_START; return [peso(v), pct((v / PAPER_START - 1) * 100)]; }
     if (s.id === "risk") { const v = ctx.scalp?.total ?? 50000; return [peso(v), pct((v / 50000 - 1) * 100)]; }
     if (s.id === "vinvest") { const n = Object.keys(VBOOK).length, v = ctx.invest?.total ?? n * 100000; return [peso(v), pct((v / (n * 100000) - 1) * 100)]; }
-    if (s.id === "investments") return [String((ctx.guide?.cats || []).length), "rate lists"];
+    if (s.id === "investments") { const best = (ctx.guide?.cats || []).flatMap(c => c.key === "dividends" ? [] : c.items || []).filter(i => +i.rateNum > 0 && +i.rateNum < 20).sort((a, b) => b.rateNum - a.rateNum)[0]; return best ? [best.rateNum.toFixed(2) + "%", "best: " + String(best.name).split(" —")[0]] : [String((ctx.guide?.cats || []).length), "rate lists"]; }
     if (s.id === "income") return [String((ctx.fin_invoices || []).length), "invoices filed"];
     if (s.id === "calendar") return [String((ctx.dates || []).length), (ctx.sec_cal_pending || []).length ? ctx.sec_cal_pending.length + " wait for your OK" : "dates collected"];
     if (s.id === "email") return ctx.sec_email_on ? [String((ctx.sec_mail_log || []).filter(m => now - m.at < 7 * 864e5).length), "emails this week"] : ["Paused", "until you say so"];

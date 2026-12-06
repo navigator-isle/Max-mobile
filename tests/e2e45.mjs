@@ -47,7 +47,7 @@ await ovTap("#tilePaper"); await p.waitForTimeout(800);
 const heads = await p.locator("#dashFullBody .pv-sec > h3, #dashFullBody .pv-h h3").allTextContents();
 ok(JSON.stringify(heads) === JSON.stringify(["Overview", "Positions and sell levels", "Trading journal", "Strategy"]) && await p.locator("#dashFullBody .ptabs").count() === 0, "paper: Overview → Positions → Trading journal → Strategy (no tabs)", JSON.stringify(heads));
 const ov = await txt("#dashFullBody .pv-sec");
-ok(/₱250,000 is now/.test(ov) && /since 22 Nov 2026/.test(ov) && /Gold trend/.test(ov) && /Bitcoin trend/.test(ov), "overview: total since the start date, every category with its parts", ov.slice(0, 300));
+ok(/₱250,000 is now/.test(ov) && /since 22 Nov 2026/.test(ov) && !/Bitcoin trend/.test(ov), "overview: total since the start date, one line per category (parts hidden, 6 Dec 2026)", ov.slice(0, 300));
 const posCats = await p.locator("#dashFullBody .pv-cat .pv-cat-h b").allTextContents();
 ok(posCats.length === 5 && /sell below ₱1\.515/.test(await txt("#dashFullBody .pv-cat")), "positions grouped by category, with sell levels", JSON.stringify(posCats));
 const nTj = () => p.locator("#dashFullBody .tj").count();
