@@ -26,7 +26,7 @@ const now1 = t0 + 1150 * H + 60e3; let r = await T.scalpStep(env, now1), S = awa
 ok(S.v === 3 && Object.keys(S.coins).join(",") === "BTC,SOL" && Math.round(S.coins.BTC.startPhp) === 50000 && S.journal.some(e => e.kind === "NOTE" && /Earlier risk desk closed.*ETH ₱.*9 trades/.test(e.why)), "old desk closed with its result in the journal; 3 books start (trend BTC + SOL ₱50,000 each)", JSON.stringify(S.journal[0]));
 ok(Object.keys(S.rot.hold).sort().join(",") === "BNB,ETH,XRP" && S.journal.filter(e => e.book === "rot" && e.kind === "BUY").length === 3 && S.journal.some(e => e.book === "rot" && /3 strongest of 10 big coins/.test(e.why)), "rotation: buys the 3 strongest coins over 4 weeks (ETH, BNB, XRP) while Bitcoin is above its 100-day average", JSON.stringify(Object.keys(S.rot.hold)));
 ok(S.hodl && S.journal.some(e => e.book === "hodl" && e.kind === "BUY" && /yardstick/.test(e.why)), "hold Bitcoin: bought once as the yardstick");
-ok(S.hgold && S.journal.some(e => e.book === "hgold" && e.kind === "BUY" && /no commodity trading rule beat simply holding gold/.test(e.why)), "hold gold (PAXG): the commodities book, bought once");
+ok(S.gtr && S.gtr.day && S.gtr.sma > 0 && (S.gtr.qty > 0) === (S.gtr.lastPx > S.gtr.sma), "gold trend (PAXG): owns gold only while its daily close is above the 200-day average", JSON.stringify(S.gtr));
 ok(!S.journal.some(e => e.kind === "BUY" && !e.book) && S.coins.BTC.lastT === t0 + 1149 * H, "first run: no replay of the past, it starts from the last closed hour", r);
 const now2 = t0 + 1500 * H + 60e3; r = await T.scalpStep(env, now2); S = await load();
 const buy = S.journal.find(e => e.coin === "BTC" && e.kind === "BUY" && !e.book), sell = S.journal.find(e => e.coin === "BTC" && e.kind === "SELL" && !e.book);
@@ -35,7 +35,7 @@ ok(sell && sell.at > t0 + 1400 * H && sell.pct > 0 && /trailing stop|trend turne
 ok(S.coins.BTC.trades === 1 && S.coins.BTC.lastT === t0 + 1499 * H, "one trade; it remembers the last hour it processed");
 r = await T.scalpStep(env, now2 + 1200e3); S = await load(); ok(S.coins.BTC.trades === 1, "next run: no double trades", r);
 const st = await T.deptStatus(env), risk = st.depts.find(d => d.id === "finance").subs.find(s => s.id === "fund").parts.find(s => s.id === "risk");
-ok(risk && risk.detail.books.map(b => b.id).join(",") === "trend,rot,pm,pb,hgold,hodl" && risk.detail.books.every(b => ["Crypto", "PSE", "Commodities"].includes(b.cat)) && risk.info.some(x => /Rotation \(top 3 of 10 coins\): ₱/.test(x)) && risk.detail.rules.some(r => /ROTATION/.test(r)) && risk.detail.rules.some(r => /6× its normal hourly move/.test(r)), "Finance window: the 6 books by category (Crypto, PSE, Commodities) with money and change, and each book's rule", JSON.stringify(risk?.info?.slice(0, 4)));
+ok(risk && risk.detail.books.map(b => b.id).join(",") === "trend,rot,pm,pb,gtr,ur,uo,hodl" && risk.detail.books.every(b => ["Crypto", "PSE", "Commodities", "US stocks"].includes(b.cat)) && risk.info.some(x => /Rotation \(top 3 of 10 coins\): ₱/.test(x)) && risk.detail.rules.some(r => /ROTATION/.test(r)) && risk.detail.rules.some(r => /6× its normal hourly move/.test(r)), "Finance window: the 6 books by category (Crypto, PSE, Commodities) with money and change, and each book's rule", JSON.stringify(risk?.info?.slice(0, 4)));
 const wk = S.rot.week; r = await T.scalpStep(env, now2 + 2400e3); S = await load(); ok(S.rot.week === wk && S.journal.filter(e => e.book === "rot").length === 3, "rotation trades only once a week");
 // PSE risk books (8 Dec 2026): momentum (1 stock, 6-month strength, PSEi filter, 15% trailing stop) and burst (+5% day on 3× value, hold 20 days)
 { const P = { pm: { cash: 100000, start: 100000, hold: {}, trades: 0, wins: 0 }, pb: { cash: 100000, start: 100000, hold: {}, trades: 0, wins: 0 } }, Jn = [], J = e => Jn.push(e);
@@ -49,5 +49,17 @@ const wk = S.rot.week; r = await T.scalpStep(env, now2 + 2400e3); S = await load
   for (let d = 0; d < 20; d++) T.pseRiskBooks(P, scan, "day" + d, 58, J);
   ok(!P.pb.hold.S3 && Jn.some(e => e.book === "pb" && e.kind === "SELL" && /20 trading days/.test(e.why)), "PSE burst: sold after 20 trading days");
   ok(!P.pm.hold.S7 && Jn.some(e => e.book === "pm" && e.kind === "SELL" && /15% below its best close/.test(e.why) && e.pct < 0), "PSE momentum: 15% trailing stop sells, loss shown after fees and tax");
+}
+// US stock books (8 Dec 2026): reversal (5 biggest 1-week losers, weekly) and rotation (5 strongest over 3 months while SPY > 200-day average)
+{ const U = { ur: { cash: 1700, start: 1700, hold: {}, trades: 0, wins: 0 }, uo: { cash: 1700, start: 1700, hold: {}, trades: 0, wins: 0 } }, Jn = [], J = e => Jn.push(e);
+  const list = Array.from({ length: 72 }, (_, i) => ({ sym: "U" + i, c: 100, w1: (i - 36) / 100, m3: i / 100 }));
+  let r = T.usRiskBooks(U, { list, spy: 600, sma200: 550 }, "2026-12-07", "2026-W50", 58, J);
+  ok(Object.keys(U.ur.hold).join() === "U0,U1,U2,U3,U4" && Jn.some(e => e.book === "ur" && /5 biggest 1-week losers/.test(e.why)), "US reversal: buys the 5 biggest 1-week losers", r);
+  ok(Object.keys(U.uo.hold).join() === "U71,U70,U69,U68,U67", "US rotation: the 5 strongest over 3 months while SPY is above its 200-day average", Object.keys(U.uo.hold).join());
+  r = T.usRiskBooks(U, { list, spy: 600, sma200: 550 }, "2026-12-08", "2026-W50", 58, J); ok(/prices updated/.test(r) && U.ur.trades === 0, "same week: prices only, no trades");
+  list.forEach((x, i) => { x.w1 = (36 - i) / 100; x.c = 103; });
+  r = T.usRiskBooks(U, { list, spy: 500, sma200: 550 }, "2026-12-14", "2026-W51", 58, J);
+  ok(U.ur.trades === 5 && Object.keys(U.ur.hold).join() === "U71,U70,U69,U68,U67" && U.ur.wins === 5, "next week: the old losers are sold (+3% each, after fees) and the new losers bought");
+  ok(!Object.keys(U.uo.hold).length && Jn.some(e => e.book === "uo" && /SPY below its 200-day average/.test(e.why)), "US rotation: SPY below its 200-day average → all to cash");
 }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

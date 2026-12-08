@@ -47,6 +47,7 @@ ok(eth && eth.px === 4010 && /breakout/.test(eth.why) && /buy about ₱/.test(et
 const pos = S.books.crypto_swing.positions.find(p => p.sym === "ETH");
 ok(pos && pos.qty * pos.risk <= S.books.crypto_swing.start * 0.0051 && pos.qty * pos.ep <= S.books.crypto_swing.start * 0.2501, "position size: about 0.5% of the money at risk to the stop, at most 25% in one coin", JSON.stringify(pos));
 ok(buys.some(e => e.sym === "BTC" && e.book === "btc_trend") && buys.some(e => e.sym === "PAXG" && e.book === "gold_trend"), "Bitcoin and gold are bought because both are above their averages");
+ok(S.books.gold_trend.market?.target === 1, "8 Dec 2026: Moderate trade holds gold in full (bought once, no trend selling — the trend rule moved to Risk trade)", JSON.stringify(S.books.gold_trend.market));
 const tot = T.paperTotals(S);
 ok(Math.abs(tot.total - 300000) < 400 && tot.parts.length === 7 && tot.cats.length === 6, "total stays about ₱300,000 right after buying (only fees lost), 7 parts in 6 categories", String(tot.total));
 { const sc = JSON.parse((await env.MAX_MEMORY.prepare("SELECT value FROM max_settings WHERE key = 'max_paper_scan'").first()).value);
