@@ -298,7 +298,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-08g";
+const WORKER_VERSION = "max-worker-2026-12-08h";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3065,23 +3065,42 @@ const RISK_COINS = {BTC: {sym: "BTCUSDT", php: 50000}, SOL: {sym: "SOLUSDT", php
 // 8 Dec 2026 (Mark): Risk trade = 3 crypto books, ₱100,000 virtual each, to see which is best over the coming years:
 //  1) Hourly trend (BTC + SOL, ₱50,000 each)  2) Rotation: each week the 3 strongest of 10 big coins over 4 weeks, only while BTC is above its 100-day average
 //  3) Hold Bitcoin (buy once, never sell) — the yardstick.
-const RISK_BOOK = 100000, RISK_START = 8 * RISK_BOOK;
+const RISK_BOOK = 100000, RISK_START = 10 * RISK_BOOK;
 // US stocks (8 Dec 2026, Mark): 72 large US companies, daily 2005–2026, fees 0.05% a side; chosen on 2005–14, checked on unseen 2015–26.
 // Same stocks held equally: +14.7% / +16.1% a year (the fair yardstick — these are companies still big today, so every result is flattered).
 //  7) US reversal: each week buy the 5 biggest 1-week losers, hold 1 week. Tested +25.1% / +18.9% a year, worst fall 53%.
 //  8) US rotation: each week hold the 5 strongest over 3 months, only while SPY is above its 200-day average. Tested +17.9% / +20.2%, worst fall 29%.
+//  9) US burst: buy a stock that closes up 5%+ on 2× its normal volume, hold 20 trading days, up to 5. Tested +16.4% / +14.1%, worst fall 27%.
+// 10) US dip: buy a stock above its 200-day average whose 2-day RSI falls below 10, sell when it closes above its 5-day average, up to 5. Tested +16.6% / +8.8%, worst fall 29%, 66% of trades won.
 const US_RISK = ["AAPL","ABT","ACN","ADBE","ADP","AMD","AMGN","AMZN","AVGO","AXP","BA","BAC","BLK","BMY","C","CAT","CL","CMCSA","COST","CRM","CSCO","CVS","CVX","DIS","DUK","EMR","GE","GILD","GOOGL","GS","HD","HON","IBM","INTC","JNJ","JPM","KMB","KO","LLY","LMT","LOW","MA","MCD","MDT","MMM","MO","MRK","MS","MSFT","NEE","NFLX","NKE","NVDA","ORCL","PEP","PFE","PG","QCOM","RTX","SBUX","SO","SPGI","T","TMO","TXN","UNH","UNP","USB","VZ","WFC","WMT","XOM"], US_RB_FEE = 0.0005;
 async function usRiskScan() {
   const post = b => fetch("https://scanner.tradingview.com/america/scan", {method: "POST", headers: {"Content-Type": "application/json"}, signal: AbortSignal.timeout(15000), body: JSON.stringify(b)}).then(r => r.json());
-  const d = await post({filter: [{left: "name", operation: "in_range", right: US_RISK}, {left: "is_primary", operation: "equal", right: true}], columns: ["name", "close", "Perf.W", "Perf.3M"], range: [0, 200]});
-  const list = (d?.data || []).map(x => ({sym: String(x.d[0]), c: +x.d[1] || 0, w1: x.d[2] == null ? null : +x.d[2] / 100, m3: x.d[3] == null ? null : +x.d[3] / 100})).filter(x => x.c > 0);
+  const d = await post({filter: [{left: "name", operation: "in_range", right: US_RISK}, {left: "is_primary", operation: "equal", right: true}], columns: ["name", "close", "Perf.W", "Perf.3M", "change", "volume", "average_volume_30d_calc", "SMA200", "SMA5"], range: [0, 200]});
+  const list = (d?.data || []).map(x => ({sym: String(x.d[0]), c: +x.d[1] || 0, w1: x.d[2] == null ? null : +x.d[2] / 100, m3: x.d[3] == null ? null : +x.d[3] / 100,
+    chg: (+x.d[4] || 0) / 100, vol: +x.d[5] || 0, avol: +x.d[6] || 0, sma200: +x.d[7] || 0, sma5: +x.d[8] || 0})).filter(x => x.c > 0);
   const sp = (await post({symbols: {tickers: ["AMEX:SPY"]}, columns: ["close", "SMA200", "last_bar_update_time"]}))?.data?.[0]?.d || [];
   return {list, spy: +sp[0] || 0, sma200: +sp[1] || 0, at: +sp[2] || 0};
 }
 function usRiskBooks(S, scan, day, wk, fx, J) {
   const px = Object.fromEntries(scan.list.map(x => [x.sym, x.c])), out = [];
-  for (const B of [S.ur, S.uo]) for (const [k, h] of Object.entries(B.hold)) if (px[k]) h.lastPx = px[k];
-  if (S.usWeek === wk) return "US: prices updated";
+  for (const B of [S.ur, S.uo, S.ub, S.ud].filter(Boolean)) for (const [k, h] of Object.entries(B.hold)) { if (px[k]) h.lastPx = px[k]; h.days = (h.days || 0) + 1; }
+  // daily books: burst and dip (2-day RSI from the closes Max keeps, 10 days)
+  const H = S.usHist = S.usHist || {}; for (const x of scan.list) { H[x.sym] = [...(H[x.sym] || []), x.c].slice(-12); }
+  const rsi2 = c => { if (c.length < 7) return null; let up = 0, dn = 0; for (let i = 1; i < c.length; i++) { const d = c[i] - c[i - 1]; up = (2 / 3) * Math.max(d, 0) + (1 / 3) * up; dn = (2 / 3) * Math.max(-d, 0) + (1 / 3) * dn; } return up + dn < 1e-9 ? 50 : 100 - 100 / (1 + up / (dn + 1e-12)); };
+  const sellD = (B, book, k, why) => { const h = B.hold[k], p = px[k] || h.lastPx || h.px, got = h.qty * p * (1 - US_RB_FEE), r = got / h.cost - 1; B.cash += got; B.trades++; if (r > 0) B.wins++;
+    J({coin: k, book, kind: "SELL", at: Date.now(), px: p, pct: +(r * 100).toFixed(2), php: Math.round((got - h.cost) * fx), why, result: (r > 0 ? "gain " : "loss ") + (r * 100).toFixed(2) + "% after fees"}); delete B.hold[k]; };
+  const buyD = (B, book, k, why, plan) => { const total = B.cash + Object.entries(B.hold).reduce((a, [s2, h]) => a + h.qty * (px[s2] || h.lastPx || h.px), 0), amt = Math.min(B.cash, total / 5);
+    if (amt < total / 10 || !px[k] || B.hold[k] || Object.keys(B.hold).length >= 5) return false; B.cash -= amt; B.hold[k] = {qty: amt * (1 - US_RB_FEE) / px[k], cost: amt, px: px[k], lastPx: px[k], at: day, days: 0};
+    J({coin: k, book, kind: "BUY", at: Date.now(), px: px[k], php: Math.round(amt * fx), why, plan}); return true; };
+  if (S.ub && S.usDayDone !== day) {
+    for (const k of Object.keys(S.ub.hold)) if (S.ub.hold[k].days >= 20) sellD(S.ub, "ub", k, "US burst: 20 trading days held — planned exit");
+    for (const x of scan.list.filter(x => x.chg >= 0.05 && x.avol > 0 && x.vol >= 2 * x.avol).sort((a, b) => b.vol / b.avol - a.vol / a.avol))
+      buyD(S.ub, "ub", x.sym, `US burst: closed +${(x.chg * 100).toFixed(1)}% on ${(x.vol / x.avol).toFixed(1)}× its normal volume — big buying often keeps going`, "held 20 trading days (about 4 weeks), then sold");
+    for (const k of Object.keys(S.ud.hold)) { const x = scan.list.find(y => y.sym === k); if (x && x.sma5 && x.c > x.sma5) sellD(S.ud, "ud", k, `US dip: closed $${g6(x.c)}, back above its 5-day average ($${g6(x.sma5)}) — bounce taken`); }
+    for (const x of scan.list.map(x => ({...x, r: rsi2(H[x.sym] || [])})).filter(x => x.r != null && x.r < 10 && x.sma200 && x.c > x.sma200).sort((a, b) => a.r - b.r))
+      buyD(S.ud, "ud", x.sym, `US dip: 2-day RSI ${x.r.toFixed(1)} (sharp 2-day drop) while above its 200-day average ($${g6(x.sma200)})`, "sold when it closes above its 5-day average (usually within a few days)");
+    S.usDayDone = day; }
+  if (S.usWeek === wk) return `US burst: ${Object.keys(S.ub?.hold || {}).join(", ") || "cash"}; US dip: ${Object.keys(S.ud?.hold || {}).join(", ") || "cash"}`;
   const val = B => B.cash + Object.entries(B.hold).reduce((a, [k, h]) => a + h.qty * (px[k] || h.lastPx || h.px), 0);
   const rebal = (B, book, want, why, whyOut) => { const total = val(B);
     for (const k of Object.keys(B.hold)) if (!want.includes(k)) { const h = B.hold[k], p = px[k] || h.lastPx || h.px, got = h.qty * p * (1 - US_RB_FEE), r = got / h.cost - 1; B.cash += got; B.trades++; if (r > 0) B.wins++;
@@ -3258,6 +3277,7 @@ async function scalpStep(env, now = Date.now()) {
   } catch (e) { out.push("PSE risk: " + String(e.message || e).slice(0, 60)); }
   // US stock books: once a US trading day (after the close, from 6 am Manila); trades on the first trading day of each week
   try { if (!S.ur) { S.ur = {cash: RISK_BOOK / fx, start: RISK_BOOK / fx, hold: {}, trades: 0, wins: 0}; S.uo = {cash: RISK_BOOK / fx, start: RISK_BOOK / fx, hold: {}, trades: 0, wins: 0}; }
+    if (!S.ub) { S.ub = {cash: RISK_BOOK / fx, start: RISK_BOOK / fx, hold: {}, trades: 0, wins: 0}; S.ud = {cash: RISK_BOOK / fx, start: RISK_BOOK / fx, hold: {}, trades: 0, wins: 0}; }
     if (S.usDayChk !== pD(now) || new Date(now).getUTCHours() >= 22) { const sc = await usRiskScan(), barDay = new Date(sc.at * 1000 - 5 * 3600e3).toISOString().slice(0, 10);
       if (sc.list.length >= 50 && barDay !== S.usBar) { out.push(usRiskBooks(S, sc, barDay, isoWeek(Date.parse(barDay)), fx, J)); S.usBar = barDay; }
       S.usDayChk = pD(now); }
@@ -3285,13 +3305,16 @@ function scalpView(S) {
         pos: Object.entries(B.hold).map(([c, h]) => ({coin: c, entry: h.px, now: h.lastPx || h.px, php: Math.round(h.qty * (h.lastPx || h.px)), pct: +(((h.lastPx || h.px) * (1 - PSE_RB_SELL) / (h.px / (1 - PSE_RB_BUY)) - 1) * 100).toFixed(2)}))}; }),
     ...(S.gtr ? [(G => { const v = G.cash + G.qty * (G.lastPx || G.entry || 0); return {id: "gtr", cat: "Commodities", name: "Gold trend (200-day)", php: Math.round(v * fx), pct: +((v / G.start - 1) * 100).toFixed(2), trades: G.trades, wins: G.wins, holds: G.qty > 0 ? ["GOLD"] : [],
       pos: G.qty > 0 ? [{coin: "GOLD", entry: G.entry, now: G.lastPx || G.entry, php: Math.round(v * fx), pct: +(((G.lastPx || G.entry) * (1 - SCALP_FEE) / (G.entry / (1 - SCALP_FEE)) - 1) * 100).toFixed(2), stop: G.sma}] : []}; })(S.gtr)] : []),
-    ...[["ur", "US reversal (5 weekly losers)", S.ur], ["uo", "US rotation (top 5, 3 months)", S.uo]].filter(x => x[2]).map(([id, name, B]) => { const v = B.cash + Object.values(B.hold).reduce((a, h) => a + h.qty * (h.lastPx || h.px), 0);
+    ...[["ur", "US reversal (5 weekly losers)", S.ur], ["uo", "US rotation (top 5, 3 months)", S.uo], ["ub", "US burst (up to 5)", S.ub], ["ud", "US dip (up to 5)", S.ud]].filter(x => x[2]).map(([id, name, B]) => { const v = B.cash + Object.values(B.hold).reduce((a, h) => a + h.qty * (h.lastPx || h.px), 0);
       return {id, cat: "US stocks", name, php: Math.round(v * fx), pct: +((v / B.start - 1) * 100).toFixed(2), trades: B.trades, wins: B.wins, holds: Object.keys(B.hold),
         pos: Object.entries(B.hold).map(([c, h]) => ({coin: c, entry: h.px, now: h.lastPx || h.px, php: Math.round(h.qty * (h.lastPx || h.px) * fx), pct: +(((h.lastPx || h.px) * (1 - US_RB_FEE) / (h.px / (1 - US_RB_FEE)) - 1) * 100).toFixed(2)}))}; }),
     ...(H ? [{id: "hodl", cat: "Crypto", name: "Hold Bitcoin", php: Math.round(hodlVal * fx), pct: +((hodlVal / H.start - 1) * 100).toFixed(2), trades: 0, wins: 0, holds: ["BTC"], pos: [{coin: "BTC", entry: H.entry, now: H.lastPx || H.entry, php: Math.round(hodlVal * fx), pct: +(((H.lastPx || H.entry) / H.entry - 1) * 100).toFixed(2)}]}] : [])];
-  const rules = ["8 books, ₱100,000 virtual each, by category — Crypto: Hourly trend, Rotation, Hold Bitcoin · PSE: Momentum, Burst · Commodities: Gold trend · US stocks: Reversal, Rotation.",
+  const rules = ["10 books, ₱100,000 virtual each, by category — Crypto: Hourly trend, Rotation, Hold Bitcoin · PSE: Momentum, Burst · Commodities: Gold trend · US stocks: Reversal, Rotation, Burst, Dip.",
     "US REVERSAL: each week buy the 5 biggest 1-week losers among 72 large US companies (₱20,000 each), sell a week later. Tested 2005–14 +25.1%/yr, unseen 2015–26 +18.9%/yr, worst fall 53%; holding the same 72 stocks: +14.7% / +16.1%. These are companies still big today, so results are flattered (losers that went bust are missing).",
     "US ROTATION: each week hold the 5 strongest of the same 72 over 3 months, only while SPY is above its 200-day average (else cash). Tested +17.9%/yr and +20.2%/yr, worst fall 29%.",
+    "US BURST: buy one of the 72 that closes up 5% or more on 2× its normal volume; hold 20 trading days; up to 5 at a time. Tested +16.4%/yr and +14.1%/yr, worst fall 27%.",
+    "US DIP: buy one of the 72 that is above its 200-day average after a sharp 2-day drop (2-day RSI below 10); sell when it closes above its 5-day average; up to 5. Tested +16.6%/yr and +8.8%/yr, worst fall 29%, 66% of trades won.",
+    "FEES: every buy is ₱20,000 (1 of 5 slots) or more, so fixed minimum fees never matter: US 0.05% a side (about ₱10 a trade), PSE 0.35% buy / 0.95% sell incl. tax (₱20 minimum commission is below 0.25% of ₱20,000), crypto 0.11% a side.",
     "GOLD TREND: own gold (PAXG, a token backed 1:1 by gold) only while its daily close is above its 200-day average, else cash. 2001–13 +8.7%/yr, 2014–26 +5.9%/yr, worst fall −34% (holding gold: +12.1% / +9.3%, −44% — now in Moderate trade). 12 commodities and 55 hourly rules tested: no short-term rule held up.",
     "PSE MOMENTUM: the 1 strongest of the 30 most traded PSE stocks over 6 months, re-picked every 60 trading days, only while the PSEi is above its 100-day average; 15% trailing stop. Tested +14.5%/yr (2015–20), +4.0%/yr unseen (2021–26), worst fall 41%.",
     "PSE BURST: buy a top-50 PSE stock that closes up 5% or more on 3× its normal trading value; hold 20 trading days; up to 5 at a time (₱20,000 each). Tested +21%/yr (2015–20), +10%/yr unseen (2021–26), worst fall 26%. Fees and tax 1.3% a round trip included.",
@@ -3750,7 +3773,7 @@ const DEPT_BUILD = {
       ["6 desks, ₱" + PAPER_START.toLocaleString("en-US") + " virtual:", ...desks, ...deptScore(ctx), "Every trade keeps its reason (rationale card); the Analyst compares each desk with simply holding"], "dash:paper");
     const risk = (() => { const X = ctx.scalp, now2 = ctx.now;
       return deptSub("risk", "Risk trade", [dc("Ran in the last hour", !X || now2 - (X.lastRun || 0) < 3600e3, X ? Math.round((now2 - X.lastRun) / 60e3) + " min ago" : "first run within 20 minutes", {soft: true})],
-        ["6 books, ₱100,000 each — Crypto: Hourly trend, Rotation, Hold Bitcoin · PSE: Momentum, Burst · Commodities: Gold trend · US stocks: Reversal, Rotation.", ...(X?.books || []).map(b => `${b.name}: ₱${b.php.toLocaleString("en-US")} (${b.pct >= 0 ? "+" : ""}${b.pct}%)${b.holds?.length ? " — holds " + b.holds.join(", ") : " — cash"}`), SCALP_TEST, ...(X ? X.coins.map(c => `${c.coin}: ₱${c.php.toLocaleString("en-US")} (${c.pct >= 0 ? "+" : ""}${c.pct}%), ${c.trades} trades, ${c.wins} wins${c.open ? ", in a trade now" : ""}`) : []),
+        ["6 books, ₱100,000 each — Crypto: Hourly trend, Rotation, Hold Bitcoin · PSE: Momentum, Burst · Commodities: Gold trend · US stocks: Reversal, Rotation, Burst, Dip.", ...(X?.books || []).map(b => `${b.name}: ₱${b.php.toLocaleString("en-US")} (${b.pct >= 0 ? "+" : ""}${b.pct}%)${b.holds?.length ? " — holds " + b.holds.join(", ") : " — cash"}`), SCALP_TEST, ...(X ? X.coins.map(c => `${c.coin}: ₱${c.php.toLocaleString("en-US")} (${c.pct >= 0 ? "+" : ""}${c.pct}%), ${c.trades} trades, ${c.wins} wins${c.open ? ", in a trade now" : ""}`) : []),
          ...(X ? X.journal.slice(0, 6).map(e => `${new Date(e.at).toISOString().slice(5, 16).replace("T", " ")} ${e.coin} ${e.kind} ${e.px}${e.pct != null ? " (" + e.pct + "%)" : ""} — ${e.why}`) : [])], ""); })();
     risk.detail = {kind: "risk", books: ctx.scalp?.books || [], coins: (ctx.scalp?.coins || []).map(c => ({coin: c.coin, php: c.php, pct: c.pct, trades: c.trades, wins: c.wins, pos: c.pos})), journal: ctx.scalp?.all || [], rules: ctx.scalp?.rules || [], test: SCALP_TEST};
     const vinvest = deptSub("vinvest", "Investment trade", [dc("Virtual investments readable", V !== undefined, V ? "yes" : "not opened yet", {soft: !V})],
@@ -3761,7 +3784,7 @@ const DEPT_BUILD = {
       ["Fund Manager runs all three parts; the Analyst improves them; the Researcher reports trades and changes through the Secretary",
        `Whole fund: ₱${Math.round(fundNow).toLocaleString("en-US")} of ₱${fundStart.toLocaleString("en-US")} virtual`,
        `Moderate trade: ₱${Math.round(ctx.ptot?.total ?? PAPER_START).toLocaleString("en-US")} of ₱${PAPER_START.toLocaleString("en-US")} (6 desks)`,
-       `Risk trade: ₱${Math.round(ctx.scalp?.total ?? RISK_START).toLocaleString("en-US")} of ₱${RISK_START.toLocaleString("en-US")} (8 books)`,
+       `Risk trade: ₱${Math.round(ctx.scalp?.total ?? RISK_START).toLocaleString("en-US")} of ₱${RISK_START.toLocaleString("en-US")} (10 books)`,
        `Investment trade: ₱${Math.round(V?.total ?? Object.keys(VBOOK).length * 100000).toLocaleString("en-US")} of ₱${(Object.keys(VBOOK).length * 100000).toLocaleString("en-US")} (${Object.keys(VBOOK).length} places)`], "");
     fund.parts = parts; fund.problems = parts.flatMap(x => x.problems);
     return [
@@ -3872,7 +3895,7 @@ function deptSummary(d, s, ctx) {
       return list.length + " note" + (list.length === 1 ? "" : "s") + (list.length ? " · Max has studied " + Math.round(st / list.length * 100) + "%" : ""); }
     if (s.id === "fund") { const st = PAPER_START + RISK_START + Object.keys(VBOOK).length * 100000, v = (ctx.ptot?.total ?? PAPER_START) + (ctx.scalp?.total ?? RISK_START) + (ctx.invest?.total ?? Object.keys(VBOOK).length * 100000); return peso(v) + " of " + peso(st) + " (" + pct((v / st - 1) * 100) + ") · 3 parts"; }
     if (s.id === "moderate" && ctx.ptot) return peso(ctx.ptot.total) + " of " + peso(PAPER_START) + " (" + pct((ctx.ptot.total / PAPER_START - 1) * 100) + ") · 6 desks";
-    if (s.id === "risk" && ctx.scalp) return (ctx.scalp.books || []).map(b => ({trend: "Trend", rot: "Rotation", hodl: "Hold BTC", pm: "PSE mom.", pb: "PSE burst", gtr: "Gold trend", ur: "US rev.", uo: "US rot."}[b.id] || b.id) + " " + pct(b.pct)).join(" · ");
+    if (s.id === "risk" && ctx.scalp) return (ctx.scalp.books || []).map(b => ({trend: "Trend", rot: "Rotation", hodl: "Hold BTC", pm: "PSE mom.", pb: "PSE burst", gtr: "Gold trend", ur: "US rev.", uo: "US rot.", ub: "US burst", ud: "US dip"}[b.id] || b.id) + " " + pct(b.pct)).join(" · ");
     if (s.id === "vinvest") { const n = (ctx.invest?.parts || []).filter(p => p.product).length; /* investView gives parts, not books (6 Dec 2026: showed "0 of 5 opened") */ return (ctx.invest ? peso(ctx.invest.total) + " · " : "") + n + " of " + Object.keys(VBOOK).length + " opened"; }
     if (s.id === "investments") return (ctx.guide?.cats || []).length + " rate lists · checked " + (ctx.guide?.checked || "—");
     if (s.id === "income") return (ctx.fin_invoices || []).length ? ctx.fin_invoices.length + " invoices filed" : "No invoices yet";
