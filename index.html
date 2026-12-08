@@ -868,7 +868,7 @@ body.dept-talking .dh-orb{animation:dhPulse 1.2s ease-in-out infinite}
 .dc-panel:empty{display:none}
 .dept-content .up,.dc-panel .up,.dh-main .up,.dept-ov .up{color:#4fd1a5}.dh-main .down,.dept-ov .down{color:#ff8a8a}.dh-stat b.up{color:#4fd1a5}.dh-stat b.down{color:#ff8a8a}
 .dept-content .up,.dc-panel .up{color:#4fd1a5}.dept-content .down,.dc-panel .down{color:#ff8a8a}
-.badge-mini.catch{background:#4a3410;color:#ffc96b}.badge-mini.ok{background:#0f3b30;color:#6ff0ae}.dc-fresh td.up{color:#6ff0ae}.dc-fresh td.down{color:#ff8fa5}.dc-fresh td{vertical-align:top}
+.pv-strat-row td{padding-top:4px;padding-bottom:4px;opacity:.9}.pv-strat-row td:first-child{padding-left:14px}.badge-mini.catch{background:#4a3410;color:#ffc96b}.badge-mini.ok{background:#0f3b30;color:#6ff0ae}.dc-fresh td.up{color:#6ff0ae}.dc-fresh td.down{color:#ff8fa5}.dc-fresh td{vertical-align:top}
 .dc-panel{margin-top:12px}
 .dept-content>.pv-sec+.pv-sec{margin-top:16px}
 .dc-panel>.pv-sec{padding:16px;border-radius:20px;border:1px solid rgba(90,200,255,.16);background:rgba(10,26,44,.6)}
@@ -6586,18 +6586,20 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   if(deptSubOpen!==sub.id)return;
   box.innerHTML=(Array.isArray(d.cats)?pvOverview(d)+pvPositions(d):paperHtml(d));   // 4 Dec 2026, Mark: the same view as the Paper trading screen, right here
   dcTools(box,[['journal','Trading journal',()=>pvJournal(d)],['strategy','Strategy',()=>pvStrategy(d)]])}
- function dcRisk(sub,box){const D=sub.detail||{},B=D.books||[],usd=v=>'$'+(+v).toLocaleString('en-US',{maximumFractionDigits:2}),php=v=>'₱'+(+v).toLocaleString('en-US',{maximumFractionDigits:2});
-  const C=D.coins||[],trendPos=C.filter(c=>c.pos).map(c=>({coin:c.coin,php:c.pos.php,entry:c.pos.entry,now:c.pos.now,pct:c.pos.pct,stop:c.pos.stop}));
-  const cats=['Crypto','PSE','Commodities','US stocks'],tot=B.reduce((a,b)=>a+b.php,0);
-  let html='<p class="dept-note">'+B.length+' books · ₱100,000 virtual each · total '+dashPeso(tot)+' <span class="'+dashCls((tot/(B.length*1e5)-1)*100)+'">'+dashPct(B.length?(tot/(B.length*1e5)-1)*100:0)+'</span></p>';
-  for(const cat of cats){const bs=B.filter(b=>(b.cat||'Crypto')===cat);
-    if(!bs.length){if(cat==='US stocks')html+=dcSec(cat,'<p class="dept-note">Starts after the next US market close.</p>');continue}
-    const sub=bs.reduce((a,b)=>a+b.php,0),subPct=(sub/(bs.length*1e5)-1)*100;
-    const pos=bs.flatMap(b=>(b.id==='trend'?trendPos:(b.pos||[])).map(p=>({...p,book:b.name,ccy:b.ccy})));
-    html+=dcSec(dcE(cat)+' · '+dashPeso(sub)+' <span class="'+dashCls(subPct)+'">'+dashPct(subPct)+'</span>',
-      '<table class="pv-tbl"><thead><tr><th>Book</th><th>Money</th><th>Change</th><th>Holds</th></tr></thead><tbody>'+bs.map(b=>'<tr><td><b>'+dcE(b.name)+'</b>'+(b.trades?'<br><span class="muted small">'+b.trades+' trades, '+Math.round(100*(b.wins||0)/b.trades)+'% won</span>':'')+'</td><td>'+dashPeso(b.php)+'</td><td class="'+dashCls(b.pct)+'">'+dashPct(b.pct)+'</td><td>'+dcE((b.holds||[]).join(', ')||'cash')+'</td></tr>').join('')+'</tbody></table>'+
-      (pos.length?'<table class="pv-tbl"><thead><tr><th>Open</th><th>Bought</th><th>Now</th><th>Change</th></tr></thead><tbody>'+pos.map(c=>{const f=c.ccy==='PHP'?php:usd;return '<tr><td><b>'+dcE(c.coin)+'</b> <span class="muted small">'+dcE(c.book)+'</span><br><span class="muted small">'+dashPeso(c.php)+(c.stop?' · stop '+f(c.stop):'')+'</span></td><td>'+f(c.entry)+'</td><td>'+f(c.now)+'</td><td class="'+dashCls(c.pct)+'">'+dashPct(c.pct)+'</td></tr>'}).join('')+'</tbody></table>':'<p class="dept-note">No open trade — waiting in cash for the next signal.</p>'),true)}
-  box.innerHTML=html;
+ function dcRisk(sub,box){const D=sub.detail||{},B=D.books||[],cats=['Crypto','PSE','Commodities','US stocks'];
+  // 8 Dec 2026 (Mark): same format as Moderate trade — Overview (category → strategy) and Positions and sell levels
+  const start=B.length*1e5,tot=B.reduce((a,b)=>a+b.php,0),pct=start?(tot/start-1)*100:0;
+  const ov='<section class="pv-sec"><h3>Overview</h3><div class="pv-total"><span class="muted small">'+dashPeso(start)+' is now</span><b>'+dashPeso(tot)+'</b><span class="'+dashCls(pct)+'">'+dashPct(pct)+(D.since?' since '+dashE(niceD(D.since,1)):'')+'</span></div>'+
+   '<table class="pv-tbl"><thead><tr><th>Category</th><th>Start</th><th>Now</th><th>Change</th></tr></thead><tbody>'+
+   cats.map(c=>{const bs=B.filter(b=>b.cat===c);if(!bs.length)return '';const st=bs.length*1e5,now=bs.reduce((a,b)=>a+b.php,0),cp=(now/st-1)*100;
+    return '<tr class="pv-cat-row"><td>'+dashE(c)+'</td><td>'+dashPeso(st)+'</td><td>'+dashPeso(now)+'</td><td class="'+dashCls(cp)+'">'+dashPct(cp)+'</td></tr>'+
+     bs.map(b=>'<tr class="pv-strat-row"><td class="small">↳ '+dashE(b.name)+(b.trades?'<br><span class="muted small">'+b.trades+' trades, '+Math.round(100*(b.wins||0)/b.trades)+'% won</span>':'')+'</td><td class="small">'+dashPeso(1e5)+'</td><td class="small">'+dashPeso(b.php)+'</td><td class="small '+dashCls(b.pct)+'">'+dashPct(b.pct)+'</td></tr>').join('')}).join('')+
+   '</tbody></table><div class="muted small">₱100,000 virtual for each strategy · checked every 20 minutes</div></section>';
+  const pos='<section class="pv-sec"><h3>Positions and sell levels</h3>'+cats.map(c=>{const bs=B.filter(b=>b.cat===c);if(!bs.length)return '';const rows=bs.flatMap(b=>(b.pos||[]).map(p=>({...p,b})));
+    const f=(v,b)=>b.ccy==='PHP'?'₱'+(+v).toLocaleString('en-US',{maximumFractionDigits:4}):'$'+(+v).toLocaleString('en-US',{maximumFractionDigits:v<10?4:2});
+    return '<div class="pv-cat"><div class="pv-cat-h"><b>'+dashE(c)+'</b><span class="muted small">'+(rows.length?rows.length+' open':'all cash')+'</span></div>'+
+     (rows.length?'<table class="pv-tbl pv-pos"><thead><tr><th>Name</th><th>Holding</th><th>Change</th><th>Sell level</th></tr></thead><tbody>'+rows.map(p=>'<tr><td><b>'+dashE(p.coin)+'</b><br><span class="muted small">'+dashE(p.b.name.replace(/ \(.*\)$/,''))+'</span></td><td>'+(p.qty!=null?(+p.qty).toLocaleString('en-US',{maximumFractionDigits:p.qty<1?6:2})+' @ ':'')+f(p.entry,p.b)+'<br><span class="muted">now '+f(p.now,p.b)+'</span></td><td class="'+dashCls(p.pct)+'">'+dashPct(p.pct||0)+'</td><td class="small">'+dashE(p.sell||'–')+'</td></tr>').join('')+'</tbody></table>':'<div class="muted small">Waiting in cash until the rules give a buy.</div>')+'</div>'}).join('')+'</section>';
+  box.innerHTML=ov+pos;
   dcTools(box,[['journal','Trading journal',()=>dcSec('Trading journal',(D.journal||[]).length?'<div class="dc-list">'+D.journal.map(e=>'<div class="dc-ev"><span class="dc-t">'+dcE(new Date(e.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</span><div><b>'+dcE(e.coin+' '+e.kind+' $'+e.px)+(e.pct!=null?' <span class="'+dashCls(e.pct)+'">'+dashPct(e.pct)+'</span>':'')+'</b><small>'+dcE(e.why||'')+'</small>'+(e.plan?'<small>Plan: '+dcE(e.plan)+'</small>':'')+(e.result?'<small>'+dcE(e.result)+'</small>':'')+'</div></div>').join('')+'</div>':'<p class="dept-note">No trades yet.</p>')],
    ['strategy','Strategy',()=>dcSec('Strategy','<ul class="dash-list">'+(D.rules||[]).map(r=>'<li>'+dcE(r)+'</li>').join('')+'</ul><p class="dept-note">'+dcE(D.test||'')+'</p>')]])}
  async function dcVinvest(sub,box){box.innerHTML='<p class="dept-note">Loading investments…</p>';let g;try{g=await loadGuide()}catch(e){try{g=JSON.parse(localStorage.getItem('max_cache_guide')||'null')}catch(_q){maxQuiet(_q,'dcGuide')}if(!g)return dcFail(box,e)}
