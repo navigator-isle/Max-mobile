@@ -69,4 +69,16 @@ const wk = S.rot.week; r = await T.scalpStep(env, now2 + 2400e3); S = await load
   ok(U.ur.trades === 5 && Object.keys(U.ur.hold).join() === "U71,U70,U69,U68,U67" && U.ur.wins === 5, "next week: the old losers are sold (+3% each, after fees) and the new losers bought");
   ok(!Object.keys(U.uo.hold).length && Jn.some(e => e.book === "uo" && /SPY below its 200-day average/.test(e.why)), "US rotation: SPY below its 200-day average → all to cash");
 }
+// 8 Dec 2026: Binance refuses Max's server → prices from MEXC, then OKX (Hold Bitcoin had never bought)
+{ const keep = globalThis.fetch; let calls = [];
+  globalThis.fetch = async (u) => { u = String(u); calls.push(u.split("/")[2]);
+    if (u.includes("binance")) return new Response("blocked", { status: 451 });
+    if (u.includes("mexc") && u.includes("PAXG")) return new Response(JSON.stringify({ msg: "Invalid symbol." }), { status: 400 });
+    if (u.includes("mexc")) return new Response(JSON.stringify([[1, "1", "2", "0.5", "1.5", "10"]]));
+    if (u.includes("okx")) return new Response(JSON.stringify({ code: "0", data: [["5", "1", "3", "1", "2.5", "9"]] }));
+    return new Response("{}", { status: 404 }); };
+  const a = await T.scalpKlines("BTCUSDT", "1h", null, 1), b = await T.scalpKlines("PAXGUSDT", "1d", null, 1), c = await T.scalpKlines("ETHUSDT", "1h", null, 1);
+  ok(a[0].c === 1.5 && b[0].c === 2.5 && c[0].c === 1.5, "Binance blocked → MEXC; a coin MEXC lacks (PAXG) → OKX; MEXC still used for the next coin", JSON.stringify([a, b, c]));
+  ok(calls.filter(h => h.includes("binance")).length === 1, "a blocked source is tried once per run, then skipped", calls.join(","));
+  globalThis.fetch = keep; }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

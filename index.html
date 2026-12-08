@@ -6594,7 +6594,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    cats.map(c=>{const bs=B.filter(b=>b.cat===c);if(!bs.length)return '';const st=bs.length*1e5,now=bs.reduce((a,b)=>a+b.php,0),cp=(now/st-1)*100;
     return '<tr class="pv-cat-row"><td>'+dashE(c)+'</td><td>'+dashPeso(st)+'</td><td>'+dashPeso(now)+'</td><td class="'+dashCls(cp)+'">'+dashPct(cp)+'</td></tr>'+
      bs.map(b=>'<tr class="pv-strat-row"><td class="small">↳ '+dashE(b.name)+(b.trades?'<br><span class="muted small">'+b.trades+' trades, '+Math.round(100*(b.wins||0)/b.trades)+'% won</span>':'')+'</td><td class="small">'+dashPeso(1e5)+'</td><td class="small">'+dashPeso(b.php)+'</td><td class="small '+dashCls(b.pct)+'">'+dashPct(b.pct)+'</td></tr>').join('')}).join('')+
-   '</tbody></table><div class="muted small">₱100,000 virtual for each strategy · checked every 20 minutes</div></section>';
+   '</tbody></table><div class="muted small">₱100,000 virtual for each strategy · '+(D.lastRun?'prices at '+new Date(D.lastRun).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'checked every 20 minutes')+(D.problem?' · last problem: '+dashE(D.problem.text)+' (Max retries in 20 minutes)':'')+'</div></section>';
   const pos='<section class="pv-sec"><h3>Positions and sell levels</h3>'+cats.map(c=>{const bs=B.filter(b=>b.cat===c);if(!bs.length)return '';const rows=bs.flatMap(b=>(b.pos||[]).map(p=>({...p,b})));
     const f=(v,b)=>b.ccy==='PHP'?'₱'+(+v).toLocaleString('en-US',{maximumFractionDigits:4}):'$'+(+v).toLocaleString('en-US',{maximumFractionDigits:v<10?4:2});
     return '<div class="pv-cat"><div class="pv-cat-h"><b>'+dashE(c)+'</b><span class="muted small">'+(rows.length?rows.length+' open':'all cash')+'</span></div>'+
