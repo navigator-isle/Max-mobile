@@ -13,7 +13,10 @@ let down = false, calls = 0, depts = null;
   const db = new D1(new DatabaseSync(":memory:")); globalThis.fetch0 = globalThis.fetch;
   await db.prepare("CREATE TABLE IF NOT EXISTS max_notes (id TEXT PRIMARY KEY, title TEXT, category TEXT, tags TEXT, body TEXT, analysis TEXT, created_at INTEGER, updated_at INTEGER, deleted INTEGER DEFAULT 0)").run();
   await db.prepare("INSERT INTO max_notes VALUES ('a','SOLAS 1974','Maritime › IMO › Conventions','[]','<p>Safety of life at sea, chapter text</p>',null,1,1,0)").run();
-  depts = await T.deptStatus({ MAX_MEMORY: db }); }
+  depts = await T.deptStatus({ MAX_MEMORY: db });
+  const rk = depts.depts.find(d => d.id === "finance").subs.find(x => x.id === "fund").parts.find(x => x.id === "risk");   // 8 Dec 2026: books by category
+  rk.detail.books = [{ id: "trend", cat: "Crypto", name: "Hourly trend (BTC + SOL)", php: 101200, pct: 1.2, trades: 2, wins: 1, holds: [] }, { id: "rot", cat: "Crypto", name: "Rotation (top 3 of 10 coins)", php: 96500, pct: -3.5, trades: 0, wins: 0, holds: ["ETH"], pos: [{ coin: "ETH", entry: 3100, now: 2990, php: 96500, pct: -3.55 }] },
+    { id: "pm", cat: "PSE", name: "PSE momentum (1 stock)", php: 104000, pct: 4, trades: 0, wins: 0, holds: ["ICT"], ccy: "PHP", pos: [{ coin: "ICT", entry: 790, now: 822.5, php: 104000, pct: 2.8 }] }, { id: "hgold", cat: "Commodities", name: "Hold gold", php: 100800, pct: 0.8, trades: 0, wins: 0, holds: ["GOLD"], pos: [{ coin: "GOLD", entry: 4200, now: 4234, php: 100800, pct: 0.8 }] }]; }
 const sP = http.createServer(async (q, r) => { const u = q.url.split("?")[0];
   if (q.method === "OPTIONS") return J(r, {});
   if (u === "/health") return J(r, { ok: true, version: "max-worker-2026-12-06b", google: "linked", database: "bound" });
@@ -76,7 +79,9 @@ ok(await p.textContent("#deptTitle") === "Virtual Fund" && (await p.locator('.de
 await p.locator('.dept-icons button[data-sub="risk"]').click(); await p.waitForTimeout(200);
 ok(await p.textContent("#deptTitle") === "Risk trade" && /Finance › Virtual Fund/.test(await p.textContent("#deptSub")) && await p.textContent("#deptBackLbl") === "Fund", "a part opens with the way back to Virtual Fund (Back label “Fund”)");
 { const t = await p.textContent("#deptBody");
-  ok(/Open trades/.test(t) && !/At a glance|Key facts/.test(t) && !(await p.isVisible(".dh-main")) && !(await p.isVisible(".dh-open")), "a sub-department window shows its content straight away: open trades, no summary, no At a glance, no Open button", t.slice(0, 200));
+  ok(/Crypto · ₱197,700/.test(t) && /PSE · ₱104,000/.test(t) && /Commodities · ₱100,800/.test(t) && /US stocks/.test(t) && /ICT/.test(t) && !/At a glance|Key facts/.test(t) && !(await p.isVisible(".dh-main")) && !(await p.isVisible(".dh-open")), "Risk trade opens straight away with the books split by category — Crypto, PSE, Commodities, US stocks — each with subtotal and open trades; no summary, no At a glance, no Open button", t.slice(0, 200));
+  await p.screenshot({ path: process.env.SHOT_DIR + "/risk-books.png", fullPage: true });
+  ok(await p.locator('#deptBody .down').count() > 0 && await p.locator('#deptBody .up').count() > 0, "gains green, losses red in every category");
   await p.click('.dc-tools button[data-sub="strategy"]'); await p.waitForTimeout(150);
   ok(/Strategy/.test(await p.textContent("#deptToolPanel")), "the Strategy icon at the bottom opens the strategy"); }
 await p.click("#deptBack"); await p.waitForTimeout(200);

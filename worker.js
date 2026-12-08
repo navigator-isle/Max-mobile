@@ -298,7 +298,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-08e";
+const WORKER_VERSION = "max-worker-2026-12-08f";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3065,7 +3065,9 @@ const RISK_COINS = {BTC: {sym: "BTCUSDT", php: 50000}, SOL: {sym: "SOLUSDT", php
 // 8 Dec 2026 (Mark): Risk trade = 3 crypto books, ₱100,000 virtual each, to see which is best over the coming years:
 //  1) Hourly trend (BTC + SOL, ₱50,000 each)  2) Rotation: each week the 3 strongest of 10 big coins over 4 weeks, only while BTC is above its 100-day average
 //  3) Hold Bitcoin (buy once, never sell) — the yardstick.
-const RISK_BOOK = 100000, RISK_START = 5 * RISK_BOOK;
+const RISK_BOOK = 100000, RISK_START = 6 * RISK_BOOK;
+// Commodities (8 Dec 2026, Mark): 2000–2026 tests of 12 commodities (trend, breakout, rotation, dip-buying) — none beat simply holding gold
+// (gold +12%/yr 2001–13, +9%/yr 2014–26; best active rule +3.5% → +2.8%). So the commodity risk book is 6) Hold gold (PAXG, a token backed 1:1 by gold).
 // PSE risk books (8 Dec 2026, Mark), ₱100,000 each, fees buy 0.35% / sell 0.95% (incl. tax), filled at the day's close:
 //  4) PSE momentum: the 1 strongest of the 30 most traded stocks over 6 months, re-picked every 60 trading days, only while the PSEi is above its
 //     100-day average; 15% trailing stop. Tested 2015–2020 +14.5%/yr, unseen 2021–2026 +4.0%/yr, worst fall 41% (PSEi −2%/yr).
@@ -3187,6 +3189,11 @@ async function scalpStep(env, now = Date.now()) {
     if (px) { if (!S.hodl) { S.hodl = {qty: RISK_BOOK / fx * (1 - SCALP_FEE) / px, start: RISK_BOOK / fx, entry: px, at: now};
         J({coin: "BTC", book: "hodl", kind: "BUY", at: now, px, php: RISK_BOOK, why: "Hold Bitcoin: bought once and kept — the yardstick the other two books must beat", plan: "never sold"}); }
       S.hodl.lastPx = px; } } catch (e) { out.push("hold: " + String(e.message || e).slice(0, 60)); }
+  // Hold gold: bought once (PAXG on Binance tracks the gold price), never sold
+  try { const px = (await scalpKlines("PAXGUSDT", "1h", null, 1)).pop()?.c;
+    if (px) { if (!S.hgold) { S.hgold = {qty: RISK_BOOK / fx * (1 - SCALP_FEE) / px, start: RISK_BOOK / fx, entry: px, at: now};
+        J({coin: "GOLD", book: "hgold", kind: "BUY", at: now, px, php: RISK_BOOK, why: "Hold gold: bought once and kept — in tests 2000–2026 no commodity trading rule beat simply holding gold", plan: "never sold"}); }
+      S.hgold.lastPx = px; } } catch (e) { out.push("gold: " + String(e.message || e).slice(0, 60)); }
   // Rotation: once a week (new ISO week), the 3 strongest of 10 big coins over 4 weeks, only while BTC is above its 100-day average
   try { const R = S.rot, wk = isoWeek(now);
     if (R.week !== wk) { const closes = {};
@@ -3225,14 +3232,17 @@ function scalpView(S) {
   const trendPhp = coins.reduce((a, c) => a + c.php, 0);
   const Rt = S.rot, rotVal = Rt ? Rt.cash + Object.values(Rt.hold || {}).reduce((a, h) => a + h.qty * (h.lastPx || h.px), 0) : 0;
   const H = S.hodl, hodlVal = H ? H.qty * (H.lastPx || H.entry) : 0;
-  const books = [{id: "trend", name: "Hourly trend (BTC + SOL)", php: trendPhp, pct: +((trendPhp / RISK_BOOK - 1) * 100).toFixed(2), trades: coins.reduce((a, c) => a + (c.trades || 0), 0), wins: coins.reduce((a, c) => a + (c.wins || 0), 0), holds: coins.filter(c => c.open).map(c => c.coin)},
-    ...(Rt ? [{id: "rot", name: "Rotation (top 3 of 10 coins)", php: Math.round(rotVal * fx), pct: +((rotVal / Rt.start - 1) * 100).toFixed(2), trades: Rt.trades, wins: Rt.wins, holds: Object.keys(Rt.hold || {}),
+  const books = [{id: "trend", cat: "Crypto", name: "Hourly trend (BTC + SOL)", php: trendPhp, pct: +((trendPhp / RISK_BOOK - 1) * 100).toFixed(2), trades: coins.reduce((a, c) => a + (c.trades || 0), 0), wins: coins.reduce((a, c) => a + (c.wins || 0), 0), holds: coins.filter(c => c.open).map(c => c.coin)},
+    ...(Rt ? [{id: "rot", cat: "Crypto", name: "Rotation (top 3 of 10 coins)", php: Math.round(rotVal * fx), pct: +((rotVal / Rt.start - 1) * 100).toFixed(2), trades: Rt.trades, wins: Rt.wins, holds: Object.keys(Rt.hold || {}),
       pos: Object.entries(Rt.hold || {}).map(([c, h]) => ({coin: c, entry: h.px, now: h.lastPx || h.px, php: Math.round(h.qty * (h.lastPx || h.px) * fx), pct: +(((h.lastPx || h.px) * (1 - SCALP_FEE) / h.px - 1) * 100).toFixed(2)}))}] : []),
     ...[["pm", "PSE momentum (1 stock)", S.pm], ["pb", "PSE burst (up to 5)", S.pb]].filter(x => x[2]).map(([id, name, B]) => { const v = B.cash + Object.values(B.hold).reduce((a, h) => a + h.qty * (h.lastPx || h.px), 0);
-      return {id, name, php: Math.round(v), pct: +((v / B.start - 1) * 100).toFixed(2), trades: B.trades, wins: B.wins, holds: Object.keys(B.hold), ccy: "PHP",
+      return {id, cat: "PSE", name, php: Math.round(v), pct: +((v / B.start - 1) * 100).toFixed(2), trades: B.trades, wins: B.wins, holds: Object.keys(B.hold), ccy: "PHP",
         pos: Object.entries(B.hold).map(([c, h]) => ({coin: c, entry: h.px, now: h.lastPx || h.px, php: Math.round(h.qty * (h.lastPx || h.px)), pct: +(((h.lastPx || h.px) * (1 - PSE_RB_SELL) / (h.px / (1 - PSE_RB_BUY)) - 1) * 100).toFixed(2)}))}; }),
-    ...(H ? [{id: "hodl", name: "Hold Bitcoin", php: Math.round(hodlVal * fx), pct: +((hodlVal / H.start - 1) * 100).toFixed(2), trades: 0, wins: 0, holds: ["BTC"], pos: [{coin: "BTC", entry: H.entry, now: H.lastPx || H.entry, php: Math.round(hodlVal * fx), pct: +(((H.lastPx || H.entry) / H.entry - 1) * 100).toFixed(2)}]}] : [])];
-  const rules = ["5 books, ₱100,000 virtual each, compared over the coming years: crypto Hourly trend, Rotation, Hold Bitcoin; PSE momentum, PSE burst.",
+    ...(S.hgold ? [(G => { const v = G.qty * (G.lastPx || G.entry); return {id: "hgold", cat: "Commodities", name: "Hold gold", php: Math.round(v * fx), pct: +((v / G.start - 1) * 100).toFixed(2), trades: 0, wins: 0, holds: ["GOLD"],
+      pos: [{coin: "GOLD", entry: G.entry, now: G.lastPx || G.entry, php: Math.round(v * fx), pct: +(((G.lastPx || G.entry) / G.entry - 1) * 100).toFixed(2)}]}; })(S.hgold)] : []),
+    ...(H ? [{id: "hodl", cat: "Crypto", name: "Hold Bitcoin", php: Math.round(hodlVal * fx), pct: +((hodlVal / H.start - 1) * 100).toFixed(2), trades: 0, wins: 0, holds: ["BTC"], pos: [{coin: "BTC", entry: H.entry, now: H.lastPx || H.entry, php: Math.round(hodlVal * fx), pct: +(((H.lastPx || H.entry) / H.entry - 1) * 100).toFixed(2)}]}] : [])];
+  const rules = ["6 books, ₱100,000 virtual each, by category — Crypto: Hourly trend, Rotation, Hold Bitcoin · PSE: Momentum, Burst · Commodities: Hold gold. US stocks next.",
+    "HOLD GOLD: bought once (PAXG, a token backed 1:1 by gold, Binance price). 12 commodities tested 2000–2026 (trend, breakout, rotation, dip-buying): none beat holding gold (+12%/yr 2001–13, +9%/yr 2014–26, worst fall 37%); best active rule +2.8%/yr on the unseen years.",
     "PSE MOMENTUM: the 1 strongest of the 30 most traded PSE stocks over 6 months, re-picked every 60 trading days, only while the PSEi is above its 100-day average; 15% trailing stop. Tested +14.5%/yr (2015–20), +4.0%/yr unseen (2021–26), worst fall 41%.",
     "PSE BURST: buy a top-50 PSE stock that closes up 5% or more on 3× its normal trading value; hold 20 trading days; up to 5 at a time (₱20,000 each). Tested +21%/yr (2015–20), +10%/yr unseen (2021–26), worst fall 26%. Fees and tax 1.3% a round trip included.",
     "ROTATION: every week, hold the 3 strongest of 10 big coins (BTC, ETH, XRP, BCH, LTC, BNB, ADA, TRX, XLM, ETC) by their 4-week rise, equal money — only while Bitcoin is above its 100-day average, otherwise all cash. Tested 2019–2026 on coins that were already big in 2019: +121% a year (2019–22), +55% a year (2023–26), worst fall about 45%.",
@@ -3690,7 +3700,7 @@ const DEPT_BUILD = {
       ["6 desks, ₱" + PAPER_START.toLocaleString("en-US") + " virtual:", ...desks, ...deptScore(ctx), "Every trade keeps its reason (rationale card); the Analyst compares each desk with simply holding"], "dash:paper");
     const risk = (() => { const X = ctx.scalp, now2 = ctx.now;
       return deptSub("risk", "Risk trade", [dc("Ran in the last hour", !X || now2 - (X.lastRun || 0) < 3600e3, X ? Math.round((now2 - X.lastRun) / 60e3) + " min ago" : "first run within 20 minutes", {soft: true})],
-        ["5 books, ₱100,000 each — crypto: Hourly trend (BTC + SOL), Rotation (top 3 of 10 coins weekly), Hold Bitcoin; PSE: Momentum (1 stock), Burst (up to 5).", ...(X?.books || []).map(b => `${b.name}: ₱${b.php.toLocaleString("en-US")} (${b.pct >= 0 ? "+" : ""}${b.pct}%)${b.holds?.length ? " — holds " + b.holds.join(", ") : " — cash"}`), SCALP_TEST, ...(X ? X.coins.map(c => `${c.coin}: ₱${c.php.toLocaleString("en-US")} (${c.pct >= 0 ? "+" : ""}${c.pct}%), ${c.trades} trades, ${c.wins} wins${c.open ? ", in a trade now" : ""}`) : []),
+        ["6 books, ₱100,000 each — Crypto: Hourly trend, Rotation, Hold Bitcoin · PSE: Momentum, Burst · Commodities: Hold gold.", ...(X?.books || []).map(b => `${b.name}: ₱${b.php.toLocaleString("en-US")} (${b.pct >= 0 ? "+" : ""}${b.pct}%)${b.holds?.length ? " — holds " + b.holds.join(", ") : " — cash"}`), SCALP_TEST, ...(X ? X.coins.map(c => `${c.coin}: ₱${c.php.toLocaleString("en-US")} (${c.pct >= 0 ? "+" : ""}${c.pct}%), ${c.trades} trades, ${c.wins} wins${c.open ? ", in a trade now" : ""}`) : []),
          ...(X ? X.journal.slice(0, 6).map(e => `${new Date(e.at).toISOString().slice(5, 16).replace("T", " ")} ${e.coin} ${e.kind} ${e.px}${e.pct != null ? " (" + e.pct + "%)" : ""} — ${e.why}`) : [])], ""); })();
     risk.detail = {kind: "risk", books: ctx.scalp?.books || [], coins: (ctx.scalp?.coins || []).map(c => ({coin: c.coin, php: c.php, pct: c.pct, trades: c.trades, wins: c.wins, pos: c.pos})), journal: ctx.scalp?.all || [], rules: ctx.scalp?.rules || [], test: SCALP_TEST};
     const vinvest = deptSub("vinvest", "Investment trade", [dc("Virtual investments readable", V !== undefined, V ? "yes" : "not opened yet", {soft: !V})],
@@ -3701,7 +3711,7 @@ const DEPT_BUILD = {
       ["Fund Manager runs all three parts; the Analyst improves them; the Researcher reports trades and changes through the Secretary",
        `Whole fund: ₱${Math.round(fundNow).toLocaleString("en-US")} of ₱${fundStart.toLocaleString("en-US")} virtual`,
        `Moderate trade: ₱${Math.round(ctx.ptot?.total ?? PAPER_START).toLocaleString("en-US")} of ₱${PAPER_START.toLocaleString("en-US")} (6 desks)`,
-       `Risk trade: ₱${Math.round(ctx.scalp?.total ?? RISK_START).toLocaleString("en-US")} of ₱${RISK_START.toLocaleString("en-US")} (5 books)`,
+       `Risk trade: ₱${Math.round(ctx.scalp?.total ?? RISK_START).toLocaleString("en-US")} of ₱${RISK_START.toLocaleString("en-US")} (6 books)`,
        `Investment trade: ₱${Math.round(V?.total ?? Object.keys(VBOOK).length * 100000).toLocaleString("en-US")} of ₱${(Object.keys(VBOOK).length * 100000).toLocaleString("en-US")} (${Object.keys(VBOOK).length} places)`], "");
     fund.parts = parts; fund.problems = parts.flatMap(x => x.problems);
     return [
@@ -3812,7 +3822,7 @@ function deptSummary(d, s, ctx) {
       return list.length + " note" + (list.length === 1 ? "" : "s") + (list.length ? " · Max has studied " + Math.round(st / list.length * 100) + "%" : ""); }
     if (s.id === "fund") { const st = PAPER_START + RISK_START + Object.keys(VBOOK).length * 100000, v = (ctx.ptot?.total ?? PAPER_START) + (ctx.scalp?.total ?? RISK_START) + (ctx.invest?.total ?? Object.keys(VBOOK).length * 100000); return peso(v) + " of " + peso(st) + " (" + pct((v / st - 1) * 100) + ") · 3 parts"; }
     if (s.id === "moderate" && ctx.ptot) return peso(ctx.ptot.total) + " of " + peso(PAPER_START) + " (" + pct((ctx.ptot.total / PAPER_START - 1) * 100) + ") · 6 desks";
-    if (s.id === "risk" && ctx.scalp) return (ctx.scalp.books || []).map(b => ({trend: "Trend", rot: "Rotation", hodl: "Hold BTC", pm: "PSE mom.", pb: "PSE burst"}[b.id] || b.id) + " " + pct(b.pct)).join(" · ");
+    if (s.id === "risk" && ctx.scalp) return (ctx.scalp.books || []).map(b => ({trend: "Trend", rot: "Rotation", hodl: "Hold BTC", pm: "PSE mom.", pb: "PSE burst", hgold: "Gold"}[b.id] || b.id) + " " + pct(b.pct)).join(" · ");
     if (s.id === "vinvest") { const n = (ctx.invest?.parts || []).filter(p => p.product).length; /* investView gives parts, not books (6 Dec 2026: showed "0 of 5 opened") */ return (ctx.invest ? peso(ctx.invest.total) + " · " : "") + n + " of " + Object.keys(VBOOK).length + " opened"; }
     if (s.id === "investments") return (ctx.guide?.cats || []).length + " rate lists · checked " + (ctx.guide?.checked || "—");
     if (s.id === "income") return (ctx.fin_invoices || []).length ? ctx.fin_invoices.length + " invoices filed" : "No invoices yet";
