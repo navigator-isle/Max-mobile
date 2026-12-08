@@ -176,7 +176,10 @@ export async function healthChecks(env) {
       const r = await fb(env, `/${p.fb_post_id}?fields=is_published`, null, 'GET');
       if (r.is_published) await env.DB.prepare(`UPDATE posts SET status='posted', updated_at=? WHERE id=?`).bind(now(), p.id).run();
       else await setProblem(env, `late_${p.id}`, `Post #${p.id} was due but Facebook says it is not published`, 'Open Meta Business Suite -> Planner and publish it by hand; check the Page token.');
-    } catch (e) { await setProblem(env, `late_${p.id}`, `Could not check post #${p.id}: ${String(e.message).slice(0, 100)}`, 'Check the Page token and Meta Business Suite -> Planner.'); }
+    } catch (e) {
+      // 8 Dec 2026: a post deleted in Meta Planner answers "(#10) Object does not exist" — mark it removed instead of repeating a problem forever
+      if (/does not exist/i.test(String(e.message))) { await env.DB.prepare(`UPDATE posts SET status='removed', error=?, updated_at=? WHERE id=?`).bind('not on Facebook (deleted in Planner?)', now(), p.id).run(); await clearProblem(env, `late_${p.id}`); }
+      else await setProblem(env, `late_${p.id}`, `Could not check post #${p.id}: ${String(e.message).slice(0, 100)}`, 'Check the Page token and Meta Business Suite -> Planner.'); }
   }
   // 3. Stock of approved/pending posts
   const st = await env.DB.prepare(`SELECT COUNT(*) n FROM posts WHERE status IN ('scheduled','pending')`).first();
@@ -236,6 +239,7 @@ async function handle(req, env) {
     if (mm[2] === 'skip' && m === 'POST') {
       if (post.status === 'posted') return J({ error: 'already posted' }, 409);
       await env.DB.prepare(`UPDATE posts SET status='skipped', updated_at=? WHERE id=?`).bind(now(), id).run();
+      await clearProblem(env, `late_${id}`);
       return J({ ok: true, note: post.status === 'scheduled' ? 'Marked skipped here. It is already on Facebook: delete it in Meta Business Suite -> Planner.' : undefined });
     }
     if (mm[2] === 'approve' && m === 'POST') {

@@ -6474,7 +6474,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  function deptGlance(list,body,openFn,title){
   body.append(deptEl('div','dept-sec',title||'At a glance'));const box=deptEl('div','dept-box');
   for(const s of list){const r=deptEl('div','dept-ov');r.style.cursor='pointer';r.onclick=()=>openFn(s);r.append(deptIc(s.id,'ic'));const tx=deptEl('div','tx'),b=deptEl('b');b.append(deptEl('span',null,s.name));tx.append(b);
-   const lines=[s.summary||(s.later?'Later':s.info[0]||'')].concat(s.problems.length?['⚠ '+s.problems[0].replace(/^[^:]*:\s*/,'')]:[]);for(const l of lines.filter(Boolean).slice(0,2)){const q=deptEl('p');q.innerHTML=pctHtml(plainLine(l));tx.append(q)}r.append(tx);box.append(r)}
+   const lines=[s.summary||(s.later?'Later':s.info[0]||'')].concat(s.problems.length?['⚠ '+s.problems.length+(s.problems.length>1?' things':' thing')+' to look at — listed above']:[]);/* 8 Dec 2026 (Mark): no repeating the Needs-attention text */for(const l of lines.filter(Boolean).slice(0,2)){const q=deptEl('p');q.innerHTML=pctHtml(plainLine(l));tx.append(q)}r.append(tx);box.append(r)}
   body.append(box)}
  // signed percentages in a line turn green (gain) or red (loss) — 6 Dec 2026
  const pctHtml=t=>dashE(String(t==null?'':t)).replace(/(^|[\s(])([+\-−]\d+(?:\.\d+)?%)/g,(m,a,p)=>{const v=parseFloat(p.replace('−','-'));return a+(v?'<span class="'+(v>0?'up':'down')+'">'+p+'</span>':p)});

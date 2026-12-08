@@ -22,7 +22,7 @@ const env = { MAX_MEMORY: new D1(sqlite), MAXSOCIAL_URL: SOC, MAXSOCIAL_TOKEN: "
   AI: { run: async (m, req) => { aiCalls++; const tpl = /Template: (\w+)/.exec(req.messages[1].content)[1];
     return { response: JSON.stringify({ post: { title: aiCalls === 1 ? "A far too long title for the picture" : tpl + " post", source_line: "Source: IMO, SOLAS", caption: "Rules. Share with your crew.", data: {}, facts: [{ text: "t", must_appear: ["1974"], sources: ["https://www.imo.org/x", "https://en.wikipedia.org/y"] }] } }) }; } } };
 await T.srvSetting(env, "x", "1");
-for (const [i, t, c] of [[1, "SOLAS 1974", "Maritime › IMO › Conventions"], [2, "MLC 2006", "Maritime › ILO › Conventions"], [3, "STCW 1978", "Maritime › IMO › Conventions"], [4, "Pasta", "Food"]])
+for (const [i, t, c] of [[1, "SOLAS 1974", "Maritime › IMO › Conventions"], [2, "MLC 2006", "Maritime › ILO › Conventions"], [3, "STCW 1978", "Maritime › IMO › Conventions"], [4, "Pasta", "Food"], [11, "COLREG 1972", "Maritime › IMO › Conventions"], [12, "ISPS Code", "Maritime › IMO › Codes"], [13, "FAL 1965", "Maritime › IMO › Conventions"], [14, "Load Lines 1966", "Maritime › IMO › Conventions"], [15, "BWM 2004", "Maritime › IMO › Conventions"], [16, "IMDG Code", "Maritime › IMO › Codes"]])
   sqlite.prepare("INSERT INTO max_notes (id,title,category,tags,body,analysis,created_at,updated_at,deleted) VALUES (?,?,?,?,?,NULL,1,?,0)").run("n" + i, t, c, "[]", "<p>" + (t + " detail. ").repeat(80) + "</p>", 10 - i);
 const tue10 = Date.parse("2026-12-08T10:45:00Z"), tue5 = Date.parse("2026-12-08T05:45:00Z");
 let out = await T.socialCron(env, tue5); ok(!/prepared/.test(out), "not before 4 pm Manila (Gemini resets at 4 pm)", out);
@@ -42,4 +42,10 @@ out = await T.socialCron(env, Date.parse("2026-12-12T08:45:00Z")); ok(/prepared 
 { const seen = []; const env2 = { ...env, MAXSOCIAL_URL: "https://max-social.mjgaly-mg.workers.dev/review", MAXSOCIAL: { fetch: async (u, o) => { seen.push([String(u), o.headers.Authorization]); return new Response(JSON.stringify({ posts: [] })); } } };
   const r = await T.socialApi(env2, "/api/posts");
   ok(r.status === 200 && seen[0][0] === "https://max-social/api/posts" && seen[0][1] === "Bearer tok", "with the binding, calls go through it (not the blocked workers.dev address), with the password", JSON.stringify(seen)); }
+// 8 Dec 2026: no look-alike posts — topic (STCW, SOLAS…) compared, not just the note
+ok(T.socialTopic("STCW 1978 at a glance") === T.socialTopic("STCW Code: watchkeeping") && T.socialTopic("Load Lines 1966") === T.socialTopic("International Convention on Load Lines") && T.socialTopic("MLC 2006") !== T.socialTopic("SOLAS 1974"), "topics: STCW = STCW, Load Lines = Load Line, MLC ≠ SOLAS");
+{ for (const [i, t] of [[5, "STCW Code part A"], [6, "STCW Manila amendments"], [7, "MARPOL Annex VI"], [8, "ISM Code"]]) sqlite.prepare("INSERT INTO max_notes (id,title,category,tags,body,analysis,created_at,updated_at,deleted) VALUES (?,?,?,?,?,NULL,1,?,0)").run("n" + i, t, "Maritime › IMO › Conventions", "[]", "<p>" + (t + " detail. ").repeat(80) + "</p>", 20 - i);
+  const before = posted.length; posts.length = 0; posts.push({ id: 90, status: "scheduled", title: "STCW 1978 at a glance" }); await T.srvSetting(env, "max_srv_social_week", "null"); await T.srvSetting(env, "max_srv_social_used", "[]");
+  const w = await T.socialPrepare(env, Date.parse("2026-12-19T08:45:00Z")), topics = posted.slice(before).map(p => T.socialTopic(p.b.title || "")), notesUsed = Object.values(w.notes).map(T.socialTopic);
+  ok(!notesUsed.includes("STCW") && new Set(notesUsed).size === notesUsed.length && notesUsed.length >= 2, "a batch never repeats a topic, and skips topics already scheduled or used in the last 3 weeks (STCW)", JSON.stringify(notesUsed)); }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
