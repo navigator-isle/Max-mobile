@@ -1,4 +1,4 @@
-// 3 Dec 2026: Risk trade — crypto scalping desk replays real 1-second prices every 20 minutes (virtual money), strict cut-loss, trailing stop.
+// 8 Dec 2026: Risk trade — hourly trend desk (BTC and SOL): buy on a 2-day/10-day average cross above the 33-day average, sell on the cross back or a 6×ATR trailing stop. Replaced 1-second scalping.
 import { DatabaseSync } from "node:sqlite";
 class Stmt { constructor(db, sql, a = []) { this.db = db; this.sql = sql; this.args = a; }
   bind(...a) { return new Stmt(this.db, this.sql, a); }
@@ -8,25 +8,26 @@ class Stmt { constructor(db, sql, a = []) { this.db = db; this.sql = sql; this.a
 class D1 { constructor(db) { this.db = db; } prepare(s) { return new Stmt(this.db, s); }
   async batch(st) { this.db.exec("BEGIN"); try { const o = []; for (const s of st) o.push(/^\s*(select|pragma)/i.test(s.sql) ? await s.all() : await s.run()); this.db.exec("COMMIT"); return o; } catch (e) { this.db.exec("ROLLBACK"); throw e; } } }
 let pass = 0, fail = 0; const ok = (c, l, x = "") => { c ? pass++ : fail++; console.log((c ? "PASS " : "FAIL ") + l + (c ? "" : "  → " + x)); };
-const now = Date.UTC(2026, 11, 3, 12, 0, 0), start = now - 1200e3;
-// synthetic second prices: flat at 100 with low volume, then a breakout to 101 on big volume, a run up to 102, then a drop that hits the trailing stop
-const sec = []; for (let t = start; t < now; t += 1000) { const k = (t - start) / 1000; let c = 100 + (k % 10) * 0.001, v = 1;
-  if (k >= 300 && k < 600) { c = 101 + (k - 300) * 0.01; v = 10; } if (k >= 600) { c = 102; v = 1; } sec.push([t, c, c + 0.0005, c - 0.0005, c, v]); }
+const H = 3600e3, t0 = Date.UTC(2026, 9, 1);
+// synthetic hourly prices: 1200 h drifting down (no uptrend → no trade), a steady climb to 130 (uptrend), then a fall to 105
+const bars = []; for (let k = 0; k < 1500; k++) { let c = 100 - k * 0.003 + Math.sin(k / 5) * 0.3; if (k >= 1200 && k < 1400) c = 96.4 + (k - 1200) * 0.17; if (k >= 1400) c = 130 - (k - 1400) * 0.25; bars.push([t0 + k * H, c]); }
 globalThis.fetch = async (u) => { const x = new URL(u), st = +x.searchParams.get("startTime"), lim = +x.searchParams.get("limit");
-  if (x.searchParams.get("interval") === "1m") return new Response(JSON.stringify(Array.from({ length: 60 }, (_, i) => [st + i * 60e3, "100", "100.01", "99.99", "100", "60"])));
-  const rows = sec.filter(r => r[0] >= st).slice(0, lim).map(r => [r[0], String(r[1]), String(r[2]), String(r[3]), String(r[4]), String(r[5])]);
+  const rows = bars.filter(r => r[0] >= st).slice(0, lim).map(([t, c]) => [t, String(c), String(c + 0.2), String(c - 0.2), String(c), "10"]);
   return new Response(JSON.stringify(rows)); };
 const { __test: T } = await import(process.argv[2]);
 const db = new D1(new DatabaseSync(":memory:")), env = { MAX_MEMORY: db };
-const r = await T.scalpStep(env, now);
-ok(/BTC: 1199 s replayed/.test(r) && /ETH: 1199 s replayed/.test(r), "20 minutes of 1-second prices replayed for BTC and ETH", r);
-const S = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='max_scalp'").first()).value);
+await db.prepare("CREATE TABLE IF NOT EXISTS max_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)").run();
+await db.prepare("INSERT INTO max_settings VALUES ('max_scalp', ?, 1)").bind(JSON.stringify({ v: 1, opened: "2026-12-03", jid: 0, journal: [], coins: { ETH: { coin: "ETH", cash: 400, start: 431, trades: 9, wins: 2, pos: null } } })).run();
+const load = async () => JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='max_scalp'").first()).value);
+const now1 = t0 + 1150 * H + 60e3; let r = await T.scalpStep(env, now1), S = await load();
+ok(S.v === 2 && Object.keys(S.coins).join(",") === "BTC,SOL" && S.journal.some(e => e.kind === "NOTE" && /Scalping stopped.*ETH ₱.*9 trades/.test(e.why)), "old 1-second scalping closed with its result in the journal; the trend desk starts with BTC and SOL", JSON.stringify(S.journal));
+ok(!S.journal.some(e => e.kind === "BUY") && S.coins.BTC.lastT === t0 + 1149 * H, "first run: no replay of the past, it starts from the last closed hour", r);
+const now2 = t0 + 1500 * H + 60e3; r = await T.scalpStep(env, now2); S = await load();
 const buy = S.journal.find(e => e.coin === "BTC" && e.kind === "BUY"), sell = S.journal.find(e => e.coin === "BTC" && e.kind === "SELL");
-ok(buy && /15-minute high/.test(buy.why) && /cut-loss/.test(buy.plan), "BUY on the breakout with its reason and cut-loss plan (rationale card)", JSON.stringify(buy));
-ok(sell && /trailing stop/.test(sell.why) && sell.pct > 0, "SELL by the trailing stop after riding the winner, with result after fees", JSON.stringify(sell));
-ok(S.coins.BTC.trades === 1 && S.coins.BTC.lastT === now - 2000, "one trade counted; it remembers where it stopped");
-const r2 = await T.scalpStep(env, now + 1200e3);
-ok(/BTC/.test(r2) && JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='max_scalp'").first()).value).coins.BTC.trades === 1, "next run continues from where it stopped (no double trades)", r2);
+ok(buy && /2-day average crossed above the 10-day/.test(buy.why) && /trailing stop/.test(buy.plan) && buy.px > 96 && buy.px < 112, "BUY early in the climb, with the reason and the trailing-stop plan", JSON.stringify(buy));
+ok(sell && sell.at > t0 + 1400 * H && sell.pct > 0 && /trailing stop|trend turned/.test(sell.why), "SELL after the top — the winner was allowed to run, result after fees", JSON.stringify(sell));
+ok(S.coins.BTC.trades === 1 && S.coins.BTC.lastT === t0 + 1499 * H, "one trade; it remembers the last hour it processed");
+r = await T.scalpStep(env, now2 + 1200e3); S = await load(); ok(S.coins.BTC.trades === 1, "next run: no double trades", r);
 const st = await T.deptStatus(env), risk = st.depts.find(d => d.id === "finance").subs.find(s => s.id === "fund").parts.find(s => s.id === "risk");
-ok(risk && risk.info.some(x => /BTC: ₱/.test(x)) && risk.info.some(x => /lost 9%/.test(x)), "Finance window: Risk trade shows each coin and the honest test result");
+ok(risk && risk.info.some(x => /BTC: ₱/.test(x)) && risk.info.some(x => /Hourly trend trading/.test(x)) && risk.detail.rules.some(r => /6× its normal hourly move/.test(r)), "Finance window: Risk trade shows each coin, the new rule and the honest test", JSON.stringify(risk?.info?.slice(0, 2)));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

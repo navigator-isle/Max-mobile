@@ -298,7 +298,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-08b";
+const WORKER_VERSION = "max-worker-2026-12-08c";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3057,7 +3057,27 @@ async function libLeadAnalyst(env) {
 const SCALP_FEE = 0.0011;   // 0.1% Binance fee + 0.01% slippage, each side
 const SCALP_COINS = {BTC: {sym: "BTCUSDT", php: 25000, sl: 0.002, tr: 0.01}, ETH: {sym: "ETHUSDT", php: 25000, sl: 0.0035, tr: 0.006}};
 const SCALP_N = 900, SCALP_VOLK = 3, SCALP_TOUT = 3600;
-const SCALP_TEST = "Tested 1–30 Nov 2026 on real 1-second prices: BTC lost 9% and ETH lost 11% on the last 10 days (after fees). Expect losses — this desk is for watching.";
+const SCALP_TEST = "Tested 8 Dec 2026 on 3 years of hourly prices, fees included (rules chosen on Dec 2023–Jun 2025, checked on unseen Jun 2025–Dec 2026 when crypto fell 40%): BTC +20% → +7% a year, SOL +43% → +21% a year, worst fall 11–15%. The old 1-second scalping lost money in every test (fees are bigger than 1-second moves), so it was stopped.";
+// 8 Dec 2026 (Mark: "do it — best strategy"): the risk desk trades an HOURLY trend rule instead of 1-second scalping.
+// Buy when the 2-day average (48 h) crosses above the 10-day average (240 h) while the price is above its 33-day average (792 h).
+// Sell when the 2-day average falls back below the 10-day one, or the price falls 6 × ATR (the coin's normal hourly move) from its best since buying.
+const RISK_COINS = {BTC: {sym: "BTCUSDT", php: 25000}, SOL: {sym: "SOLUSDT", php: 25000}}, RISK_A = 48, RISK_B = 240, RISK_F = 792, RISK_K = 6;
+const RISK_TEST_NOTE = "<h1>Risk trade tests (8 Dec 2026)</h1><p>Tested by Claude for Mark: short-term rules on every market, fees included. Rules chosen on the first half of the data, then checked on the unseen second half. Rules tried: average crossovers (2–20 days) with or without a trend filter and a 3/6/9×ATR trailing stop, 2–20 day breakouts, and 2-day RSI dips — 55 rules per market.</p><table><tr><th>Market</th><th>Data</th><th>Best rule on the first half → unseen half</th><th>Buy and hold, unseen half</th><th>Verdict</th></tr><tr><td>Crypto (BTC, ETH, SOL)</td><td>hourly, Dec 2023–Dec 2026</td><td>2-day/10-day cross + 33-day trend + 6×ATR: BTC +20% → +7%, ETH +7% → +21%, SOL +43% → +21% a year; worst fall 11–18%</td><td>−40% a year</td><td><b>Running</b> (BTC and SOL)</td></tr><tr><td>US stocks (NVDA, TSLA, AMD, AAPL, META, MSFT, AMZN, GOOGL, SPY, QQQ)</td><td>hourly, Jan 2024–Dec 2026</td><td>best picks on the first half (TSLA +47%, NVDA +59%) → −4% and −6% a year on the unseen half; middle of all rules about 0%</td><td>+23% a year</td><td>Not run — simply holding won</td></tr><tr><td>Forex (EUR, GBP, JPY, AUD, CAD vs USD)</td><td>hourly, Feb 2024–Dec 2026</td><td>+3% → −1% a year (before leverage)</td><td>0%</td><td>Not run — no edge</td></tr><tr><td>Commodities (gold, silver, oil, gas, copper)</td><td>hourly futures, Jul 2024–Dec 2026</td><td>average of the best rule +7% → −4%; gold alone +25% → +36%, but the same rule on PAXG (the gold token Max can trade) +12% → −1%</td><td>+10% a year</td><td>Not run — results disagree; gold stays on the 200-day trend in Moderate trade</td></tr><tr><td>PSE (30 liquid stocks)</td><td>daily, 2015–2026</td><td>best rule −5% → −4% a year; only 20% of stocks positive. Fees and tax (about 1.3% a round trip) eat short trades</td><td>+2% a year</td><td>Not run — dividend strategy in Moderate trade is better</td></tr></table><p>The old 1-second scalping (BTC, ETH) lost money in every test because fees (0.22% a round trip) are bigger than most 1-second moves.</p>";
+function riskEma(x, n) { const a = 2 / (n + 1), o = [x[0]]; for (let i = 1; i < x.length; i++) o.push(a * x[i] + (1 - a) * o[i - 1]); return o; }
+function riskReplay(C, bars, fx, J, fromT) {   // bars: closed hourly bars, oldest first; trades only bars after fromT
+  const c = bars.map(b => b.c), A = riskEma(c, RISK_A), B = riskEma(c, RISK_B), F = riskEma(c, RISK_F);
+  const tr = bars.map((b, i) => i ? Math.max(b.h - b.l, Math.abs(b.h - bars[i - 1].c), Math.abs(b.l - bars[i - 1].c)) : b.h - b.l), ATR = riskEma(tr, 24);
+  for (let i = 1; i < bars.length; i++) { const b = bars[i], px = b.c; if (b.t <= fromT) continue;
+    if (C.pos) { const P = C.pos; P.top = Math.max(P.top, px); P.stop = Math.max(P.stop, P.top - RISK_K * ATR[i]);
+      if (px < P.stop || A[i] < B[i]) { const got = P.qty * px * (1 - SCALP_FEE), r = got / P.cost - 1; C.cash += got; C.trades++; if (r > 0) C.wins++;
+        J({coin: C.coin, kind: "SELL", at: b.t, px, pct: +(r * 100).toFixed(2), php: Math.round((got - P.cost) * fx), why: px < P.stop ? `trailing stop: fell 6× its normal hourly move from the best price ($${g6(P.top)})` : "trend turned: the 2-day average fell below the 10-day average",
+          result: (r > 0 ? "gain " : "loss ") + (r * 100).toFixed(2) + "% after fees"}); C.pos = null; } }
+    else if (A[i] > B[i] && A[i - 1] <= B[i - 1] && px > F[i] && C.cash > 10) { const cost = C.cash, qty = cost * (1 - SCALP_FEE) / px, stop = px - RISK_K * ATR[i];
+      C.pos = {entry: px, qty, cost, top: px, stop, at: b.t}; C.cash = 0;
+      J({coin: C.coin, kind: "BUY", at: b.t, px, php: Math.round(cost * fx), why: "the 2-day average crossed above the 10-day average and the price is above its 33-day average (uptrend)",
+        plan: `trailing stop $${g6(stop)} (6× the normal hourly move below the price; it only moves up); also sell when the 2-day average falls below the 10-day one`}); }
+    C.lastT = b.t; C.lastPx = px; }
+}
 async function scalpKlines(sym, interval, startMs, limit) {
   const u = "https://data-api.binance.vision/api/v3/klines?" + new URLSearchParams({symbol: sym, interval, limit: String(limit), ...(startMs ? {startTime: String(startMs)} : {})});
   const r = await fetch(u, {headers: {"User-Agent": UA}, signal: AbortSignal.timeout(12000)}); if (!r.ok) throw new Error("Binance " + r.status);
@@ -3096,19 +3116,19 @@ async function scalpStep(env, now = Date.now()) {
   let fx = 58; try { const P = await paperLoad(env); fx = P.usdphp || fx; } catch {}
   const J = e => { e.id = ++S.jid; S.journal.push(e); if (S.journal.length > 400) S.journal.splice(0, S.journal.length - 400); };
   const out = [];
-  for (const [coin, cfg] of Object.entries(SCALP_COINS)) {
+  if (S.v !== 2) {   // 8 Dec 2026: 1-second scalping (BTC, ETH) closed at its last value; the trend desk starts with ₱25,000 each in BTC and SOL
+    const old = Object.values(S.coins || {}).map(C => { const v = C.pos ? C.pos.qty * (C.lastPx || C.pos.entry) * (1 - SCALP_FEE) : C.cash; return `${C.coin} ₱${Math.round(v * fx).toLocaleString("en-US")} (${((v / C.start - 1) * 100).toFixed(1)}%, ${C.trades} trades, ${C.wins} won)`; });
+    S.v = 2; S.coins = {}; S.trendFrom = pD(now);
+    try { const st = upsertNoteStmt(env.MAX_MEMORY, {id: "trading-risk-tests", title: "Risk trade tests (Dec 2026)", category: "Trading › Risk trade", tags: ["trading", "risk", "tested"], createdAt: now, updatedAt: now, body: RISK_TEST_NOTE}); if (st) await st.run(); } catch {} J({coin: "ALL", kind: "NOTE", at: now, px: 0, why: "Scalping stopped (Mark, 8 Dec 2026): " + (old.join(", ") || "no trades") + ". New rule: hourly trend on BTC and SOL, ₱25,000 each."}); }
+  for (const [coin, cfg] of Object.entries(RISK_COINS)) {
     try {
       const C = S.coins[coin] = S.coins[coin] || {coin, cash: cfg.php / fx, startPhp: cfg.php, start: cfg.php / fx, pos: null, lastT: 0, trades: 0, wins: 0};
-      let from = C.lastT ? C.lastT + 1000 : now - 1200e3;
-      if (now - from > 2000e3) { out.push(coin + ": skipped a gap of " + Math.round((now - from) / 60e3) + " min"); from = now - 1200e3; }
-      const m1 = await scalpKlines(cfg.sym, "1m", from - 3600e3, 60);
-      const seedVol = m1.reduce((s, k) => s + k.v, 0) / Math.max(1, m1.length * 60), seedHigh = m1.slice(-15).flatMap(k => Array(60).fill(k.h));
-      let bars = await scalpKlines(cfg.sym, "1s", from, 1000);
-      if (bars.length === 1000) bars = bars.concat(await scalpKlines(cfg.sym, "1s", bars[999].t + 1000, 1000));
-      bars = bars.filter(b => b.t >= from && b.t < now - 1000);
-      scalpReplay(C, cfg, bars, seedHigh, seedVol || 1e-9, fx, J);
-      const last = bars.length ? bars[bars.length - 1].c : null; if (last) C.lastPx = last;
-      out.push(`${coin}: ${bars.length} s replayed`);
+      let bars = await scalpKlines(cfg.sym, "1h", now - 1500 * 3600e3, 1000); if (bars.length) bars = bars.concat(await scalpKlines(cfg.sym, "1h", bars[bars.length - 1].t + 3600e3, 1000));
+      bars = bars.filter(b => b.t + 3600e3 <= now);   // closed hours only
+      if (bars.length < RISK_F) throw new Error("only " + bars.length + " hourly prices");
+      const fromT = C.lastT || bars[bars.length - 2].t;   // first run: only the latest closed hour (no replay of the past)
+      riskReplay(C, bars, fx, J, fromT);
+      out.push(`${coin}: hour ${new Date(C.lastT).toISOString().slice(11, 13)}:00 UTC, ${C.pos ? "in a trade" : "cash"}`);
     } catch (e) { out.push(coin + ": " + String(e.message || e).slice(0, 60)); S.error = {at: now, text: String(e.message || e).slice(0, 120)}; }
   }
   S.fx = fx; S.lastRun = now; await srvSetting(env, "max_scalp", JSON.stringify(S));
@@ -3119,11 +3139,15 @@ async function scalpStep(env, now = Date.now()) {
 }
 function scalpView(S) {
   if (!S) return null; const fx = S.fx || 58;
-  const coins = Object.values(S.coins || {}).map(C => { const val = C.pos ? C.pos.qty * (C.lastPx || C.pos.entry) : C.cash, cfg = SCALP_COINS[C.coin] || {};
+  const coins = Object.values(S.coins || {}).map(C => { const val = C.pos ? C.pos.qty * (C.lastPx || C.pos.entry) : C.cash;
     const pos = C.pos ? {entry: C.pos.entry, now: C.lastPx || C.pos.entry, qty: C.pos.qty, since: C.pos.at, php: Math.round(val * fx), pct: +(((C.lastPx || C.pos.entry) * (1 - SCALP_FEE) / C.pos.entry - 1) * 100).toFixed(2),
-      stop: +Math.max(C.pos.entry * (1 - (cfg.sl || 0)), C.pos.top * (1 - (cfg.tr || 0))).toFixed(2)} : null;
+      stop: +(C.pos.stop || 0).toFixed(2)} : null;
     return {coin: C.coin, php: Math.round(val * fx), pct: +((val / C.start - 1) * 100).toFixed(2), trades: C.trades, wins: C.wins, open: !!C.pos, pos}; });
-  const rules = Object.entries(SCALP_COINS).map(([k, c]) => `${k}: buy when the price breaks the 15-minute high with ${SCALP_VOLK}× normal volume; cut-loss −${(c.sl * 100).toFixed(2)}%; trailing stop ${(c.tr * 100).toFixed(1)}% below the top; out after 1 hour; fees ${(SCALP_FEE * 200).toFixed(2)}% a round trip`);
+  const rules = [`Coins: ${Object.keys(RISK_COINS).join(" and ")}, ₱25,000 each (best 2 of BTC, ETH, SOL in the test). Checked every hour on Binance hourly prices.`,
+    "Buy: the 2-day average crosses above the 10-day average while the price is above its 33-day average (an uptrend).",
+    "Sell: the 2-day average falls back below the 10-day average, or the price falls 6× its normal hourly move (ATR) from its best since buying — wide enough to let a winner run.",
+    `Fees ${(SCALP_FEE * 200).toFixed(2)}% a round trip. About 12 trades a coin a year; each lasts days to weeks.`,
+    "Not tested well enough to run: US stocks, forex, PSE and gold short-term rules (they lost on the unseen years) — see Library › Trading › Risk trade › Risk trade tests."];
   return {coins, total: coins.reduce((s, c) => s + c.php, 0), journal: (S.journal || []).slice(-8).reverse(), all: (S.journal || []).slice(-60).reverse(), rules, lastRun: S.lastRun, test: SCALP_TEST};
 }
 
@@ -3572,7 +3596,7 @@ const DEPT_BUILD = {
       ["6 desks, ₱" + PAPER_START.toLocaleString("en-US") + " virtual:", ...desks, ...deptScore(ctx), "Every trade keeps its reason (rationale card); the Analyst compares each desk with simply holding"], "dash:paper");
     const risk = (() => { const X = ctx.scalp, now2 = ctx.now;
       return deptSub("risk", "Risk trade", [dc("Ran in the last hour", !X || now2 - (X.lastRun || 0) < 3600e3, X ? Math.round((now2 - X.lastRun) / 60e3) + " min ago" : "first run within 20 minutes", {soft: true})],
-        ["Scalping, crypto first (1-second prices): BTC and ETH, ₱25,000 each. Other markets (one-minute data) come later.", SCALP_TEST, ...(X ? X.coins.map(c => `${c.coin}: ₱${c.php.toLocaleString("en-US")} (${c.pct >= 0 ? "+" : ""}${c.pct}%), ${c.trades} trades, ${c.wins} wins${c.open ? ", in a trade now" : ""}`) : []),
+        ["Hourly trend trading: BTC and SOL, ₱25,000 each (replaced 1-second scalping on 8 Dec 2026).", SCALP_TEST, ...(X ? X.coins.map(c => `${c.coin}: ₱${c.php.toLocaleString("en-US")} (${c.pct >= 0 ? "+" : ""}${c.pct}%), ${c.trades} trades, ${c.wins} wins${c.open ? ", in a trade now" : ""}`) : []),
          ...(X ? X.journal.slice(0, 6).map(e => `${new Date(e.at).toISOString().slice(5, 16).replace("T", " ")} ${e.coin} ${e.kind} ${e.px}${e.pct != null ? " (" + e.pct + "%)" : ""} — ${e.why}`) : [])], ""); })();
     risk.detail = {kind: "risk", coins: (ctx.scalp?.coins || []).map(c => ({coin: c.coin, php: c.php, pct: c.pct, trades: c.trades, wins: c.wins, pos: c.pos})), journal: ctx.scalp?.all || [], rules: ctx.scalp?.rules || [], test: SCALP_TEST};
     const vinvest = deptSub("vinvest", "Investment trade", [dc("Virtual investments readable", V !== undefined, V ? "yes" : "not opened yet", {soft: !V})],
@@ -3583,7 +3607,7 @@ const DEPT_BUILD = {
       ["Fund Manager runs all three parts; the Analyst improves them; the Researcher reports trades and changes through the Secretary",
        `Whole fund: ₱${Math.round(fundNow).toLocaleString("en-US")} of ₱${fundStart.toLocaleString("en-US")} virtual`,
        `Moderate trade: ₱${Math.round(ctx.ptot?.total ?? PAPER_START).toLocaleString("en-US")} of ₱${PAPER_START.toLocaleString("en-US")} (6 desks)`,
-       `Risk trade: ₱${Math.round(ctx.scalp?.total ?? 50000).toLocaleString("en-US")} of ₱50,000 (crypto scalping)`,
+       `Risk trade: ₱${Math.round(ctx.scalp?.total ?? 50000).toLocaleString("en-US")} of ₱50,000 (crypto hourly trend)`,
        `Investment trade: ₱${Math.round(V?.total ?? Object.keys(VBOOK).length * 100000).toLocaleString("en-US")} of ₱${(Object.keys(VBOOK).length * 100000).toLocaleString("en-US")} (${Object.keys(VBOOK).length} places)`], "");
     fund.parts = parts; fund.problems = parts.flatMap(x => x.problems);
     return [
@@ -3776,7 +3800,7 @@ async function deptDates(env, ctx) {
 const dayMs = d => { const t = Date.parse(String(d || "") + (/^\d{4}-\d\d-\d\d$/.test(String(d || "")) ? "T12:00:00+08:00" : "")); return Number.isFinite(t) ? t : 0; };
 const FRESH = [
   {id: "prices_moderate", name: "Moderate trade prices", owner: "Finance › Fund Manager", every: "every hour", max: 0.5, at: c => c.paper?.lastStep?.at, src: "Exchanges and PSE (5 backup sources each)"},
-  {id: "prices_risk", name: "Risk trade prices", owner: "Finance › Fund Manager", every: "every 20 minutes", max: 0.1, at: c => c.scalp?.lastRun, src: "Binance 1-second prices"},
+  {id: "prices_risk", name: "Risk trade prices", owner: "Finance › Fund Manager", every: "every 20 minutes (hourly prices)", max: 0.1, at: c => c.scalp?.lastRun, src: "Binance hourly prices"},
   {id: "vinvest", name: "Investment trade interest", owner: "Finance › Fund Manager", every: "every day", max: 2, at: c => c.invest?.ran, src: "The rates list below"},
   {id: "rates", name: "Bank, MP2, bond and fund rates", owner: "Finance › Investments researcher", every: "every day, 9 am (retried 4, 6, 8 pm)", max: 3, heal: "rates",
    at: c => { const g = c.guide; if (!g?.cats) return dayMs(GUIDE_SEED.checked); return Math.min(...GUIDE_SEED.cats.map(sc => dayMs((g.cats.find(x => x.key === sc.key) || sc).checked || g.checked))); }, src: "Bank and government websites, BSP, PDIC, Bureau of the Treasury"},
