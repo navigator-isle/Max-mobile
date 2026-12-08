@@ -34,4 +34,8 @@ const mem = sqlite.prepare("SELECT text FROM max_memories").all().filter(m => /M
 ok(mem.length === 1 && /Cause: Fact 1/.test(mem[0].text) && /Nothing was posted/.test(mem[0].text), "held post: cause + fix saved in Max's memory", JSON.stringify(mem));
 const before = aiCalls; out = await T.socialCron(env, Date.parse("2026-12-09T10:45:00Z")); ok(aiCalls === before && !/prepared/.test(out), "no new drafts until Saturday", out);
 out = await T.socialCron(env, Date.parse("2026-12-12T08:45:00Z")); ok(/prepared 3/.test(out), "Saturday 4 pm Manila: next week's 3 posts", out);
+// reject → Max writes another post of the same type
+{ const wk0 = JSON.parse(await T.srvSetting(env, "max_srv_social_week")); wk0.redo = ["checklist"]; await T.srvSetting(env, "max_srv_social_week", JSON.stringify(wk0));
+  const n0 = posted.length, r = await T.socialRedo(env), wk1 = JSON.parse(await T.srvSetting(env, "max_srv_social_week"));
+  ok(/new post/.test(r) && posted.length === n0 + 1 && posted[posted.length - 1].b.template === "checklist" && !wk1.redo.length, "rejected post: a new checklist post is written and sent", r); }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

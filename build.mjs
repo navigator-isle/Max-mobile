@@ -6,7 +6,7 @@ import fs from 'node:fs'; import zlib from 'node:zlib'; import path from 'node:p
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 import { execSync } from 'node:child_process';
 try { execSync('node notes/notes-to-sealex.mjs', { cwd: ROOT, stdio: 'inherit' }); } catch (e) { console.log('SeaLex notes copy not refreshed:', e.message); }
-const APP = ['index.html', 'privacy.html', 'sealex.html', 'manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'web-llm.js', 'sheetjs.js'];
+const APP = ['social/layout.js', 'social/widths.js', 'social/Inter_400Regular.ttf', 'social/Inter_500Medium.ttf', 'index.html', 'privacy.html', 'sealex.html', 'manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'web-llm.js', 'sheetjs.js'];
 const EXTRA = ['worker.js', 'updater.js', 'UPDATE-NOTES.json', 'UPDATE-STEPS.md', 'wrangler.jsonc', 'build.mjs', 'deploy.sh', 'deploy.bat', 'HANDOFF.md', 'DEPLOY.md', 'SETUP.md', 'README.md', 'README.txt', '.gitignore'];
 const dirFiles = d => fs.existsSync(path.join(ROOT, d)) ? fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? dirFiles(d + '/' + e.name) : [d + '/' + e.name]) : [];
 // Never pack secrets or local junk.
@@ -36,7 +36,7 @@ function zip(entries, prefix = 'Max/') {
 
 const SITE = path.join(ROOT, 'site');
 fs.rmSync(SITE, { recursive: true, force: true }); fs.mkdirSync(path.join(SITE, '_src'), { recursive: true });
-for (const f of APP) fs.copyFileSync(path.join(ROOT, f), path.join(SITE, f));
+for (const f of APP) { fs.mkdirSync(path.dirname(path.join(SITE, f)), {recursive: true}); fs.copyFileSync(path.join(ROOT, f), path.join(SITE, f)); }
 const built = new Date().toISOString();
 const z = zip(files.map(f => [f, fs.readFileSync(path.join(ROOT, f))]));
 fs.writeFileSync(path.join(SITE, '_src', 'max-code.zip'), z);

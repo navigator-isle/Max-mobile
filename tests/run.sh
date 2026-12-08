@@ -79,6 +79,7 @@ run "Phone: note editor — indent, autosave, place, attachments in note" tests/
 run "Phone: Prices icon and price comparison screen" tests/e2e53.mjs "$PWD/index.html"
 run "Phone: SeaLex inside Max" tests/e2e54.mjs "$PWD/index.html"
 run "Phone: departments" tests/e2e56.mjs "$PWD/index.html" "$TMP/worker.mjs"
+run "Phone: Ads › All about sea posts with Approve / Reject" tests/e2e59.mjs "$PWD/index.html" "$TMP/worker.mjs"
 run "System department (server)" tests/test-worker54.mjs "$TMP/worker.mjs"
 run "Information schedule (server)" tests/test-worker55.mjs "$TMP/worker.mjs"
 run "Strategy changes 6 Dec 2026 (server)" tests/test-worker56.mjs "$TMP/worker.mjs"

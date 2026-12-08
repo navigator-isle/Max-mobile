@@ -302,7 +302,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-08k";
+const WORKER_VERSION = "max-worker-2026-12-08l";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3884,7 +3884,7 @@ const DEPT_BUILD = {
     const used = (so?.titles || []).map(t => t.toLowerCase());
     const ideas = notes.filter(n => /^Maritime › (IMO|ILO)/.test(n.category || "")).map(n => String(n.title || "").split(" — ")[0]).filter(t => t && !used.some(u => u.includes(t.toLowerCase()))).slice(0, 6);
     const checks = [dc("Max-Social reachable", !!live, live ? "yes" : why, {soft: !env.MAXSOCIAL_URL}), ...probs.slice(0, 5).map(p => dc("Max-Social problem", false, typeof p === "string" ? p : (p.text || p.problem || JSON.stringify(p)) + (p.fix ? " — fix: " + p.fix : ""))),
-      dc("No posts held", !(counts.held > 0), (counts.held || 0) + " held (a fact did not match)", {soft: true}), dc("Scheduled posts went out", !(so?.late || []).length, (so?.late || []).length ? "late: " + so.late.join(", ") : "none late"),
+      dc("Posts approved", !(counts.pending > 0), (counts.pending || 0) + " post(s) wait for your approval — see them below", {soft: true}), dc("No posts held", !(counts.held > 0), (counts.held || 0) + " held (a fact did not match)", {soft: true}), dc("Scheduled posts went out", !(so?.late || []).length, (so?.late || []).length ? "late: " + so.late.join(", ") : "none late"),
       dc("3 posts planned for the next 7 days", slots === 0, next7 + " planned", {soft: true})];
     if (env.FB_PAGE_ID && env.FB_PAGE_TOKEN) checks.push(dc("Facebook page token works", !A.pageErr, A.pageErr || "yes"));
     const waitC = (A.comments || []).filter(c => !c.done && (c.question || c.spam));
@@ -4560,6 +4560,18 @@ async function socialFollow(env) {
   if (changed) await srvSetting(env, "max_srv_social_week", JSON.stringify(week));
   return changed ? "held posts logged" : "nothing new";
 }
+// Reject from Max's app (8 Dec 2026, Mark): skip the post on Max-Social and write a new one of the same type from another note
+async function socialRedo(env) {
+  const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null"); if (!week?.redo?.length) return "nothing to redo";
+  let titles = []; try { titles = ((await socialApi(env, "/api/posts")).j?.posts || []).map(p => String(p.title || "")); } catch {}
+  const left = [], done = [];
+  for (const t of week.redo) { const note = await socialPickNote(env, [], titles); if (!note) { left.push(t); continue; }
+    try { const r = await socialMakeOne(env, t, note); const used = JSON.parse((await srvSetting(env, "max_srv_social_used").catch(() => null)) || "[]"); await srvSetting(env, "max_srv_social_used", JSON.stringify([...used, note.id].slice(-400)));
+      if (r.id) { week.ids.push(r.id); week.titles[r.id] = r.title; week.notes[r.id] = note.title; week.tpl = {...(week.tpl || {}), [r.id]: t}; done.push(r.title); } else left.push(t);
+    } catch { left.push(t); } }
+  week.redo = left; await srvSetting(env, "max_srv_social_week", JSON.stringify(week));
+  return done.length ? "new post(s): " + done.join(", ") : "redo waiting";
+}
 async function socialCron(env, when) {
   if (!env.MAX_MEMORY || !socialCfg(env)) return "not set up";
   const d = new Date(when || Date.now()), today = d.toISOString().slice(0, 10), h = d.getUTCHours(), out = [];
@@ -4567,6 +4579,7 @@ async function socialCron(env, when) {
   const due = [8, 10, 12].includes(h) && (!week || (d.getUTCDay() === 6 && (week.date !== today || (week.ids.length < SOCIAL_TEMPLATES.length && (week.tries || 0) < 3))));
   if (due) { const w = await socialPrepare(env, when); out.push("prepared " + w.ids.length); }
   out.push(await socialFollow(env).catch(e => "follow failed: " + e.message));
+  out.push(await socialRedo(env).catch(e => "redo failed: " + e.message));
   return out.join(", ");
 }
 // Called by the hourly cron (:45). Sunday mornings Manila: one agent per hour. Daily: notes fact-check. Saturday: trading ideas.
@@ -6515,7 +6528,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -6947,6 +6960,31 @@ export default {
     }
     if (url.pathname === "/api/depts" && request.method === "GET") {
       try { return json(await deptStatus(env), 200, origin, env); } catch (e) { return json({error: "Departments check failed: " + String(e.message || e).slice(0, 120)}, 500, origin, env); }
+    }
+    // All about sea (8 Dec 2026, Mark): the next posts as Facebook will show them, with Approve / Reject in Max's app
+    if (url.pathname === "/api/social/queue" && request.method === "GET") {
+      try { if (!socialCfg(env)) return json({error: "Max-Social is not set up"}, 503, origin, env);
+        const l = await socialApi(env, "/api/posts"), all = Array.isArray(l.j?.posts) ? l.j.posts : [], wait = all.filter(p => ["pending", "held", "verifying"].includes(p.status)).slice(0, 6);
+        const full = []; for (const p of wait) { const d = await socialApi(env, "/api/posts/" + p.id).catch(() => null); if (d?.status === 200 && d.j) full.push(d.j); }
+        const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");
+        return json({posts: full, scheduled: all.filter(p => p.status === "scheduled").slice(0, 8).map(p => ({id: p.id, title: p.title, slot_utc: p.slot_utc || null})), redo: week?.redo || [], notes: week?.notes || {}}, 200, origin, env);
+      } catch (e) { return json({error: "Max-Social could not be read: " + String(e.message || e).slice(0, 120)}, 502, origin, env); }
+    }
+    if (url.pathname === "/api/social/approve" && request.method === "POST") {
+      try { const id = Number(url.searchParams.get("id")), c = socialCfg(env); if (!c || !(id > 0)) return json({error: "bad request"}, 400, origin, env);
+        const fd = await request.formData(), r = await fetch(c.u + "/api/posts/" + id + "/approve", {method: "POST", headers: {Authorization: "Bearer " + c.t}, body: fd, signal: AbortSignal.timeout(30000)});
+        const j = await r.json().catch(() => ({})); await logAct(env, {dept: "advertising", kind: "facebook posts", text: (j.ok ? "Approved by Mark: post #" : "Approve failed: post #") + id, detail: j.error || j.scheduled_utc || ""}).catch(() => {});
+        return json(j, r.ok ? 200 : r.status, origin, env); } catch (e) { return json({error: String(e.message || e).slice(0, 120)}, 500, origin, env); }
+    }
+    if (url.pathname === "/api/social/reject" && request.method === "POST") {
+      try { const id = Number(url.searchParams.get("id")); if (!socialCfg(env) || !(id > 0)) return json({error: "bad request"}, 400, origin, env);
+        const d = await socialApi(env, "/api/posts/" + id), tpl = d.j?.content?.template || d.j?.template || "keyfacts";
+        await socialApi(env, "/api/posts/" + id + "/skip", {});
+        const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null") || {date: pD(Date.now()), ids: [], titles: {}, notes: {}, skipped: [], logged: []};
+        week.redo = [...(week.redo || []), tpl]; await srvSetting(env, "max_srv_social_week", JSON.stringify(week));
+        await logAct(env, {dept: "advertising", kind: "facebook posts", text: "Rejected by Mark: post #" + id + " — Max writes another " + tpl + " post"}).catch(() => {});
+        const r = await socialRedo(env).catch(e => "redo failed: " + e.message);
+        return json({ok: true, redo: r}, 200, origin, env); } catch (e) { return json({error: String(e.message || e).slice(0, 120)}, 500, origin, env); }
     }
     if (url.pathname === "/api/depts/run" && request.method === "POST") {
       try { return json({result: await genoDaily(env)}, 200, origin, env); } catch (e) { return json({error: String(e.message || e).slice(0, 120)}, 500, origin, env); }
