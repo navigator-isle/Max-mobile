@@ -298,7 +298,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-08a";
+const WORKER_VERSION = "max-worker-2026-12-08b";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -5820,7 +5820,7 @@ async function investGuide(env) {
 // Pretend money only — Max never moves real money. Examples, not licensed advice.
 const VBOOK = {
   mp2: {name: "SSS / MP2 / MP1 (best of them)", rule: "Put ₱100,000 in MP2 (tax-free, 5-year term). Dividends are declared once a year (Max uses the last declared rate as the estimate) and added to the balance each 31 Dec (compounded option). Early withdrawal = only half the dividends, so Max never switches."},
-  hysa: {name: "High-yield savings", rule: "Keep ₱100,000 in the best savings account that pays its full rate on ₱100,000 (no group/spend conditions, no cap below ₱100,000). Interest is counted daily, paid monthly, 20% tax withheld. Move only if another bank pays at least 0.25% more for 14 days in a row (₱25 transfer fee counted)."},
+  hysa: {name: "High-yield savings", rule: "Keep ₱100,000 in the best savings account that pays its full rate on ₱100,000 (no group/spend conditions, no cap below ₱100,000). Interest is counted daily, paid monthly, 20% tax withheld. Checked once a month: move to the best savings account if it pays at least 0.4% more a year (more than the ₱25 transfer fee within the month)."},
   bonds: {name: "Government bonds (RTB / T-bills)", rule: "Buy the best government bond open to retail buyers today (an open RTB, else 1-year T-bills). Interest after 20% tax. Held to maturity — selling early can lose money when rates rise; at maturity the money goes into the best open bond then."},
   deposits: {name: "Traditional bank (best)", rule: "Lock ₱100,000 in the best time deposit that accepts ₱100,000 for its term. Interest after 20% tax at maturity. No early break (banks cut the rate); at maturity the money goes into the best time deposit then."},
   funds: {name: "Mutual funds / UITF (best)", rule: "Put ₱100,000 in the fund with the best last-12-month return after its yearly fee. A fund has no fixed rate: Max counts the last 12 months' return as the estimate, day by day, and marks it as an estimate — a real fund can also go down. Max keeps it in the same fund (switching funds has costs)."}};
@@ -5902,18 +5902,18 @@ async function investStep(env, today) {
     }
     if (B.hist.length > 800) B.hist.splice(0, B.hist.length - 800);
     B.last = today;
-    // savings only: move when another bank pays clearly more for two weeks
-    if (key === "hysa" && best && best.name !== B.product.name) {
+    // savings only (8 Dec 2026, Mark): re-check once a month and move to the best rate if it pays clearly more
+    if (key === "hysa" && best && best.name !== B.product.name && monthKey(today) !== (B.checkMonth || "")) {
       const cur = (g.cats.find(c => c.key === "savings")?.items || []).find(i => i.name === B.product.name), curNet = (cur ? +cur.rateNum : B.product.rateNum) * 0.8;
       if (cur && +cur.rateNum !== B.product.rateNum) { J({book: key, kind: "RATE", d: today, text: `${B.product.name} changed its rate: ${B.product.rateNum}% → ${cur.rateNum}%`}); B.product.rateNum = +cur.rateNum; B.product.rateText = cur.rate; }
-      if (best.net - curNet >= 0.2) {             // 0.25% before tax ≈ 0.2% after
-        B.better = B.better && B.better.name === best.name ? B.better : {name: best.name, since: today};
-        if (pAdd(B.better.since, 14) <= today) {
+      B.checkMonth = monthKey(today);
+      if (best.net - curNet >= 0.3) {             // 0.375% before tax ≈ 0.3% after: more than the ₱25 transfer fee within one month on ₱100,000
+        {
           const fee = 25; B.principal += B.accrued - fee; B.credited += B.accrued; B.accrued = 0; B.fees += fee;
-          J({book: key, kind: "SWITCH", d: today, text: `Moved ${peso(B.principal)} from ${B.product.name} (${B.product.rateNum}%) to ${best.name} (${best.rate}) — ₱${fee} transfer fee`, why: `${best.name} has paid at least 0.25% more for 14 days. ${cfg.rule}`, copy: `Open ${best.name}, then move your savings there by InstaPay (about ₱25).`});
-          open(best, "Switch (see above)"); B.better = null;
+          J({book: key, kind: "SWITCH", d: today, text: `Moved ${peso(B.principal)} from ${B.product.name} (${B.product.rateNum}%) to ${best.name} (${best.rate}) — ₱${fee} transfer fee`, why: `Monthly check: ${best.name} pays ${(+best.rateNum).toFixed(2)}% vs ${B.product.rateNum}% — more than the ₱25 fee within a month. ${cfg.rule}`, copy: `Open ${best.name}, then move your savings there by InstaPay (about ₱25).`});
+          open(best, "Switch (see above)"); B.better = null; B.checkMonth = monthKey(today);
         }
-      } else B.better = null;
+      }
     }
     out.push(`${key}: ${peso(B.principal + B.accrued)}`);
   }

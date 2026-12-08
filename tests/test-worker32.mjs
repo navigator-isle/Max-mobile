@@ -45,4 +45,16 @@ ok(p("hysa").credit && p("hysa").creditText && p("deposits").creditText, "the ap
   const coupons = v2.journal.filter(e => e.book === "bonds" && /coupon|paid out after tax/.test(e.text));
   ok(/RTB/.test(q("bonds").product.name) && coupons.length >= 3 && Math.abs(coupons.reduce((a, e) => a + e.php, 0) - 4800) <= 10 && q("bonds").paidOut > 4700 && q("bonds").paidOut < 4900 && Math.abs(q("bonds").php - (100000 + 100000 * 0.06 * 0.8)) < 25, "RTB: 4 coupons in a year (on a 29th–31st a short month merges two into one line, same money), paid out (₱1,200 each after tax), not compounded", JSON.stringify([coupons.length, q("bonds").paidOut, q("bonds").php]));
 }
+{ // 8 Dec 2026 (Mark): savings are re-checked once a month and moved to the best rate (no 14-day wait)
+  await T.srvSetting(env, "max_invest_paper", "null");
+  const g3 = JSON.parse(JSON.stringify(T.GUIDE_SEED)), sav = g3.cats.find(c => c.key === "savings");
+  sav.items = [{name: "UNO #UNOready", rate: "3.50%", rateNum: 3.5, tax: "20%", withdraw: "any day", conditions: ""}];
+  await T.srvSetting(env, "max_invest_guide", JSON.stringify(g3)); const d0 = iso(Date.now() - 3 * DAY); await T.investStep(env, d0);
+  sav.items.push({name: "Salmon Save", rate: "4.00%", rateNum: 4, tax: "20%", withdraw: "any day", conditions: "up to ₱1,000,000"}); await T.srvSetting(env, "max_invest_guide", JSON.stringify(g3));
+  await T.investStep(env, iso(Date.now() - 2 * DAY)); let v3 = await T.investView(env);
+  ok(v3.parts.find(x => x.key === "hysa").product.name === "Salmon Save" && v3.journal.some(e => e.kind === "SWITCH" && /Monthly check: Salmon Save pays 4\.00% vs 3\.5%/.test(e.why || "")), "monthly check: UNO 3.50% → Salmon Save 4.00% at once (₱25 fee), no 14-day wait", JSON.stringify(v3.journal.slice(0, 3)));
+  sav.items.push({name: "Better Bank", rate: "5.00%", rateNum: 5, tax: "20%", withdraw: "any day", conditions: ""}); await T.srvSetting(env, "max_invest_guide", JSON.stringify(g3));
+  await T.investStep(env, iso(Date.now() - DAY)); v3 = await T.investView(env); const sameMonth = iso(Date.now() - DAY).slice(0, 7) === iso(Date.now() - 2 * DAY).slice(0, 7);
+  ok(!sameMonth || v3.parts.find(x => x.key === "hysa").product.name === "Salmon Save", "…and then stays until next month's check (no moving back and forth)");
+}
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
