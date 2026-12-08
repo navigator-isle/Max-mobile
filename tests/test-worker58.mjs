@@ -38,4 +38,8 @@ out = await T.socialCron(env, Date.parse("2026-12-12T08:45:00Z")); ok(/prepared 
 { const wk0 = JSON.parse(await T.srvSetting(env, "max_srv_social_week")); wk0.redo = ["checklist"]; await T.srvSetting(env, "max_srv_social_week", JSON.stringify(wk0));
   const n0 = posted.length, r = await T.socialRedo(env), wk1 = JSON.parse(await T.srvSetting(env, "max_srv_social_week"));
   ok(/new post/.test(r) && posted.length === n0 + 1 && posted[posted.length - 1].b.template === "checklist" && !wk1.redo.length, "rejected post: a new checklist post is written and sent", r); }
+// 8 Dec 2026: Cloudflare blocks Worker → workers.dev of the same account (404) → Max uses the Service binding MAXSOCIAL when it exists
+{ const seen = []; const env2 = { ...env, MAXSOCIAL_URL: "https://max-social.mjgaly-mg.workers.dev/review", MAXSOCIAL: { fetch: async (u, o) => { seen.push([String(u), o.headers.Authorization]); return new Response(JSON.stringify({ posts: [] })); } } };
+  const r = await T.socialApi(env2, "/api/posts");
+  ok(r.status === 200 && seen[0][0] === "https://max-social/api/posts" && seen[0][1] === "Bearer tok", "with the binding, calls go through it (not the blocked workers.dev address), with the password", JSON.stringify(seen)); }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

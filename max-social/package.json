@@ -1,0 +1,22 @@
+{
+  "name": "max-social",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@expo-google-fonts/inter": "^0.4.2",
+    "@resvg/resvg-wasm": "^2.6.2",
+    "opentype.js": "^2.0.0",
+    "wrangler": "^4.170.0"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@resvg/resvg-js": "^2.6.2"
+  }
+}

@@ -132,6 +132,8 @@ const LESSONS = [
     title: "SeaLex took a date from the description instead of the page date", cause: "When reading an IMO page, SeaLex used the first date anywhere in the page. The description in the page head can quote another date (like an entry-into-force date), so an update could show 1 Jan 2028 instead of the day it was published (found by the Library Checker test, 3 Dec 2026).", fix: "SeaLex now skips the page head and meta tags and reads the date from the page body only.", you: "", prevent: "When reading a date from a web page, never take it from the head or meta description; use the published date in the body."},
   {id: "dept-wrong-field", kind: "code", match: /0 rate lists|0 of 5 opened/i,
     title: "Finance showed 0 rate lists and 0 of 5 investments opened", cause: "The department check read the saved rate list alone (empty until the first refresh) instead of the merged list, and counted opened investments from a field the investment view does not return (found by Mark, 6 Dec 2026).", fix: "Read the merged list (investGuide) and count opened investments from parts[].product.", you: "", prevent: "When a window shows a number, read it from the same function the detail screen uses."},
+  {id: "social-404-binding", kind: "code", match: /max-social.*404|answered 404/i,
+    title: "Max could not reach Max-Social (404)", cause: "Cloudflare does not let one Worker call another Worker of the same account by its workers.dev address — the call ends in a 404, so Max saw no posts (found by Mark, 8 Dec 2026).", fix: "Max now calls Max-Social through a Service binding named MAXSOCIAL when it exists, and the error says how to add it.", you: "Cloudflare › max-ai-backend › Settings › Bindings › Add › Service binding: variable name MAXSOCIAL, service max-social.", prevent: "Worker-to-Worker calls in the same account always go through a Service binding."},
   {id: "social-no-drafts", kind: "code", match: /facebook|max-social|all about sea/i,
     title: "The Facebook page got no new posts", cause: "The part that drafts posts and sends them to Max-Social (built 2 Dec 2026) was never merged into this Max — Max only read the queue, so after the first test posts nothing new was created (found by Mark, 8 Dec 2026).", fix: "Max now drafts 3 posts (key facts, checklist, timeline) from Mark's IMO/ILO notes on Saturday at 4, 6 or 8 pm Manila and sends them to Max-Social; held posts get their cause saved; the All about sea window shows how many wait for approval.", you: "Approve the posts on the review page — nothing is posted without your OK.", prevent: "When a feature spans two systems, check both ends are live: something must CREATE the items, not only read them."},
   {id: "risk-binance-refused", kind: "data", match: /Binance 4\d\d|no price source/i,
@@ -302,7 +304,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-08l";
+const WORKER_VERSION = "max-worker-2026-12-08m";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3472,7 +3474,7 @@ const MARK_TODO_DONE = [[/MAXSOCIAL_URL and MAXSOCIAL_TOKEN/, e => e.MAXSOCIAL_U
 async function markTodosTick(env) {
   const db = env.MAX_MEMORY, notes = await listNotes(db), n = notes.find(x => !x.deleted && x.title === "To-do list" && /^To-?do/i.test(x.category || ""));
   if (!n) return "no list";
-  let socialOk = false; if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) { try { const r = await fetch(String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/api/status", {headers: {Authorization: "Bearer " + env.MAXSOCIAL_TOKEN}, signal: AbortSignal.timeout(10000)}); socialOk = r.ok; } catch {} }
+  let socialOk = false; if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) { try { const r = await socialFetch(env, "/api/status"); socialOk = r.ok; } catch {} }
   const e = {...env, __socialOk: socialOk}; let body = String(n.body || ""), done = 0;
   body = body.replace(/<p>☐ ([^<]*)<\/p>/g, (m, t) => { const hit = MARK_TODO_DONE.find(([re]) => re.test(t)); if (hit && hit[1](e)) { done++; return `<p>☑ ${t}</p>`; } return m; });
   if (done) await db.prepare("UPDATE max_notes SET body = ?, updated_at = ? WHERE id = ?").bind(body, Date.now(), n.id).run();
@@ -3502,9 +3504,8 @@ async function advDaily(env, now = Date.now()) {
   const S = await setting(env, "adv_state", {}), out = [];
   // 1) Max-Social: queue, held posts, posts that should have gone out
   if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) {
-    try { const base = String(env.MAXSOCIAL_URL).replace(/\/+$/, ""), h = {Authorization: "Bearer " + env.MAXSOCIAL_TOKEN};
-      const st = await (await fetch(base + "/api/status", {headers: h, signal: AbortSignal.timeout(12000)})).json();
-      const ps = await (await fetch(base + "/api/posts", {headers: h, signal: AbortSignal.timeout(12000)})).json();
+    try { const st = await (await socialFetch(env, "/api/status")).json();
+      const ps = await (await socialFetch(env, "/api/posts")).json();
       const posts = Array.isArray(ps?.posts) ? ps.posts : [];
       S.social = {at: now, problems: st?.problems || [], warnings: st?.warnings || [], counts: st?.counts || {}, next: (st?.next_posts || []).map(p => ({title: p.title, when: p.when_utc})),
         titles: posts.map(p => String(p.title || "")).slice(0, 100), late: posts.filter(p => p.status === "scheduled" && p.scheduled_at && Date.parse(p.scheduled_at) < now - 3600e3 && !p.fb_post_id).map(p => p.title)};
@@ -3877,7 +3878,7 @@ const DEPT_BUILD = {
   async advertising(env, ctx) {
     const A = ctx.adv || {}, so = A.social, now = ctx.now, notes = ctx.notes || [];
     let live = null, why = "";
-    if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) { try { const r = await fetch(String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/api/status", {headers: {Authorization: "Bearer " + env.MAXSOCIAL_TOKEN}, signal: AbortSignal.timeout(10000)}); live = r.ok ? await r.json() : null; if (!r.ok) why = "answered " + r.status; } catch (e) { why = String(e.message || e).slice(0, 60); } }
+    if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) { try { const r = await socialFetch(env, "/api/status"); live = r.ok ? await r.json() : null; if (!r.ok) why = r.status === 404 && !env.MAXSOCIAL ? "answered 404 — Cloudflare blocks one of your Workers calling another by its workers.dev address. Fix: Cloudflare › max-ai-backend › Settings › Bindings › Add › Service binding: name MAXSOCIAL, service max-social" : r.status === 401 ? "refused the password — set MAXSOCIAL_TOKEN in Max to the same text as ADMIN_TOKEN in max-social" : "answered " + r.status; } catch (e) { why = String(e.message || e).slice(0, 60); } }
     else why = "add MAXSOCIAL_URL and MAXSOCIAL_TOKEN to Max's server";
     const probs = Array.isArray(live?.problems) ? live.problems : [], counts = live?.counts || so?.counts || {};
     const next7 = (live?.next_posts || so?.next || []).filter(p => Date.parse(p.when_utc || p.when) - now < 7 * 864e5).length, slots = Math.max(0, 3 - next7);
@@ -4486,10 +4487,17 @@ async function runAgentReport(env, id, opts = {}) {
 // No email (Mark: email off for now) — the "All about sea" window shows the posts waiting for approval.
 const SOCIAL_TEMPLATES = ["keyfacts", "checklist", "timeline"];
 const SOCIAL_PRIMARY = "imo.org, ilo.org, treaties.un.org or legal.un.org";
-function socialCfg(env) { const u = String(env.MAXSOCIAL_URL || "").trim().replace(/\/+$/, ""), t = String(env.MAXSOCIAL_TOKEN || "").trim(); return /^https:\/\/[^/\s]+$/.test(u) && t ? {u, t} : null; }
+function socialCfg(env) { const u = String(env.MAXSOCIAL_URL || "").trim().replace(/\/+$/, "").replace(/\/review$/, ""), t = String(env.MAXSOCIAL_TOKEN || "").trim(); return t && (env.MAXSOCIAL?.fetch || /^https:\/\/[^/\s]+$/.test(u)) ? {u: u || "https://max-social", t} : null; }
+// 8 Dec 2026: Max showed "Max-Social reachable — answered 404". Cloudflare does not let one Worker fetch another Worker of the same account by its
+// workers.dev address; a Service binding (MAXSOCIAL → max-social) is the supported way. Max uses the binding when it exists, else the address.
+function socialFetch(env, path, init = {}) {
+  const o = {...init, headers: {...(init.headers || {}), Authorization: "Bearer " + String(env.MAXSOCIAL_TOKEN || "").trim()}, signal: init.signal || AbortSignal.timeout(20000)};
+  if (env.MAXSOCIAL && typeof env.MAXSOCIAL.fetch === "function") return env.MAXSOCIAL.fetch("https://max-social" + path, o);
+  return fetch(String(env.MAXSOCIAL_URL || "").trim().replace(/\/+$/, "").replace(/\/review$/, "") + path, o);
+}
 async function socialApi(env, path, body) {
   const c = socialCfg(env); if (!c) throw new Error("Max-Social is not set up (MAXSOCIAL_URL / MAXSOCIAL_TOKEN)");
-  const r = await fetch(c.u + path, {method: body === undefined ? "GET" : "POST", headers: {Authorization: "Bearer " + c.t, Accept: "application/json", ...(body === undefined ? {} : {"Content-Type": "application/json"})}, ...(body === undefined ? {} : {body: JSON.stringify(body)}), signal: AbortSignal.timeout(20000)});
+  const r = await socialFetch(env, path, {method: body === undefined ? "GET" : "POST", headers: {Accept: "application/json", ...(body === undefined ? {} : {"Content-Type": "application/json"})}, ...(body === undefined ? {} : {body: JSON.stringify(body)})});
   let j = null; try { j = await r.json(); } catch {} return {status: r.status, j};
 }
 function socialPlain(html) { return String(html || "").replace(/<\/(p|li|ul|ol|h\d|tr)>/gi, "\n").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim(); }
@@ -6528,7 +6536,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -6964,7 +6972,8 @@ export default {
     // All about sea (8 Dec 2026, Mark): the next posts as Facebook will show them, with Approve / Reject in Max's app
     if (url.pathname === "/api/social/queue" && request.method === "GET") {
       try { if (!socialCfg(env)) return json({error: "Max-Social is not set up"}, 503, origin, env);
-        const l = await socialApi(env, "/api/posts"), all = Array.isArray(l.j?.posts) ? l.j.posts : [], wait = all.filter(p => ["pending", "held", "verifying"].includes(p.status)).slice(0, 6);
+        const l = await socialApi(env, "/api/posts"); if (l.status !== 200) return json({error: l.status === 404 ? "Max-Social answered 404 — add the Service binding MAXSOCIAL (Cloudflare › max-ai-backend › Settings › Bindings › Add › Service binding › max-social)" : "Max-Social answered " + l.status}, 502, origin, env);
+        const all = Array.isArray(l.j?.posts) ? l.j.posts : [], wait = all.filter(p => ["pending", "held", "verifying"].includes(p.status)).slice(0, 6);
         const full = []; for (const p of wait) { const d = await socialApi(env, "/api/posts/" + p.id).catch(() => null); if (d?.status === 200 && d.j) full.push(d.j); }
         const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");
         return json({posts: full, scheduled: all.filter(p => p.status === "scheduled").slice(0, 8).map(p => ({id: p.id, title: p.title, slot_utc: p.slot_utc || null})), redo: week?.redo || [], notes: week?.notes || {}}, 200, origin, env);
@@ -6972,7 +6981,7 @@ export default {
     }
     if (url.pathname === "/api/social/approve" && request.method === "POST") {
       try { const id = Number(url.searchParams.get("id")), c = socialCfg(env); if (!c || !(id > 0)) return json({error: "bad request"}, 400, origin, env);
-        const fd = await request.formData(), r = await fetch(c.u + "/api/posts/" + id + "/approve", {method: "POST", headers: {Authorization: "Bearer " + c.t}, body: fd, signal: AbortSignal.timeout(30000)});
+        const fd = await request.formData(), r = await socialFetch(env, "/api/posts/" + id + "/approve", {method: "POST", body: fd, signal: AbortSignal.timeout(30000)});
         const j = await r.json().catch(() => ({})); await logAct(env, {dept: "advertising", kind: "facebook posts", text: (j.ok ? "Approved by Mark: post #" : "Approve failed: post #") + id, detail: j.error || j.scheduled_utc || ""}).catch(() => {});
         return json(j, r.ok ? 200 : r.status, origin, env); } catch (e) { return json({error: String(e.message || e).slice(0, 120)}, 500, origin, env); }
     }

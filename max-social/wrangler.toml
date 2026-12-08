@@ -1,0 +1,22 @@
+name = "max-social"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "max-social"
+database_id = "PASTE_DATABASE_ID_HERE"
+
+[triggers]
+crons = ["*/3 * * * *"]
+
+[vars]
+FB_PAGE_ID = "868186559708635"
+FB_API_VERSION = "v21.0"
+POST_HOUR_PH = "20"
+PRIMARY_DOMAINS = "imo.org,ilo.org,treaties.un.org,legal.un.org"

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Max-Social review</title>
+<style>
+@font-face{font-family:Inter;font-weight:400;src:url(/fonts/Inter_400Regular.ttf)}
+@font-face{font-family:Inter;font-weight:500;src:url(/fonts/Inter_500Medium.ttf)}
+body{font-family:Inter,system-ui,sans-serif;background:#0B2A4A;color:#fff;margin:0;padding:12px;max-width:520px;margin:auto}
+h1{font-size:18px;color:#5DCAA5} button{font:inherit;padding:12px 14px;border-radius:10px;border:0;margin:4px 4px 4px 0}
+.go{background:#5DCAA5;color:#0B2A4A}.warn{background:#EF9F27;color:#0B2A4A}.no{background:#33506e;color:#fff}
+.card{background:#12385f;border-radius:12px;padding:10px;margin:8px 0}.bad{color:#EF9F27}.ok{color:#5DCAA5}
+textarea,input{width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:0}textarea{min-height:110px}
+canvas{width:100%;border-radius:8px;display:block} small{opacity:.8} a{color:#5DCAA5;word-break:break-all}
+</style></head><body>
+<h1>All About Sea: review</h1>
+<div id="login" class="card" hidden>Admin token<input id="tok" type="password"><button class="go" onclick="saveTok()">Save</button></div>
+<div id="list"></div><div id="view"></div>
+<script type="module">
+import { buildLayout, drawCanvas, W } from '/layout.js';
+const $ = (id) => document.getElementById(id);
+let tok = localStorage.getItem('ms_token') || '';
+window.saveTok = () => { tok = $('tok').value.trim(); localStorage.setItem('ms_token', tok); load(); };
+const api = async (p, o = {}) => { const r = await fetch(p, { ...o, headers: { authorization: 'Bearer ' + tok, ...(o.headers || {}) } }); const j = await r.json().catch(() => ({})); if (r.status === 401) { $('login').hidden = false; throw new Error('Enter the admin token'); } return { ok: r.ok, status: r.status, j }; };
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mctx = document.createElement('canvas').getContext('2d');
+const measure = (t, size, w) => { mctx.font = `${w} ${size}px Inter`; return mctx.measureText(t).width * 1.01; };
+
+async function load() {
+  $('view').innerHTML = '';
+  try {
+    const { j } = await api('/api/posts');
+    $('login').hidden = true;
+    const todo = j.posts.filter((p) => ['pending', 'held', 'verifying'].includes(p.status));
+    $('list').innerHTML = '<div class="card"><b>Waiting</b>' + (todo.length ? todo.map((p) => `<div><button class="no" onclick="openPost(${p.id})">#${p.id} ${esc(p.title)} <small>${p.status}</small></button></div>`).join('') : '<br><small>Nothing waiting.</small>') + '</div>' +
+      '<div class="card"><b>Recent</b><br><small>' + j.posts.filter((p) => !todo.includes(p)).slice(0, 12).map((p) => `#${p.id} ${esc(p.title)} - ${p.status}${p.slot_utc ? ' (' + new Date(p.slot_utc * 1000).toLocaleString() + ')' : ''}`).join('<br>') + '</small></div>';
+  } catch (e) { $('list').textContent = e.message; }
+}
+window.openPost = async (id) => {
+  const { j: p } = await api('/api/posts/' + id);
+  await Promise.all([document.fonts.load('400 16px Inter'), document.fonts.load('500 16px Inter')]);
+  const lay = buildLayout(p.content, measure);
+  const scale = 1080 / W, cv = document.createElement('canvas');
+  cv.width = 1080; cv.height = Math.round(lay.height * scale);
+  drawCanvas(lay, cv.getContext('2d'), scale, Path2D);
+  const bySrc = p.checks.map((k) => `<div class="${k.state === 'ok' ? 'ok' : 'bad'}">fact ${k.fact_idx + 1} ${k.state === 'ok' ? 'OK' : 'FAILED'}${k.primary_src ? ' (primary)' : ''}: <a href="${esc(k.url)}" target="_blank" rel="noopener">${esc(k.host)}</a> <small>${esc(k.note)}</small></div>`).join('');
+  const facts = p.content.facts.map((f, i) => `<div><small>Fact ${i + 1}: ${esc(f.text)}</small></div>`).join('');
+  const reasons = p.hold_reasons.map((r) => `<div class="bad">${esc(r)}</div>`).join('');
+  const errs = lay.errors.map((r) => `<div class="bad">${esc(r)}</div>`).join('');
+  const v = $('view'); v.innerHTML = `<div class="card"><b>#${p.id} ${esc(p.title)}</b> <small>${p.status}</small></div><div id="cvw"></div>
+    <div class="card"><b>Caption</b><textarea id="cap">${esc(p.caption)}</textarea></div>
+    <div class="card"><b>Sources</b>${facts}${bySrc}${reasons}${errs}</div>
+    <div class="card"><b>Test mode</b><br><small>Minutes from now (blank = normal slot, min 11)</small><input id="test" inputmode="numeric"></div><div id="msg"></div>`;
+  $('cvw').appendChild(cv);
+  const disabled = p.status === 'verifying' || lay.errors.length;
+  const btn = (cls, label, fn, dis) => { const b = document.createElement('button'); b.className = cls; b.textContent = label; b.disabled = !!dis; b.onclick = fn; v.appendChild(b); };
+  const send = async (override) => {
+    $('msg').textContent = 'Sending...';
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+    const fd = new FormData(); fd.set('image', blob, 'post.png'); fd.set('caption', $('cap').value); if (override) fd.set('override', 'true'); if ($('test').value) fd.set('test_in_minutes', $('test').value);
+    const { j } = await api(`/api/posts/${id}/approve`, { method: 'POST', body: fd });
+    $('msg').innerHTML = j.ok ? `<span class="ok">Scheduled for ${new Date(j.scheduled_utc).toLocaleString()}</span>` : `<span class="bad">${esc(j.error)}</span>`;
+    if (j.ok) setTimeout(load, 2500);
+  };
+  if (p.status === 'pending') btn('go', 'Approve', () => send(false), disabled);
+  if (p.status === 'held') btn('warn', 'Approve anyway', () => { if (confirm('Sources failed to confirm. Approve anyway?')) send(true); }, disabled);
+  btn('no', 'Skip', async () => { await api(`/api/posts/${id}/skip`, { method: 'POST' }); load(); });
+  btn('no', 'Back', load);
+};
+load();
+</script></body></html>
