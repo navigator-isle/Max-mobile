@@ -132,6 +132,8 @@ const LESSONS = [
     title: "SeaLex took a date from the description instead of the page date", cause: "When reading an IMO page, SeaLex used the first date anywhere in the page. The description in the page head can quote another date (like an entry-into-force date), so an update could show 1 Jan 2028 instead of the day it was published (found by the Library Checker test, 3 Dec 2026).", fix: "SeaLex now skips the page head and meta tags and reads the date from the page body only.", you: "", prevent: "When reading a date from a web page, never take it from the head or meta description; use the published date in the body."},
   {id: "dept-wrong-field", kind: "code", match: /0 rate lists|0 of 5 opened/i,
     title: "Finance showed 0 rate lists and 0 of 5 investments opened", cause: "The department check read the saved rate list alone (empty until the first refresh) instead of the merged list, and counted opened investments from a field the investment view does not return (found by Mark, 6 Dec 2026).", fix: "Read the merged list (investGuide) and count opened investments from parts[].product.", you: "", prevent: "When a window shows a number, read it from the same function the detail screen uses."},
+  {id: "social-no-drafts", kind: "code", match: /facebook|max-social|all about sea/i,
+    title: "The Facebook page got no new posts", cause: "The part that drafts posts and sends them to Max-Social (built 2 Dec 2026) was never merged into this Max — Max only read the queue, so after the first test posts nothing new was created (found by Mark, 8 Dec 2026).", fix: "Max now drafts 3 posts (key facts, checklist, timeline) from Mark's IMO/ILO notes on Saturday at 4, 6 or 8 pm Manila and sends them to Max-Social; held posts get their cause saved; the All about sea window shows how many wait for approval.", you: "Approve the posts on the review page — nothing is posted without your OK.", prevent: "When a feature spans two systems, check both ends are live: something must CREATE the items, not only read them."},
   {id: "risk-binance-refused", kind: "data", match: /Binance 4\d\d|no price source/i,
     title: "Risk trade crypto and gold books got no prices", cause: "The risk books read prices only from Binance, which refuses Max's server (seen since 10 Nov 2026). The books stayed in cash and Hold Bitcoin never bought; the Risk trade total showed ₱900k of ₱1M (found by Mark, 8 Dec 2026).", fix: "Prices now come from Binance, then MEXC, then CryptoCompare; a source that fails is skipped for the rest of the run.", you: "", prevent: "Every price fetch needs at least one backup source, and a book that cannot get prices must show the error instead of sitting quietly in cash."},
   {id: "rates-stuck-gemini", kind: "data", match: /rates — \d+ days old|funds: .*quota|dividends: /i,
@@ -300,7 +302,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-08j";
+const WORKER_VERSION = "max-worker-2026-12-08k";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3886,7 +3888,10 @@ const DEPT_BUILD = {
       dc("3 posts planned for the next 7 days", slots === 0, next7 + " planned", {soft: true})];
     if (env.FB_PAGE_ID && env.FB_PAGE_TOKEN) checks.push(dc("Facebook page token works", !A.pageErr, A.pageErr || "yes"));
     const waitC = (A.comments || []).filter(c => !c.done && (c.question || c.spam));
+    const SW = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");   // 8 Dec 2026: Max drafts the posts now
+    if (env.MAXSOCIAL_URL) checks.push(dc("Max drafts this week's posts", !!SW && SW.ids?.length >= 3, SW ? `${SW.ids?.length || 0} of 3 sent on ${SW.date}` + (SW.skipped?.length ? " — not possible: " + SW.skipped.join("; ").slice(0, 160) : "") : "first batch at the next 4, 6 or 8 pm (Manila)", {soft: true}));
     const info = [
+      SW ? `Max's drafts: ${SW.ids?.length || 0} post(s) sent to the review page on ${SW.date}` + (Object.values(SW.titles || {}).length ? " — " + Object.values(SW.titles).join(", ") : "") : "Max's drafts: the first 3 posts are written at the next 4, 6 or 8 pm (Manila), then every Saturday",
       (counts.pending ? counts.pending + " post(s) wait for your approval on the review page" : "No posts waiting for approval"), slots ? `Post calendar: ${slots} slot(s) free this week — ideas from Library › Research: ${ideas.slice(0, 4).join(", ") || "none yet"}` : "Post calendar: this week is full (3 posts)",
       A.page ? `Last 25 posts: ${A.page.likes} reactions, ${A.page.comments} comments, ${A.page.shares} shares` : (env.FB_PAGE_ID ? "Facebook numbers: first read tomorrow morning" : "Facebook numbers: add FB_PAGE_ID and FB_PAGE_TOKEN (page token) to Max's server"),
       A.bestTime ? "Best time to post: " + A.bestTime.map(b => b.slot + " (" + b.posts + " posts)").join(", ") : "Best time to post: learned after 6 posts",
@@ -4473,6 +4478,97 @@ async function runAgentReport(env, id, opts = {}) {
   await logAct(env, {dept: id === "security" ? "guard" : ACT_DEPTS.includes(id) ? id : "general", kind: "weekly report", text: `${AGENT[id].icon} ${AGENT[id].name} weekly report — ${rep.emailed}`, detail: (rep.status || []).slice(0, 2).join(" ").slice(0, 280), model: rep.model, ok: !/failed/.test(rep.emailed), ms: rep.ms, source: opts.source || "schedule"});
   return rep;
 }
+// ---------- Max-Social drafting (8 Dec 2026, Mark: "why is it not posting?") ----------
+// Cause: the post-drafting part built on 2 Dec was never merged into this Max, so Max only READ the Max-Social queue — nothing new was
+// ever sent, and the queue ran empty. Now: Max drafts 3 posts (key facts, checklist, timeline) from Mark's IMO/ILO notes and sends them to
+// Max-Social; Max-Social checks every fact against 2+ websites; nothing is posted until Mark approves on the review page.
+// Runs Saturday 4, 6 or 8 pm Manila (after Gemini's daily reset) until 3 posts are in; the very first batch is drafted at the next of those hours.
+// No email (Mark: email off for now) — the "All about sea" window shows the posts waiting for approval.
+const SOCIAL_TEMPLATES = ["keyfacts", "checklist", "timeline"];
+const SOCIAL_PRIMARY = "imo.org, ilo.org, treaties.un.org or legal.un.org";
+function socialCfg(env) { const u = String(env.MAXSOCIAL_URL || "").trim().replace(/\/+$/, ""), t = String(env.MAXSOCIAL_TOKEN || "").trim(); return /^https:\/\/[^/\s]+$/.test(u) && t ? {u, t} : null; }
+async function socialApi(env, path, body) {
+  const c = socialCfg(env); if (!c) throw new Error("Max-Social is not set up (MAXSOCIAL_URL / MAXSOCIAL_TOKEN)");
+  const r = await fetch(c.u + path, {method: body === undefined ? "GET" : "POST", headers: {Authorization: "Bearer " + c.t, Accept: "application/json", ...(body === undefined ? {} : {"Content-Type": "application/json"})}, ...(body === undefined ? {} : {body: JSON.stringify(body)}), signal: AbortSignal.timeout(20000)});
+  let j = null; try { j = await r.json(); } catch {} return {status: r.status, j};
+}
+function socialPlain(html) { return String(html || "").replace(/<\/(p|li|ul|ol|h\d|tr)>/gi, "\n").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim(); }
+async function socialPickNote(env, usedNow, titles) {
+  const used = new Set(JSON.parse((await srvSetting(env, "max_srv_social_used").catch(() => null)) || "[]")); for (const u of usedNow) used.add(u);
+  const notes = (await listNotes(env.MAX_MEMORY)).filter(n => !n.deleted && /maritime/i.test(n.category || "") && /imo|ilo|convention|code|solas|marpol|stcw|mlc|colreg|ism|isps/i.test((n.category || "") + " " + (n.title || "") + " " + (n.tags || []).join(" ")) && String(n.body || "").length > 500);
+  if (!notes.length) return null;
+  const fresh = n => !used.has(n.id) && !titles.some(t => t && n.title && t.toLowerCase().includes(String(n.title).toLowerCase().split(" ")[0]));
+  let pick = notes.find(fresh) || notes.find(n => !used.has(n.id));
+  if (!pick) { await srvSetting(env, "max_srv_social_used", "[]").catch(() => {}); pick = notes.find(n => !usedNow.includes(n.id)) || notes[0]; }
+  return pick;
+}
+const SOCIAL_SYSTEM = `You prepare one Facebook infographic post for the page "All About Sea" (seafarers' maritime rules). Use ONLY facts that are in the note text you are given and that are also written on public pages of IMO, ILO or the convention/code texts.
+Reply with {"post": {...}} or, if you cannot meet the rules, {"skip": "short reason"}.
+Post JSON: {"template","title","source_line","caption","data","facts"}.
+- title: max about 28 characters. source_line: "Source: IMO, <convention or code>" (or ILO...). caption: plain English, max 900 characters, ends with "Share with your crew."
+- facts: one entry per claim shown in the post: {"text": the claim, "must_appear": [exact words/numbers/dates as they are written on the source page, e.g. "23 February 2006"], "sources": [2 or more full page addresses from DIFFERENT websites; at least one from ${SOCIAL_PRIMARY}]}.
+- EVERY number and date shown in the post must be inside some must_appear string. Short lines: each text line max about 34 characters (title and big values shorter).
+- Use only facts and dates that BOTH sources are sure to show (lesson 2 Dec 2026: a STCW post was held because Wikipedia lacked "25 June 2010"; use the main adoption / entry-into-force dates).
+- Use only page addresses you are sure exist. If you are not sure of any real page address, return {"skip": "no sure source"}. Never invent a URL, a number or a date.
+Templates and data shapes:
+keyfacts: {"cols":{"a":{"label":"Adopted","value":"23 Feb 2006","sub":["ILO, Geneva"]},"b":{"label":"In force","value":"20 Aug 2013","sub":["line","line"]}},"blocks":[{"label":"Applies to","lines":["line","line"],"sub":["small line"]}],"list":{"label":"The Code: 5 Titles","items":["max 5 short items"]}}
+checklist (1 to 5 items): {"items":[{"head":"Fire drill","sub":["Every crew member, at least once","every month"]}]}  — only rules whose cited regulation states that exact frequency.
+timeline (3 to 6 items): {"items":[{"year":"1978","head":"Convention adopted","sub":"7 July 1978"}]}`;
+async function socialMakeOne(env, template, note) {
+  let feedback = "";
+  for (let i = 0; i < 3; i++) {
+    const prompt = `Template: ${template}\nNote title: ${note.title}\nNote category: ${note.category}\nNote text (Mark's verified notes):\n${socialPlain(note.body).slice(0, 6000)}` + (feedback ? `\n\nYour previous post was refused. Fix these problems and answer again:\n${feedback}` : "");
+    const r = await brainAsk(env, SOCIAL_SYSTEM, prompt, 3500); if (r.error) throw new Error(r.error);
+    const d = r.data; if (d && d.skip) return {skipped: cleanText(String(d.skip), 120)};
+    const post = d && d.post; if (!post || typeof post !== "object") { feedback = "answer was not a post object"; continue; }
+    post.template = template;
+    const a = await socialApi(env, "/api/posts", post);
+    if (a.status === 200 && a.j && (a.j.ok || a.j.id)) return {id: a.j.id, title: post.title};
+    if (a.status === 400 && a.j && Array.isArray(a.j.errors)) { feedback = a.j.errors.slice(0, 8).join("\n"); continue; }
+    throw new Error("Max-Social answered " + a.status);
+  }
+  return {skipped: "did not pass the layout/source rules after 3 tries: " + cleanText(feedback, 160)};
+}
+async function socialPrepare(env, when) {
+  const today = new Date(when || Date.now()).toISOString().slice(0, 10), prev = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");
+  const week = prev && prev.date === today ? prev : {date: today, ids: [], titles: {}, notes: {}, skipped: [], logged: [], tries: 0};
+  week.tries = (week.tries || 0) + 1; week.skipped = []; await srvSetting(env, "max_srv_social_week", JSON.stringify(week));
+  let titles = []; try { const l = await socialApi(env, "/api/posts"); titles = (l.j?.posts || []).map(p => String(p.title || "")); } catch {}
+  const usedNow = [], need = SOCIAL_TEMPLATES.filter(t => !Object.values(week.tpl || {}).includes(t));
+  for (const t of need) {
+    const note = await socialPickNote(env, usedNow, titles); if (!note) { week.skipped.push(t + ": no maritime note with IMO/ILO details"); continue; }
+    usedNow.push(note.id);
+    try { const r = await socialMakeOne(env, t, note);
+      if (r.id) { week.ids.push(r.id); week.titles[r.id] = r.title; week.notes[r.id] = note.title; week.tpl = {...(week.tpl || {}), [r.id]: t}; } else week.skipped.push(t + " (" + note.title + "): " + r.skipped);
+    } catch (e) { week.skipped.push(t + ": " + cleanText(String(e.message || e), 120)); }
+  }
+  await srvSetting(env, "max_srv_social_week", JSON.stringify(week));
+  const used = JSON.parse((await srvSetting(env, "max_srv_social_used").catch(() => null)) || "[]"); await srvSetting(env, "max_srv_social_used", JSON.stringify([...used, ...usedNow].slice(-400)));
+  await srvSetting(env, "max_srv_social_err", week.ids.length >= SOCIAL_TEMPLATES.length ? "null" : JSON.stringify({at: Date.now(), text: week.skipped.join("; ") || "not all posts prepared"}));
+  await logAct(env, {dept: "advertising", kind: "facebook posts", text: week.ids.length + " Facebook post(s) sent to the review page" + (week.skipped.length ? ", " + week.skipped.length + " not possible" : ""), detail: week.skipped.join("; ")}).catch(() => {});
+  return week;
+}
+// Held posts: cause + fix saved in Max's memory once per post (Mark's rule: when something fails, Max remembers why and how to fix it).
+async function socialFollow(env) {
+  const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null"); if (!week?.ids?.length) return "nothing";
+  let changed = false; week.logged = week.logged || [];
+  for (const id of week.ids) { if (week.logged.includes(id)) continue;
+    const r = await socialApi(env, "/api/posts/" + id).catch(() => null); if (!r || r.status !== 200 || !r.j || r.j.status !== "held") continue;
+    const why = (r.j.hold_reasons || []).map(x => cleanText(String(x), 220)).join(" | ") || "a source did not confirm a fact";
+    week.logged.push(id); changed = true; week.held = {...(week.held || {}), [id]: why};
+    await addMemory(env.MAX_MEMORY, `Max-Social held the Facebook post "${r.j.title}" (from the note "${week.notes?.[id] || "?"}"). Cause: ${why}. Fix: compare that fact with the IMO/ILO page; if the note is wrong, correct the note; if the page wording differs, resend with the exact words from the page. Nothing was posted.`, "guard").catch(() => {}); }
+  if (changed) await srvSetting(env, "max_srv_social_week", JSON.stringify(week));
+  return changed ? "held posts logged" : "nothing new";
+}
+async function socialCron(env, when) {
+  if (!env.MAX_MEMORY || !socialCfg(env)) return "not set up";
+  const d = new Date(when || Date.now()), today = d.toISOString().slice(0, 10), h = d.getUTCHours(), out = [];
+  const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");
+  const due = [8, 10, 12].includes(h) && (!week || (d.getUTCDay() === 6 && (week.date !== today || (week.ids.length < SOCIAL_TEMPLATES.length && (week.tries || 0) < 3))));
+  if (due) { const w = await socialPrepare(env, when); out.push("prepared " + w.ids.length); }
+  out.push(await socialFollow(env).catch(e => "follow failed: " + e.message));
+  return out.join(", ");
+}
 // Called by the hourly cron (:45). Sunday mornings Manila: one agent per hour. Daily: notes fact-check. Saturday: trading ideas.
 async function agentsCron(env, when) {
   if (!env.MAX_MEMORY) return "no database";
@@ -4483,7 +4579,8 @@ async function agentsCron(env, when) {
   if (hour === 3) await once("secretary", () => secDaily(env, d.getTime()));   // Secretary: inbox routing, deadlines, follow-ups, calendar (11 am Manila)
   if (hour === 23) await once("geno", () => genoDaily(env));   // GENO: departments check, Chief Guard, Chief Analyst digest (7 am Manila)
   if (hour === 2) await once("sealexteam", async () => { let r = ""; try { r = await sxRecheck(env) + "; "; } catch {} return r + await sxCron(env, d.getTime()); });   // SeaLex research team: one desk a day, each desk once a week
-  if (hour === 4) await once("freshness", () => freshRepair(env, d.getTime()));   // Information schedule: repair stale information (12 pm Manila)
+  if (hour === 4) await once("freshness", () => freshRepair(env, d.getTime()));
+  if ([8, 10, 12].includes(hour) || hour % 3 === 0) await once("social", () => socialCron(env, d.getTime()));   // Facebook posts: drafting (Sat 4/6/8 pm Manila; first batch at the next of those hours) + held-post follow-up   // Information schedule: repair stale information (12 pm Manila)
   // 9 am Manila; 8 Dec 2026: retried at 4, 6 and 8 pm (Gemini's free quota resets at 4 pm Manila) until every list is fresh — funds and dividends had stayed at 9 Nov for a month because Gemini was out of quota every morning
   if ([1, 8, 10, 12].includes(hour) && (hour === 1 || (await srvSetting(env, "guide_ok_day")) !== pD(d.getTime()))) await once("investguide", async () => { const r = await refreshGuide(env); return "guide: " + (r.updated.join(",") || "no change") + (r.errors?.length ? " — " + r.errors.join("; ") : ""); });
   if (hour === 20 && day === 6) await once("tradeideas", () => tradingIdeasJob(env));
@@ -6418,7 +6515,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {

@@ -1,0 +1,37 @@
+// 8 Dec 2026 (Mark: "why is the All about sea page not posting?"): the post-drafting part was never in this Max — it only read the queue.
+// Now Max drafts 3 posts from IMO/ILO notes and sends them to Max-Social (Mark still approves each one); held posts → memory.
+import { DatabaseSync } from "node:sqlite";
+class Stmt { constructor(db, sql, a = []) { this.db = db; this.sql = sql; this.args = a; } bind(...a) { return new Stmt(this.db, this.sql, a); }
+  async all() { return { results: this.db.prepare(this.sql).all(...this.args) }; } async first() { return this.db.prepare(this.sql).get(...this.args) ?? null; }
+  async run() { const r = this.db.prepare(this.sql).run(...this.args); return { meta: { changes: Number(r.changes) } }; } }
+class D1 { constructor(db) { this.db = db; } prepare(s) { return new Stmt(this.db, s); } async batch(st) { const o = []; for (const s of st) o.push(/^\s*(select|pragma)/i.test(s.sql) ? await s.all() : await s.run()); return o; } }
+let pass = 0, fail = 0; const ok = (c, l, x = "") => { c ? pass++ : fail++; console.log((c ? "PASS " : "FAIL ") + l + (c ? "" : "  → " + x)); };
+const SOC = "https://max-social.test.workers.dev"; let posts = [], posted = [], firstTry = true, aiCalls = 0;
+globalThis.fetch = async (u, o = {}) => { const url = String(u);
+  if (url.startsWith(SOC)) { const path = url.slice(SOC.length);
+    if (path === "/api/status") return new Response(JSON.stringify({ ok: true, problems: [], counts: { pending: posts.length } }));
+    if (path === "/api/posts" && o.method === "POST") { const b = JSON.parse(o.body); posted.push({ b, auth: o.headers.Authorization });
+      if (firstTry) { firstTry = false; return new Response(JSON.stringify({ ok: false, errors: ["title is too long"] }), { status: 400 }); }
+      const id = posts.length + 1; posts.push({ id, status: id === 1 ? "held" : "pending", title: b.title, hold_reasons: ["Fact 1: imo.org: not found on page: 23 February 2006"] }); return new Response(JSON.stringify({ ok: true, id })); }
+    if (path === "/api/posts") return new Response(JSON.stringify({ posts: posts.map(p => ({ id: p.id, status: p.status, title: p.title })) }));
+    const m = path.match(/^\/api\/posts\/(\d+)$/); if (m) return new Response(JSON.stringify(posts[m[1] - 1])); }
+  return new Response("{}", { status: 404 }); };
+const { __test: T } = await import(process.argv[2]);
+const sqlite = new DatabaseSync(":memory:");
+const env = { MAX_MEMORY: new D1(sqlite), MAXSOCIAL_URL: SOC, MAXSOCIAL_TOKEN: "tok",
+  AI: { run: async (m, req) => { aiCalls++; const tpl = /Template: (\w+)/.exec(req.messages[1].content)[1];
+    return { response: JSON.stringify({ post: { title: aiCalls === 1 ? "A far too long title for the picture" : tpl + " post", source_line: "Source: IMO, SOLAS", caption: "Rules. Share with your crew.", data: {}, facts: [{ text: "t", must_appear: ["1974"], sources: ["https://www.imo.org/x", "https://en.wikipedia.org/y"] }] } }) }; } } };
+await T.srvSetting(env, "x", "1");
+for (const [i, t, c] of [[1, "SOLAS 1974", "Maritime › IMO › Conventions"], [2, "MLC 2006", "Maritime › ILO › Conventions"], [3, "STCW 1978", "Maritime › IMO › Conventions"], [4, "Pasta", "Food"]])
+  sqlite.prepare("INSERT INTO max_notes (id,title,category,tags,body,analysis,created_at,updated_at,deleted) VALUES (?,?,?,?,?,NULL,1,?,0)").run("n" + i, t, c, "[]", "<p>" + (t + " detail. ").repeat(80) + "</p>", 10 - i);
+const tue10 = Date.parse("2026-12-08T10:45:00Z"), tue5 = Date.parse("2026-12-08T05:45:00Z");
+let out = await T.socialCron(env, tue5); ok(!/prepared/.test(out), "not before 4 pm Manila (Gemini resets at 4 pm)", out);
+out = await T.socialCron(env, tue10); let wk = JSON.parse(await T.srvSetting(env, "max_srv_social_week"));
+ok(/prepared 3/.test(out) && wk.ids.length === 3, "first batch: 3 posts sent to the review page at once (any weekday)", out + JSON.stringify(wk));
+ok(posted.length === 4 && posted[0].auth === "Bearer tok" && posted.map(p => p.b.template).join() === "keyfacts,keyfacts,checklist,timeline", "a refused layout is fixed and resent; key facts, checklist, timeline", posted.map(p => p.b.template).join());
+ok(posted.every(p => !/Pasta/.test(JSON.stringify(p))), "only IMO/ILO maritime notes are used");
+const mem = sqlite.prepare("SELECT text FROM max_memories").all().filter(m => /Max-Social held/.test(m.text));
+ok(mem.length === 1 && /Cause: Fact 1/.test(mem[0].text) && /Nothing was posted/.test(mem[0].text), "held post: cause + fix saved in Max's memory", JSON.stringify(mem));
+const before = aiCalls; out = await T.socialCron(env, Date.parse("2026-12-09T10:45:00Z")); ok(aiCalls === before && !/prepared/.test(out), "no new drafts until Saturday", out);
+out = await T.socialCron(env, Date.parse("2026-12-12T08:45:00Z")); ok(/prepared 3/.test(out), "Saturday 4 pm Manila: next week's 3 posts", out);
+console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
