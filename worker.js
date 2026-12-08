@@ -132,6 +132,8 @@ const LESSONS = [
     title: "SeaLex took a date from the description instead of the page date", cause: "When reading an IMO page, SeaLex used the first date anywhere in the page. The description in the page head can quote another date (like an entry-into-force date), so an update could show 1 Jan 2028 instead of the day it was published (found by the Library Checker test, 3 Dec 2026).", fix: "SeaLex now skips the page head and meta tags and reads the date from the page body only.", you: "", prevent: "When reading a date from a web page, never take it from the head or meta description; use the published date in the body."},
   {id: "dept-wrong-field", kind: "code", match: /0 rate lists|0 of 5 opened/i,
     title: "Finance showed 0 rate lists and 0 of 5 investments opened", cause: "The department check read the saved rate list alone (empty until the first refresh) instead of the merged list, and counted opened investments from a field the investment view does not return (found by Mark, 6 Dec 2026).", fix: "Read the merged list (investGuide) and count opened investments from parts[].product.", you: "", prevent: "When a window shows a number, read it from the same function the detail screen uses."},
+  {id: "rates-stuck-gemini", kind: "data", match: /rates — \d+ days old|funds: .*quota|dividends: /i,
+    title: "Fund and dividend rates stayed at 9 Nov for a month", cause: "The rate lists are searched by Gemini at 9 am, but Gemini's free daily quota was already used up every morning (it resets at 4 pm Manila), so the search failed and the old lists were kept without anyone noticing (found by Mark, 8 Dec 2026).", fix: "Dividend stocks now come straight from PSE data (no AI). The other lists are retried at 4, 6 and 8 pm until all are fresh, and each failure is written in the job log.", you: "", prevent: "A job that needs Gemini must retry after the 4 pm reset, and must log its failures instead of silently keeping old data."},
   {id: "fresh-false-alarm", kind: "code", match: /26 days old|never yet/i,
     title: "The Information schedule raised false warnings", cause: "Investment trade age was read from the date of the rate list (9 Nov) instead of when interest was last worked out; Hobby Isle and Max-Social jobs never recorded their run time, and Hobby Isle's first weekly run had not come yet (found by Mark, 5 Dec 2026).", fix: "Each job now records when it ran (ranAt / at), the schedule reads that, and a job still waiting for its first turn counts as waiting until its own limit has passed.", you: "", prevent: "When adding a line to the schedule, read the field the job itself writes when it runs, and test a brand-new install."},
   {id: "stale-information", kind: "data", match: /too old|stale|outdated|not updated/i,
@@ -296,7 +298,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-06e";
+const WORKER_VERSION = "max-worker-2026-12-08a";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3668,7 +3670,7 @@ const DEPT_BUILD = {
     const reg = Object.values(ctx.chief_register || {}), B = ctx.backup_state || {}, lc = B.lastCheck, U = ctx.ai_budget || {};
     return [
       Object.assign(deptSub("chiefguard", "Chief Guard", [dc("Daily Guard ran", !ctx.guard || now - (ctx.guard.at || 0) < 2 * 864e5, ctx.guard ? dayAgo(ctx.guard.at, now) + " day(s) ago" : "not yet", {soft: !ctx.guard}),
-        dc("No open errors in any department", !reg.some(r => r.hard), reg.filter(r => r.hard).length + " error(s)", {soft: true}),
+        dc(reg.some(r => r.hard) ? "Open errors in departments" : "No open errors in any department", !reg.some(r => r.hard), reg.some(r => r.hard) ? reg.filter(r => r.hard).length + " open — listed in the register below" : "none", {soft: true}),
         ...freshRows(ctx).map(r => dc(r.name, r.ok, ageText(r) + " (limit " + (r.max < 1 ? Math.round(r.max * 24) + " h" : r.max + " days") + ")" + (r.ok ? "" : r.heal ? " — the Repair job refreshes it at 12 pm" : " — " + r.owner + " must run"), {soft: r.soft || r.max < 1}))],
         [reg.length ? reg.length + " open problem(s) in the register:" : "Register: no open problems", ...reg.sort((a, b) => b.hard - a.hard || b.days - a.days).slice(0, 12).map(r => (r.hard ? "ERROR " : "warning ") + r.text + " (" + r.days + " day" + (r.days === 1 ? "" : "s") + ")"),
          "Errors are reported at once, warnings after 3 days in a row; emails only when email is switched back on", "Lessons: each fix is saved in Max's lessons so it does not happen again"], ""), {detail: {kind: "fresh", rows: freshRows(ctx), log: (ctx.fresh_log || []).slice(-5).reverse()}}),
@@ -3776,7 +3778,7 @@ const FRESH = [
   {id: "prices_moderate", name: "Moderate trade prices", owner: "Finance › Fund Manager", every: "every hour", max: 0.5, at: c => c.paper?.lastStep?.at, src: "Exchanges and PSE (5 backup sources each)"},
   {id: "prices_risk", name: "Risk trade prices", owner: "Finance › Fund Manager", every: "every 20 minutes", max: 0.1, at: c => c.scalp?.lastRun, src: "Binance 1-second prices"},
   {id: "vinvest", name: "Investment trade interest", owner: "Finance › Fund Manager", every: "every day", max: 2, at: c => c.invest?.ran, src: "The rates list below"},
-  {id: "rates", name: "Bank, MP2, bond and fund rates", owner: "Finance › Investments researcher", every: "every day, 9 am", max: 3, heal: "rates",
+  {id: "rates", name: "Bank, MP2, bond and fund rates", owner: "Finance › Investments researcher", every: "every day, 9 am (retried 4, 6, 8 pm)", max: 3, heal: "rates",
    at: c => { const g = c.guide; if (!g?.cats) return dayMs(GUIDE_SEED.checked); return Math.min(...GUIDE_SEED.cats.map(sc => dayMs((g.cats.find(x => x.key === sc.key) || sc).checked || g.checked))); }, src: "Bank and government websites, BSP, PDIC, Bureau of the Treasury"},
   {id: "market", name: "Inflation and BSP rate", owner: "Finance › Investments researcher", every: "weekly, and after each PSA release and BSP meeting", max: 10, heal: "market",
    at: c => Math.max(dayMs(c.guide?.market?.checked), dayMs(GUIDE_SEED.market.checked)), src: "psa.gov.ph, bsp.gov.ph and major PH news"},
@@ -4250,7 +4252,8 @@ async function agentsCron(env, when) {
   if (hour === 23) await once("geno", () => genoDaily(env));   // GENO: departments check, Chief Guard, Chief Analyst digest (7 am Manila)
   if (hour === 2) await once("sealexteam", async () => { let r = ""; try { r = await sxRecheck(env) + "; "; } catch {} return r + await sxCron(env, d.getTime()); });   // SeaLex research team: one desk a day, each desk once a week
   if (hour === 4) await once("freshness", () => freshRepair(env, d.getTime()));   // Information schedule: repair stale information (12 pm Manila)
-  if (hour === 1) await once("investguide", async () => "guide: " + ((await refreshGuide(env)).updated.join(",") || "no change"));   // 9 am Manila, every day
+  // 9 am Manila; 8 Dec 2026: retried at 4, 6 and 8 pm (Gemini's free quota resets at 4 pm Manila) until every list is fresh — funds and dividends had stayed at 9 Nov for a month because Gemini was out of quota every morning
+  if ([1, 8, 10, 12].includes(hour) && (hour === 1 || (await srvSetting(env, "guide_ok_day")) !== pD(d.getTime()))) await once("investguide", async () => { const r = await refreshGuide(env); return "guide: " + (r.updated.join(",") || "no change") + (r.errors?.length ? " — " + r.errors.join("; ") : ""); });
   if (hour === 20 && day === 6) await once("tradeideas", () => tradingIdeasJob(env));
   // 22 Nov 2026 (Mark): no weekly reports and no Sunday summary email any more (they also used up the AI quota)
   return out.join("; ") || "nothing due";
@@ -5941,14 +5944,22 @@ async function investView(env) { const V = await setting(env, "max_invest_paper"
   const ran = V.ranAt || Math.max(0, ...Object.values(V.books || {}).map(b => dayMs(b.last)));
   return {...investTotals(V), opened: V.opened, checked: V.checked, ran, journal: V.journal.slice(-30).reverse()}; }
 async function refreshGuide(env, opts = {}) {
-  const cur = await investGuide(env), out = {...cur, cats: [...cur.cats]}, done = [];
+  const cur = await investGuide(env), out = {...cur, cats: [...cur.cats]}, done = [], errors = [];
   for (const c of out.cats) {
     if (opts.only && !opts.only.includes(c.key)) continue;
+    if (c.key === "dividends") {        // 8 Dec 2026: straight from PSE data (TradingView scanner), no AI — same rules as the PSE desk
+      try { const P = psePick(await pseTvScan({n: 0, max: 5}), []), items = P.ranked.slice(0, 10).map(x => ({name: `${x.sym} (${cleanText(x.name || x.sym, 60)})`, rate: (x.y * 100).toFixed(1) + "% yield", rateNum: +(x.y * 100).toFixed(2), tax: "10%",
+          withdraw: "sell any trading day (cash in 2 days)", safety: "not protected — the price can fall", conditions: `${x.years} years of dividends in a row` + (x.perfY != null ? `; price ${x.perfY >= 0 ? "+" : ""}${(x.perfY * 100).toFixed(0)}% in 12 months` : ""), ends: "", url: `https://www.tradingview.com/symbols/PSE-${x.sym}/`}));
+        if (items.length >= 3) { for (const it of items) { const old = c.items.find(o => o.name.split(" ")[0] === it.name.split(" ")[0]); it.change = !old ? "new" : old.rateNum !== it.rateNum ? (it.rateNum > old.rateNum ? "up from " : "down from ") + old.rate : ""; }
+          out.cats[out.cats.indexOf(c)] = {...c, items, checked: new Date().toISOString().slice(0, 10), sources: [{title: "TradingView PSE scanner (dividend yield, years paid, 12-month price)", url: "https://www.tradingview.com/screener/"}]}; done.push(c.key); continue; }
+      } catch (e) { errors.push("dividends: " + cleanText(String(e.message || e), 80)); }
+    }
     const prev = c.items.map(i => `${i.name}: ${i.rate}`).join("; ");
     const r = await agentAsk(env, "investments", `${GUIDE_ASK[c.key]}.\nToday is ${new Date().toISOString().slice(0, 10)}. Search the web for CURRENT figures from official or reputable Philippine sources (bank and government websites, BSP, PDIC, Bureau of the Treasury, PSE, reputable news). Only legitimate, BSP/SEC/government-registered products; skip anything flagged by the SEC. Last check said: ${prev.slice(0, 1500)}.\nReply ONLY with JSON: {"items": [{"name": "product (institution)", "rate": "rate as stated, short", "rateNum": number (gross % per year, or last-12-month % for funds), "tax": "20%"|"free"|"10%"|"fund", "withdraw": "when the money can be taken out", "safety": "PDIC / government / not protected …", "conditions": "real catches in under 20 words", "ends": "YYYY-MM-DD or empty", "url": "the page the figure came from"}]} with up to 10 items, best first.`, {search: true, temp: 0.1});
     const items = (Array.isArray(r.data?.items) ? r.data.items : []).map(x => ({name: cleanText(String(x.name || ""), 90), rate: cleanText(String(x.rate || ""), 70), rateNum: Number(x.rateNum), tax: GUIDE_TAX[x.tax] ? x.tax : "20%",
       withdraw: cleanText(String(x.withdraw || ""), 70), safety: cleanText(String(x.safety || ""), 80), conditions: cleanText(String(x.conditions || ""), 160), ends: /^\d{4}-\d\d-\d\d$/.test(String(x.ends || "")) ? x.ends : "", url: /^https:\/\//.test(String(x.url || "")) ? String(x.url).slice(0, 300) : ""}))
       .filter(x => x.name && x.rate && Number.isFinite(x.rateNum) && x.rateNum >= 0 && x.rateNum < 60).slice(0, 10);
+    if (r.error) errors.push(c.key + ": " + cleanText(r.error, 80));
     if (items.length >= 3) {            // a thin or failed answer keeps the last good list
       for (const it of items) { const old = c.items.find(o => o.name.toLowerCase() === it.name.toLowerCase()); it.change = !old ? "new" : old.rateNum !== it.rateNum ? (it.rateNum > old.rateNum ? "up from " : "down from ") + old.rate : ""; }
       if (c.key !== "promos") items.sort((a, b) => b.rateNum - a.rateNum);
@@ -5956,11 +5967,12 @@ async function refreshGuide(env, opts = {}) {
     }
   }
   out.checked = new Date().toISOString().slice(0, 10); out.by = "Max's investment agent";
+  if (!opts.only && out.cats.every(c => c.checked === out.checked || done.includes(c.key))) await srvSetting(env, "guide_ok_day", pD(Date.now()));
   if (done.length) { await srvSetting(env, "max_invest_guide", JSON.stringify({checked: out.checked, by: out.by, market: out.market, cats: out.cats}));
     try { await investNotesSync(env, out); } catch (e) { console.log("investment notes:", e.message); }
     try { await callsRates(env, cur, out); } catch (e) { console.log("rate journal:", e.message); }
     if (!opts.noEmail) { try { out.alert = await investAlert(env, cur, out); } catch (e) { out.alert = "alert failed: " + e.message; } } }
-  return {guide: out, updated: done, alert: out.alert};
+  return {guide: out, updated: done, alert: out.alert, errors};
 }
 async function homeRoutes(request, env, url, origin) {
   try {
@@ -6174,7 +6186,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {

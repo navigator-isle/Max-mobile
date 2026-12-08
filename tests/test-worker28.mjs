@@ -51,6 +51,7 @@ const tot = T.paperTotals(S);
 ok(Math.abs(tot.total - 300000) < 400 && tot.parts.length === 7 && tot.cats.length === 6, "total stays about ₱300,000 right after buying (only fees lost), 7 parts in 6 categories", String(tot.total));
 { const sc = JSON.parse((await env.MAX_MEMORY.prepare("SELECT value FROM max_settings WHERE key = 'max_paper_scan'").first()).value);
   ok(S.pse5 && sc.fresh === true && sc.phase === "list", "6 Dec 2026: the PSE re-pick for the new rule starts at once, any day of the week, picking from scratch (old holdings get no preference)", JSON.stringify(sc).slice(0, 120)); }
+await env.MAX_MEMORY.prepare("DELETE FROM max_settings WHERE key = 'max_paper_scan'").run();   // the rest of this test follows the normal 3-month re-check
 // same day again → no second crypto run
 r = await T.backgroundStep(env, at(3)); S = await T.paperLoad(env);
 ok(!/crypto/.test(r) && S.journal.filter(e => e.kind === "BUY" && e.sym === "ETH").length === 1, "crypto runs once a day", r);
