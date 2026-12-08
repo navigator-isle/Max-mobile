@@ -34,6 +34,19 @@ ok(sell && sell.at > t0 + 1400 * H && sell.pct > 0 && /trailing stop|trend turne
 ok(S.coins.BTC.trades === 1 && S.coins.BTC.lastT === t0 + 1499 * H, "one trade; it remembers the last hour it processed");
 r = await T.scalpStep(env, now2 + 1200e3); S = await load(); ok(S.coins.BTC.trades === 1, "next run: no double trades", r);
 const st = await T.deptStatus(env), risk = st.depts.find(d => d.id === "finance").subs.find(s => s.id === "fund").parts.find(s => s.id === "risk");
-ok(risk && risk.detail.books.map(b => b.id).join(",") === "trend,rot,hodl" && risk.info.some(x => /Rotation \(top 3 of 10 coins\): ₱/.test(x)) && risk.detail.rules.some(r => /ROTATION/.test(r)) && risk.detail.rules.some(r => /6× its normal hourly move/.test(r)), "Finance window: the 3 books with money and change, and each book's rule", JSON.stringify(risk?.info?.slice(0, 4)));
+ok(risk && risk.detail.books.map(b => b.id).join(",") === "trend,rot,pm,pb,hodl" && risk.info.some(x => /Rotation \(top 3 of 10 coins\): ₱/.test(x)) && risk.detail.rules.some(r => /ROTATION/.test(r)) && risk.detail.rules.some(r => /6× its normal hourly move/.test(r)), "Finance window: the 5 books with money and change, and each book's rule", JSON.stringify(risk?.info?.slice(0, 4)));
 const wk = S.rot.week; r = await T.scalpStep(env, now2 + 2400e3); S = await load(); ok(S.rot.week === wk && S.journal.filter(e => e.book === "rot").length === 3, "rotation trades only once a week");
+// PSE risk books (8 Dec 2026): momentum (1 stock, 6-month strength, PSEi filter, 15% trailing stop) and burst (+5% day on 3× value, hold 20 days)
+{ const P = { pm: { cash: 100000, start: 100000, hold: {}, trades: 0, wins: 0 }, pb: { cash: 100000, start: 100000, hold: {}, trades: 0, wins: 0 } }, Jn = [], J = e => Jn.push(e);
+  const list = Array.from({ length: 60 }, (_, i) => ({ sym: "S" + i, c: 10, chg: 0, val: 1e7, val60: 1e8 - i * 1e6, m6: i === 7 ? 0.6 : i / 100, at: 0, common: true }));
+  list[3].chg = 0.06; list[3].val = 4 * list[3].val60; list[40].chg = 0.09; list[40].val = 1e6;   // S3 bursts; S40 jumps without volume
+  const scan = { list, psei: 6000, sma100: 5800 };
+  T.pseRiskBooks(P, scan, "2026-12-08", 58, J);
+  ok(Object.keys(P.pm.hold).join() === "S7" && Jn.some(e => e.book === "pm" && /strongest of the 30 most traded/.test(e.why)), "PSE momentum: buys the strongest of the 30 most traded stocks over 6 months (PSEi above its 100-day average)", JSON.stringify(P.pm.hold));
+  ok(Object.keys(P.pb.hold).join() === "S3" && Math.round(P.pb.hold.S3.cost) === 20000, "PSE burst: buys the stock that closed +6% on 4× its normal value (₱20,000 = 1 of 5 slots); a jump without volume is ignored", JSON.stringify(Object.keys(P.pb.hold)));
+  list[3].chg = 0; list[3].val = 1e7; list[7].c = 8.4;   // S7 falls 16% from its best
+  for (let d = 0; d < 20; d++) T.pseRiskBooks(P, scan, "day" + d, 58, J);
+  ok(!P.pb.hold.S3 && Jn.some(e => e.book === "pb" && e.kind === "SELL" && /20 trading days/.test(e.why)), "PSE burst: sold after 20 trading days");
+  ok(!P.pm.hold.S7 && Jn.some(e => e.book === "pm" && e.kind === "SELL" && /15% below its best close/.test(e.why) && e.pct < 0), "PSE momentum: 15% trailing stop sells, loss shown after fees and tax");
+}
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

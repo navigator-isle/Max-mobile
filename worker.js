@@ -298,7 +298,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-08d";
+const WORKER_VERSION = "max-worker-2026-12-08e";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3065,7 +3065,47 @@ const RISK_COINS = {BTC: {sym: "BTCUSDT", php: 50000}, SOL: {sym: "SOLUSDT", php
 // 8 Dec 2026 (Mark): Risk trade = 3 crypto books, ₱100,000 virtual each, to see which is best over the coming years:
 //  1) Hourly trend (BTC + SOL, ₱50,000 each)  2) Rotation: each week the 3 strongest of 10 big coins over 4 weeks, only while BTC is above its 100-day average
 //  3) Hold Bitcoin (buy once, never sell) — the yardstick.
-const RISK_BOOK = 100000, RISK_START = 3 * RISK_BOOK;
+const RISK_BOOK = 100000, RISK_START = 5 * RISK_BOOK;
+// PSE risk books (8 Dec 2026, Mark), ₱100,000 each, fees buy 0.35% / sell 0.95% (incl. tax), filled at the day's close:
+//  4) PSE momentum: the 1 strongest of the 30 most traded stocks over 6 months, re-picked every 60 trading days, only while the PSEi is above its
+//     100-day average; 15% trailing stop. Tested 2015–2020 +14.5%/yr, unseen 2021–2026 +4.0%/yr, worst fall 41% (PSEi −2%/yr).
+//  5) PSE burst: buy a top-50 stock that closes up 5% or more on 3× its normal trading value; hold 20 trading days; up to 5 at a time.
+//     Tested 2015–2020 +21%/yr, unseen 2021–2026 +10%/yr, worst fall 26%.
+const PSE_RB_BUY = 0.0035, PSE_RB_SELL = 0.0095;
+async function pseRiskScan() {
+  const cols = ["name", "close", "change", "Value.Traded", "average_volume_60d_calc", "Perf.6M", "last_bar_update_time", "subtype"];
+  const r = await fetch("https://scanner.tradingview.com/philippines/scan", {method: "POST", headers: {"Content-Type": "application/json"}, signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({filter: [{left: "type", operation: "equal", right: "stock"}], columns: cols, sort: {sortBy: "Value.Traded", sortOrder: "desc"}, range: [0, 300]})});
+  const d = await r.json(), list = (d?.data || []).map(x => { const o = Object.fromEntries(cols.map((c, i) => [c, x.d?.[i]]));
+    return {sym: String(o.name), c: +o.close || 0, chg: (+o.change || 0) / 100, val: +o["Value.Traded"] || 0, val60: (+o.average_volume_60d_calc || 0) * (+o.close || 0), m6: o["Perf.6M"] == null ? null : +o["Perf.6M"] / 100, at: +o.last_bar_update_time || 0, common: !o.subtype || o.subtype === "common"}; }).filter(x => x.common && x.c > 0);
+  const ix = await (await fetch("https://scanner.tradingview.com/philippines/scan", {method: "POST", headers: {"Content-Type": "application/json"}, signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({symbols: {tickers: ["PSE:PSEI"]}, columns: ["close", "SMA100", "last_bar_update_time"]})})).json(), p = ix?.data?.[0]?.d || [];
+  return {list, psei: +p[0] || 0, sma100: +p[1] || 0, at: +p[2] || 0};
+}
+function pseRiskBooks(S, scan, day, fx, J) {
+  const px = Object.fromEntries(scan.list.map(x => [x.sym, x.c])), byVal60 = [...scan.list].filter(x => x.val60 > 0).sort((a, b) => b.val60 - a.val60);
+  const sell = (B, book, sym, why) => { const h = B.hold[sym], p = px[sym] || h.lastPx || h.px, got = h.qty * p * (1 - PSE_RB_SELL), r = got / h.cost - 1; B.cash += got; B.trades++; if (r > 0) B.wins++;
+    J({coin: sym, book, kind: "SELL", at: Date.now(), px: p, pct: +(r * 100).toFixed(2), php: Math.round(got - h.cost), why, result: (r > 0 ? "gain " : "loss ") + (r * 100).toFixed(2) + "% after fees and tax"}); delete B.hold[sym]; };
+  const buy = (B, book, sym, amt, why, plan) => { const p = px[sym]; if (!p || amt < 1000) return; B.cash -= amt; B.hold[sym] = {qty: amt * (1 - PSE_RB_BUY) / p, cost: amt, px: p, hi: p, days: 0, at: day};
+    J({coin: sym, book, kind: "BUY", at: Date.now(), px: p, php: Math.round(amt), why, plan}); };
+  const val = B => B.cash + Object.entries(B.hold).reduce((a, [k, h]) => a + h.qty * (px[k] || h.lastPx || h.px), 0);
+  for (const B of [S.pm, S.pb]) for (const [k, h] of Object.entries(B.hold)) { if (px[k]) { h.lastPx = px[k]; h.hi = Math.max(h.hi, px[k]); } h.days++; }
+  // momentum
+  const M = S.pm; M.count = (M.count || 0) + 1;
+  for (const k of Object.keys(M.hold)) { const h = M.hold[k]; if (h.lastPx < h.hi * 0.85) sell(M, "pm", k, `PSE momentum: trailing stop — 15% below its best close (₱${g6(h.hi)})`); }
+  if (!M.next || M.count >= M.next) { const ok = scan.sma100 > 0 && scan.psei > scan.sma100, top = byVal60.slice(0, 30).filter(x => x.m6 != null).sort((a, b) => b.m6 - a.m6)[0];
+    const want = ok && top ? top.sym : null;
+    for (const k of Object.keys(M.hold)) if (k !== want) sell(M, "pm", k, ok ? `PSE momentum: 3-month re-pick — ${want} is now the strongest` : `PSE momentum: PSEi below its 100-day average (${g6(scan.psei)} < ${g6(scan.sma100)}) — to cash`);
+    if (want && !M.hold[want]) buy(M, "pm", want, M.cash, `PSE momentum: the strongest of the 30 most traded PSE stocks over 6 months (${(top.m6 * 100).toFixed(1)}%); PSEi above its 100-day average`, "re-picked every 60 trading days (about 3 months); sold earlier if it closes 15% below its best close");
+    M.next = M.count + 60; M.pick = {day, sym: want, psei: scan.psei, sma100: scan.sma100}; }
+  // burst
+  const Bb = S.pb, total = val(Bb);
+  for (const k of Object.keys(Bb.hold)) if (Bb.hold[k].days >= 20) sell(Bb, "pb", k, "PSE burst: 20 trading days held — planned exit");
+  const sig = byVal60.slice(0, 50).filter(x => x.chg >= 0.05 && x.val >= 3 * x.val60 && !Bb.hold[x.sym]).sort((a, b) => b.val / b.val60 - a.val / a.val60);
+  for (const x of sig) { if (Object.keys(Bb.hold).length >= 5) break; const amt = Math.min(Bb.cash, total / 5); if (amt < total / 10) break;
+    buy(Bb, "pb", x.sym, amt, `PSE burst: closed +${(x.chg * 100).toFixed(1)}% on ${(x.val / x.val60).toFixed(1)}× its normal trading value`, "held 20 trading days (about 4 weeks), then sold"); }
+  return `PSE momentum: ${Object.keys(M.hold).join(", ") || "cash"}; PSE burst: ${Object.keys(Bb.hold).join(", ") || "cash"} (${sig.length} signal(s))`;
+}
 const ROT_COINS = ["BTC", "ETH", "XRP", "BCH", "LTC", "BNB", "ADA", "TRX", "XLM", "ETC"], ROT_LB = 28, ROT_K = 3, ROT_F = 100;
 function isoWeek(t) { const d = new Date(t); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + 3 - ((d.getUTCDay() + 6) % 7)); const y = d.getUTCFullYear(), w1 = new Date(Date.UTC(y, 0, 4)); return y + "-W" + String(1 + Math.round(((d - w1) / 864e5 - 3 + ((w1.getUTCDay() + 6) % 7)) / 7)).padStart(2, "0"); }
 function rotPick(closes) {   // closes: {coin: [daily closes, oldest first]} → {top, btcOk, mom}
@@ -3164,6 +3204,12 @@ async function scalpStep(env, now = Date.now()) {
       }
     } else for (const [c, h] of Object.entries(R.hold)) { try { h.lastPx = (await scalpKlines(c + "USDT", "1h", null, 1)).pop()?.c || h.lastPx; } catch {} }
   } catch (e) { out.push("rotation: " + String(e.message || e).slice(0, 60)); }
+  // PSE risk books: once a PSE day, after the close (5 pm Manila or later)
+  try { if (!S.pm) { S.pm = {cash: RISK_BOOK, start: RISK_BOOK, hold: {}, trades: 0, wins: 0}; S.pb = {cash: RISK_BOOK, start: RISK_BOOK, hold: {}, trades: 0, wins: 0}; }
+    const mn = new Date(now + 8 * 3600e3), today = mn.toISOString().slice(0, 10), wd = mn.getUTCDay();
+    if (wd >= 1 && wd <= 5 && mn.getUTCHours() >= 17 && S.pDay !== today) { const sc = await pseRiskScan(), barDay = new Date(sc.at * 1000 + 8 * 3600e3).toISOString().slice(0, 10);
+      if (barDay === today && sc.list.length >= 50) { out.push(pseRiskBooks(S, sc, today, fx, J)); S.pDay = today; } else if (mn.getUTCHours() >= 22) S.pDay = today; }   // no bar today by 10 pm → holiday
+  } catch (e) { out.push("PSE risk: " + String(e.message || e).slice(0, 60)); }
   S.fx = fx; S.lastRun = now; await srvSetting(env, "max_scalp", JSON.stringify(S));
   if (!S.noted) { try { const st = upsertNoteStmt(env.MAX_MEMORY, {id: "trading-scalping-tests", title: "Scalping test results (Nov 2026)", category: "Trading › Scalping", tags: ["trading", "scalping", "tested"], createdAt: now, updatedAt: now,
     body: "<h1>Scalping test results (Nov 2026)</h1><p>Tested by Claude for Mark on 3 Dec 2026 with 30 days of real 1-second Binance prices (BTC, ETH, SOL, 1–30 Nov 2026). First 20 days to choose the settings, last 10 days to judge them.</p><h2>What was tested</h2><ul><li>Breakout: buy when the price breaks the high of the last 2, 5 or 15 minutes (with and without a volume surge), cut-loss 0.2–0.5%, trailing stop 0.3–1%, time stop 15–60 minutes — 162 settings per coin.</li><li>Buy the dip in an uptrend, fixed target and cut-loss — and slower breakouts over 1–4 hours.</li><li>Costs: Binance fee 0.1% a side plus 0.01% slippage (0.22% a round trip).</li></ul><h2>Result</h2><ul><li>No setting made money after fees on the first 20 days, for any coin; most lost 7–30%.</li><li>Even with almost zero fees, none stayed profitable on the last 10 days.</li><li>Reason: most 1-second moves are smaller than the fees; breakouts often fail and the cut-loss is hit.</li></ul><h2>Decision</h2><ul><li>Mark chose to run the least-bad rule with virtual money (BTC and ETH, ₱25,000 each) to watch it: 15-minute high breakout on 3× volume, strict cut-loss, trailing stop rides the winner, out after 1 hour.</li></ul>"});
@@ -3182,8 +3228,13 @@ function scalpView(S) {
   const books = [{id: "trend", name: "Hourly trend (BTC + SOL)", php: trendPhp, pct: +((trendPhp / RISK_BOOK - 1) * 100).toFixed(2), trades: coins.reduce((a, c) => a + (c.trades || 0), 0), wins: coins.reduce((a, c) => a + (c.wins || 0), 0), holds: coins.filter(c => c.open).map(c => c.coin)},
     ...(Rt ? [{id: "rot", name: "Rotation (top 3 of 10 coins)", php: Math.round(rotVal * fx), pct: +((rotVal / Rt.start - 1) * 100).toFixed(2), trades: Rt.trades, wins: Rt.wins, holds: Object.keys(Rt.hold || {}),
       pos: Object.entries(Rt.hold || {}).map(([c, h]) => ({coin: c, entry: h.px, now: h.lastPx || h.px, php: Math.round(h.qty * (h.lastPx || h.px) * fx), pct: +(((h.lastPx || h.px) * (1 - SCALP_FEE) / h.px - 1) * 100).toFixed(2)}))}] : []),
+    ...[["pm", "PSE momentum (1 stock)", S.pm], ["pb", "PSE burst (up to 5)", S.pb]].filter(x => x[2]).map(([id, name, B]) => { const v = B.cash + Object.values(B.hold).reduce((a, h) => a + h.qty * (h.lastPx || h.px), 0);
+      return {id, name, php: Math.round(v), pct: +((v / B.start - 1) * 100).toFixed(2), trades: B.trades, wins: B.wins, holds: Object.keys(B.hold), ccy: "PHP",
+        pos: Object.entries(B.hold).map(([c, h]) => ({coin: c, entry: h.px, now: h.lastPx || h.px, php: Math.round(h.qty * (h.lastPx || h.px)), pct: +(((h.lastPx || h.px) * (1 - PSE_RB_SELL) / (h.px / (1 - PSE_RB_BUY)) - 1) * 100).toFixed(2)}))}; }),
     ...(H ? [{id: "hodl", name: "Hold Bitcoin", php: Math.round(hodlVal * fx), pct: +((hodlVal / H.start - 1) * 100).toFixed(2), trades: 0, wins: 0, holds: ["BTC"], pos: [{coin: "BTC", entry: H.entry, now: H.lastPx || H.entry, php: Math.round(hodlVal * fx), pct: +(((H.lastPx || H.entry) / H.entry - 1) * 100).toFixed(2)}]}] : [])];
-  const rules = ["3 books, ₱100,000 virtual each, compared over the coming years: Hourly trend, Rotation, Hold Bitcoin.",
+  const rules = ["5 books, ₱100,000 virtual each, compared over the coming years: crypto Hourly trend, Rotation, Hold Bitcoin; PSE momentum, PSE burst.",
+    "PSE MOMENTUM: the 1 strongest of the 30 most traded PSE stocks over 6 months, re-picked every 60 trading days, only while the PSEi is above its 100-day average; 15% trailing stop. Tested +14.5%/yr (2015–20), +4.0%/yr unseen (2021–26), worst fall 41%.",
+    "PSE BURST: buy a top-50 PSE stock that closes up 5% or more on 3× its normal trading value; hold 20 trading days; up to 5 at a time (₱20,000 each). Tested +21%/yr (2015–20), +10%/yr unseen (2021–26), worst fall 26%. Fees and tax 1.3% a round trip included.",
     "ROTATION: every week, hold the 3 strongest of 10 big coins (BTC, ETH, XRP, BCH, LTC, BNB, ADA, TRX, XLM, ETC) by their 4-week rise, equal money — only while Bitcoin is above its 100-day average, otherwise all cash. Tested 2019–2026 on coins that were already big in 2019: +121% a year (2019–22), +55% a year (2023–26), worst fall about 45%.",
     "HOLD BITCOIN: bought once, never sold — the yardstick.",
     `HOURLY TREND: ${Object.keys(RISK_COINS).join(" and ")}, ₱50,000 each. Checked every hour on Binance hourly prices.`,
@@ -3639,7 +3690,7 @@ const DEPT_BUILD = {
       ["6 desks, ₱" + PAPER_START.toLocaleString("en-US") + " virtual:", ...desks, ...deptScore(ctx), "Every trade keeps its reason (rationale card); the Analyst compares each desk with simply holding"], "dash:paper");
     const risk = (() => { const X = ctx.scalp, now2 = ctx.now;
       return deptSub("risk", "Risk trade", [dc("Ran in the last hour", !X || now2 - (X.lastRun || 0) < 3600e3, X ? Math.round((now2 - X.lastRun) / 60e3) + " min ago" : "first run within 20 minutes", {soft: true})],
-        ["3 crypto books, ₱100,000 each: Hourly trend (BTC + SOL), Rotation (top 3 of 10 coins weekly), Hold Bitcoin.", ...(X?.books || []).map(b => `${b.name}: ₱${b.php.toLocaleString("en-US")} (${b.pct >= 0 ? "+" : ""}${b.pct}%)${b.holds?.length ? " — holds " + b.holds.join(", ") : " — cash"}`), SCALP_TEST, ...(X ? X.coins.map(c => `${c.coin}: ₱${c.php.toLocaleString("en-US")} (${c.pct >= 0 ? "+" : ""}${c.pct}%), ${c.trades} trades, ${c.wins} wins${c.open ? ", in a trade now" : ""}`) : []),
+        ["5 books, ₱100,000 each — crypto: Hourly trend (BTC + SOL), Rotation (top 3 of 10 coins weekly), Hold Bitcoin; PSE: Momentum (1 stock), Burst (up to 5).", ...(X?.books || []).map(b => `${b.name}: ₱${b.php.toLocaleString("en-US")} (${b.pct >= 0 ? "+" : ""}${b.pct}%)${b.holds?.length ? " — holds " + b.holds.join(", ") : " — cash"}`), SCALP_TEST, ...(X ? X.coins.map(c => `${c.coin}: ₱${c.php.toLocaleString("en-US")} (${c.pct >= 0 ? "+" : ""}${c.pct}%), ${c.trades} trades, ${c.wins} wins${c.open ? ", in a trade now" : ""}`) : []),
          ...(X ? X.journal.slice(0, 6).map(e => `${new Date(e.at).toISOString().slice(5, 16).replace("T", " ")} ${e.coin} ${e.kind} ${e.px}${e.pct != null ? " (" + e.pct + "%)" : ""} — ${e.why}`) : [])], ""); })();
     risk.detail = {kind: "risk", books: ctx.scalp?.books || [], coins: (ctx.scalp?.coins || []).map(c => ({coin: c.coin, php: c.php, pct: c.pct, trades: c.trades, wins: c.wins, pos: c.pos})), journal: ctx.scalp?.all || [], rules: ctx.scalp?.rules || [], test: SCALP_TEST};
     const vinvest = deptSub("vinvest", "Investment trade", [dc("Virtual investments readable", V !== undefined, V ? "yes" : "not opened yet", {soft: !V})],
@@ -3650,7 +3701,7 @@ const DEPT_BUILD = {
       ["Fund Manager runs all three parts; the Analyst improves them; the Researcher reports trades and changes through the Secretary",
        `Whole fund: ₱${Math.round(fundNow).toLocaleString("en-US")} of ₱${fundStart.toLocaleString("en-US")} virtual`,
        `Moderate trade: ₱${Math.round(ctx.ptot?.total ?? PAPER_START).toLocaleString("en-US")} of ₱${PAPER_START.toLocaleString("en-US")} (6 desks)`,
-       `Risk trade: ₱${Math.round(ctx.scalp?.total ?? RISK_START).toLocaleString("en-US")} of ₱${RISK_START.toLocaleString("en-US")} (3 crypto books)`,
+       `Risk trade: ₱${Math.round(ctx.scalp?.total ?? RISK_START).toLocaleString("en-US")} of ₱${RISK_START.toLocaleString("en-US")} (5 books)`,
        `Investment trade: ₱${Math.round(V?.total ?? Object.keys(VBOOK).length * 100000).toLocaleString("en-US")} of ₱${(Object.keys(VBOOK).length * 100000).toLocaleString("en-US")} (${Object.keys(VBOOK).length} places)`], "");
     fund.parts = parts; fund.problems = parts.flatMap(x => x.problems);
     return [
@@ -3761,7 +3812,7 @@ function deptSummary(d, s, ctx) {
       return list.length + " note" + (list.length === 1 ? "" : "s") + (list.length ? " · Max has studied " + Math.round(st / list.length * 100) + "%" : ""); }
     if (s.id === "fund") { const st = PAPER_START + RISK_START + Object.keys(VBOOK).length * 100000, v = (ctx.ptot?.total ?? PAPER_START) + (ctx.scalp?.total ?? RISK_START) + (ctx.invest?.total ?? Object.keys(VBOOK).length * 100000); return peso(v) + " of " + peso(st) + " (" + pct((v / st - 1) * 100) + ") · 3 parts"; }
     if (s.id === "moderate" && ctx.ptot) return peso(ctx.ptot.total) + " of " + peso(PAPER_START) + " (" + pct((ctx.ptot.total / PAPER_START - 1) * 100) + ") · 6 desks";
-    if (s.id === "risk" && ctx.scalp) return (ctx.scalp.books || []).map(b => ({trend: "Trend", rot: "Rotation", hodl: "Hold BTC"}[b.id] || b.id) + " " + pct(b.pct)).join(" · ");
+    if (s.id === "risk" && ctx.scalp) return (ctx.scalp.books || []).map(b => ({trend: "Trend", rot: "Rotation", hodl: "Hold BTC", pm: "PSE mom.", pb: "PSE burst"}[b.id] || b.id) + " " + pct(b.pct)).join(" · ");
     if (s.id === "vinvest") { const n = (ctx.invest?.parts || []).filter(p => p.product).length; /* investView gives parts, not books (6 Dec 2026: showed "0 of 5 opened") */ return (ctx.invest ? peso(ctx.invest.total) + " · " : "") + n + " of " + Object.keys(VBOOK).length + " opened"; }
     if (s.id === "investments") return (ctx.guide?.cats || []).length + " rate lists · checked " + (ctx.guide?.checked || "—");
     if (s.id === "income") return (ctx.fin_invoices || []).length ? ctx.fin_invoices.length + " invoices filed" : "No invoices yet";
@@ -6253,7 +6304,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
