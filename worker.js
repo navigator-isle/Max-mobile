@@ -306,7 +306,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-08n";
+const WORKER_VERSION = "max-worker-2026-12-09a";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3880,7 +3880,7 @@ const DEPT_BUILD = {
   async advertising(env, ctx) {
     const A = ctx.adv || {}, so = A.social, now = ctx.now, notes = ctx.notes || [];
     let live = null, why = "";
-    if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) { try { const r = await socialFetch(env, "/api/status"); live = r.ok ? await r.json() : null; if (!r.ok) why = r.status === 404 && !env.MAXSOCIAL ? "answered 404 — Cloudflare blocks one of your Workers calling another by its workers.dev address. Fix: Cloudflare › max-ai-backend › Settings › Bindings › Add › Service binding: name MAXSOCIAL, service max-social" : r.status === 401 ? "refused the password — set MAXSOCIAL_TOKEN in Max to the same text as ADMIN_TOKEN in max-social" : "answered " + r.status; } catch (e) { why = String(e.message || e).slice(0, 60); } }
+    if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) { try { const r = await socialFetch(env, "/api/status"); live = r.ok ? await r.json() : null; if (!r.ok) why = "(tried: " + SOCIAL_LAST + ") " + (r.status === 404 && !env.MAXSOCIAL ? "answered 404 — Cloudflare blocks one of your Workers calling another by its workers.dev address. Fix: Cloudflare › max-ai-backend › Settings › Bindings › Add › Service binding: name MAXSOCIAL, service max-social" : r.status === 401 ? "refused the password — set MAXSOCIAL_TOKEN in Max to the same text as ADMIN_TOKEN in max-social" : "answered " + r.status); } catch (e) { why = String(e.message || e).slice(0, 60); } }
     else why = "add MAXSOCIAL_URL and MAXSOCIAL_TOKEN to Max's server";
     let probs = Array.isArray(live?.problems) ? live.problems : []; const counts = live?.counts || so?.counts || {};
     const next7 = (live?.next_posts || so?.next || []).filter(p => Date.parse(p.when_utc || p.when) - now < 7 * 864e5).length, slots = Math.max(0, 3 - next7);
@@ -4496,10 +4496,15 @@ const SOCIAL_PRIMARY = "imo.org, ilo.org, treaties.un.org or legal.un.org";
 function socialCfg(env) { const u = String(env.MAXSOCIAL_URL || "").trim().replace(/\/+$/, "").replace(/\/review$/, ""), t = String(env.MAXSOCIAL_TOKEN || "").trim(); return t && (env.MAXSOCIAL?.fetch || /^https:\/\/[^/\s]+$/.test(u)) ? {u: u || "https://max-social", t} : null; }
 // 8 Dec 2026: Max showed "Max-Social reachable — answered 404". Cloudflare does not let one Worker fetch another Worker of the same account by its
 // workers.dev address; a Service binding (MAXSOCIAL → max-social) is the supported way. Max uses the binding when it exists, else the address.
-function socialFetch(env, path, init = {}) {
-  const o = {...init, headers: {...(init.headers || {}), Authorization: "Bearer " + String(env.MAXSOCIAL_TOKEN || "").trim()}, signal: init.signal || AbortSignal.timeout(20000)};
-  if (env.MAXSOCIAL && typeof env.MAXSOCIAL.fetch === "function") return env.MAXSOCIAL.fetch("https://max-social" + path, o);
-  return fetch(String(env.MAXSOCIAL_URL || "").trim().replace(/\/+$/, "").replace(/\/review$/, "") + path, o);
+let SOCIAL_LAST = "";   // 9 Dec 2026: which way worked / what failed, shown in the error so the cause is visible
+async function socialFetch(env, path, init = {}) {
+  const o = () => ({...init, headers: {...(init.headers || {}), Authorization: "Bearer " + String(env.MAXSOCIAL_TOKEN || "").trim()}, signal: init.signal || AbortSignal.timeout(20000)});
+  const url = String(env.MAXSOCIAL_URL || "").trim().replace(/\/+$/, "").replace(/\/review$/, "").replace(/\/api$/, "");
+  const ways = [...(env.MAXSOCIAL && typeof env.MAXSOCIAL.fetch === "function" ? [["binding", () => env.MAXSOCIAL.fetch("https://max-social" + path, o())]] : []), ...(/^https:\/\//.test(url) ? [["address", () => fetch(url + path, o())]] : [])];
+  let last = null, notes = [];
+  for (const [name, f] of ways) { try { const r = await f(); if (r.status !== 404 || name === ways[ways.length - 1][0]) { SOCIAL_LAST = notes.concat(name + " " + r.status).join(", "); return r; } notes.push(name + " 404"); last = r; } catch (e) { notes.push(name + " " + String(e.message || e).slice(0, 40)); } }
+  SOCIAL_LAST = notes.join(", ") || "no MAXSOCIAL binding and no MAXSOCIAL_URL";
+  if (last) return last; throw new Error("Max-Social: " + SOCIAL_LAST);
 }
 async function socialApi(env, path, body) {
   const c = socialCfg(env); if (!c) throw new Error("Max-Social is not set up (MAXSOCIAL_URL / MAXSOCIAL_TOKEN)");
@@ -6992,7 +6997,7 @@ export default {
     // All about sea (8 Dec 2026, Mark): the next posts as Facebook will show them, with Approve / Reject in Max's app
     if (url.pathname === "/api/social/queue" && request.method === "GET") {
       try { if (!socialCfg(env)) return json({error: "Max-Social is not set up"}, 503, origin, env);
-        const l = await socialApi(env, "/api/posts"); if (l.status !== 200) return json({error: l.status === 404 ? "Max-Social answered 404 — add the Service binding MAXSOCIAL (Cloudflare › max-ai-backend › Settings › Bindings › Add › Service binding › max-social)" : "Max-Social answered " + l.status}, 502, origin, env);
+        const l = await socialApi(env, "/api/posts"); if (l.status !== 200) return json({error: "Max-Social answered " + l.status + " (tried: " + SOCIAL_LAST + ")" + (l.status === 404 && !env.MAXSOCIAL?.fetch ? " — add the Service binding MAXSOCIAL (Cloudflare › max-ai-backend › Settings › Bindings › Add › Service binding › max-social)" : l.status === 401 ? " — MAXSOCIAL_TOKEN must be the same text as ADMIN_TOKEN in max-social" : "")}, 502, origin, env);
         const all = Array.isArray(l.j?.posts) ? l.j.posts : [], wait = all.filter(p => ["pending", "held", "verifying"].includes(p.status)).slice(0, 6);
         const full = []; for (const p of wait) { const d = await socialApi(env, "/api/posts/" + p.id).catch(() => null); if (d?.status === 200 && d.j) full.push(d.j); }
         const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");

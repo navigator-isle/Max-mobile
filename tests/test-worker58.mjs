@@ -48,4 +48,6 @@ ok(T.socialTopic("STCW 1978 at a glance") === T.socialTopic("STCW Code: watchkee
   const before = posted.length; posts.length = 0; posts.push({ id: 90, status: "scheduled", title: "STCW 1978 at a glance" }); await T.srvSetting(env, "max_srv_social_week", "null"); await T.srvSetting(env, "max_srv_social_used", "[]");
   const w = await T.socialPrepare(env, Date.parse("2026-12-19T08:45:00Z")), topics = posted.slice(before).map(p => T.socialTopic(p.b.title || "")), notesUsed = Object.values(w.notes).map(T.socialTopic);
   ok(!notesUsed.includes("STCW") && new Set(notesUsed).size === notesUsed.length && notesUsed.length >= 2, "a batch never repeats a topic, and skips topics already scheduled or used in the last 3 weeks (STCW)", JSON.stringify(notesUsed)); }
+{ const env3 = { ...env, MAXSOCIAL: { fetch: async () => new Response("not found", { status: 404 }) } };
+  const r = await T.socialApi(env3, "/api/posts"); ok(r.status === 200 && Array.isArray(r.j.posts), "binding answers 404 → Max tries the address too (whichever works is used)", String(r.status)); }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
