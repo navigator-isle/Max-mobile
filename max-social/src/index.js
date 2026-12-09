@@ -4,6 +4,7 @@ import { WIDTHS } from '../public/widths.js';
 const measure = tableMeasure(WIDTHS);
 const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
 const now = () => Math.floor(Date.now() / 1000);
+export const MAX_SOCIAL_VERSION = 'max-social-2026-12-09b';
 const MAX_PAGE_BYTES = 450_000;
 const MIN_LEAD = 11 * 60; // Facebook minimum for scheduled posts is 10 min
 const SLOT_WEEKDAY = { keyfacts: 1, checklist: 3, timeline: 5, didyouknow: 5 }; // UTC weekday; 20:00 PH = 12:00 UTC
@@ -233,7 +234,7 @@ async function status(env) {
   if (!tick || now() - tick > 30 * 60) warnings.push('Worker cron has not run in the last 30 minutes');
   if ((counts.pending || 0) + (counts.held || 0) > 0) warnings.push(`${(counts.pending || 0) + (counts.held || 0)} post(s) waiting for your approval`);
   if (((counts.scheduled || 0) + (counts.pending || 0)) < 3) warnings.push('Fewer than 3 posts ready');
-  return { ok: probs.length === 0, problems: probs.map(({ item, fix }) => ({ item, fix })), warnings, counts, pages, gundam_token: !!env.FB_PAGE_TOKEN_GUNDAM, next_posts: nxt.map((r) => ({ id: r.id, page: r.page || 'sea', title: r.title, when_utc: new Date(r.slot_utc * 1000).toISOString() })) };
+  return { ok: probs.length === 0, version: MAX_SOCIAL_VERSION, problems: probs.map(({ item, fix }) => ({ item, fix })), warnings, counts, pages, gundam_token: !!env.FB_PAGE_TOKEN_GUNDAM, next_posts: nxt.map((r) => ({ id: r.id, page: r.page || 'sea', title: r.title, when_utc: new Date(r.slot_utc * 1000).toISOString() })) };
 }
 
 // ---------- routes ----------

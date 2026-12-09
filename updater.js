@@ -10,7 +10,8 @@
 const APP = "https://max-app-axv.pages.dev";              // Mark's own Pages site (the only place code is taken from)
 const SCRIPT = "max-ai-backend";                           // the Worker it updates
 const API = "https://api.cloudflare.com/client/v4";
-const UPDATER_VERSION = "max-updater-2026-11-09b";
+const UPDATER_VERSION = "max-updater-2026-12-09";
+const SOCIAL = "max-social";                                // 9 Dec 2026: the Facebook posting Worker can be updated the same way
 
 const json = (o, s = 200, origin = "") => new Response(JSON.stringify(o), { status: s, headers: {
   "Content-Type": "application/json", "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Content-Type, X-Update-Pass",
@@ -27,8 +28,8 @@ async function account(env) {
   const acct = (await cf(env, "/accounts"))[0]; if (!acct) throw new Error("The API token can't see your Cloudflare account");
   return acct.id;
 }
-async function activeVersion(env, acct) {
-  const d = await cf(env, `/accounts/${acct}/workers/scripts/${SCRIPT}/deployments`).catch(() => null);
+async function activeVersion(env, acct, script = SCRIPT) {
+  const d = await cf(env, `/accounts/${acct}/workers/scripts/${script}/deployments`).catch(() => null);
   return d && d.deployments && d.deployments[0] && d.deployments[0].versions && d.deployments[0].versions[0] && d.deployments[0].versions[0].version_id || null;
 }
 async function manifest() {
@@ -47,7 +48,7 @@ export default {
     try {
       if (url.pathname === "/check") {
         const m = await manifest();
-        return json({ available: m.version, size: m.bytes, built: m.built, notes: m.notes || [] }, 200, allow);
+        return json({ available: m.version, size: m.bytes, built: m.built, notes: m.notes || [], social: m.social ? m.social.version : null }, 200, allow);
       }
       if (url.pathname === "/deploy" && req.method === "POST") {
         const acct = await account(env), m = await manifest();
@@ -63,10 +64,26 @@ export default {
         await cf(env, `/accounts/${acct}/workers/scripts/${SCRIPT}`, { method: "PUT", body: form });
         return json({ ok: true, installed: m.version, previous, notes: m.notes || [] }, 200, allow);
       }
+      // Max-Social: only its code changes; its database, secrets (Page tokens), pictures/fonts and 3-minute schedule stay
+      if (url.pathname === "/deploy-social" && req.method === "POST") {
+        const acct = await account(env), m = await manifest();
+        if (!m.social) return json({ error: "This max-app.zip has no Max-Social update." }, 404, allow);
+        const code = await (await fetch(APP + "/_update/" + m.social.file + "?t=" + Date.now(), { cf: { cacheTtl: 0 } })).arrayBuffer();
+        if (await sha256(code) !== m.social.sha256) return json({ error: "The new Max-Social code doesn't match its fingerprint, so nothing was installed. Upload max-app.zip again." }, 409, allow);
+        const previous = await activeVersion(env, acct, SOCIAL);
+        if (!previous) return json({ error: "No Worker named max-social was found in your Cloudflare account." }, 404, allow);
+        const meta = { main_module: "worker.js", compatibility_date: m.social.compatibility_date || "2025-01-01", keep_assets: true,
+          keep_bindings: ["plain_text", "secret_text", "d1", "assets", "service", "kv_namespace", "r2_bucket", "ai"], observability: { enabled: true } };
+        const form = new FormData();
+        form.append("metadata", new Blob([JSON.stringify(meta)], { type: "application/json" }));
+        form.append("worker.js", new Blob([code], { type: "application/javascript+module" }), "worker.js");
+        await cf(env, `/accounts/${acct}/workers/scripts/${SOCIAL}`, { method: "PUT", body: form });
+        return json({ ok: true, installed: m.social.version, previous }, 200, allow);
+      }
       if (url.pathname === "/rollback" && req.method === "POST") {
         const acct = await account(env), b = await req.json().catch(() => ({}));
         if (!/^[0-9a-f-]{20,}$/i.test(b.version_id || "")) return json({ error: "Which version? (version_id missing)" }, 400, allow);
-        await cf(env, `/accounts/${acct}/workers/scripts/${SCRIPT}/deployments`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ strategy: "percentage", versions: [{ version_id: b.version_id, percentage: 100 }] }) });
+        await cf(env, `/accounts/${acct}/workers/scripts/${b.script === SOCIAL ? SOCIAL : SCRIPT}/deployments`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ strategy: "percentage", versions: [{ version_id: b.version_id, percentage: 100 }] }) });
         return json({ ok: true, rolledBackTo: b.version_id }, 200, allow);
       }
       return json({ error: "Unknown request" }, 404, allow);

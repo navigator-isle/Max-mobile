@@ -1258,7 +1258,7 @@ body.on-lib #notesScreen.vault .vault-head{margin:0}
       <p class="notes-tip">After you upload a new max-app.zip to Cloudflare Pages, tap Check, then Install. Max's database, notes, memory and secrets stay. If the new version doesn't start, Max goes back to the old one by himself.</p>
       <label for="updaterUrl" style="display:block;margin:8px 0 6px">Updater address</label>
       <input id="updaterUrl" placeholder="https://max-updater.your-name.workers.dev" style="width:100%;box-sizing:border-box;background:#071421;color:#e8f3ff;border:1px solid #24465d;border-radius:10px;padding:10px;font:inherit">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button id="updCheck" class="home-mic">Check for update</button><button id="updInstall" class="home-mic primary" disabled>Install update</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button id="updCheck" class="home-mic">Check for update</button><button id="updInstall" class="home-mic primary" disabled>Install update</button><button id="updSocial" class="home-mic" hidden>Install Max-Social update</button></div>
       <p id="updResult" class="notes-tip" style="white-space:pre-wrap"></p>
     </div>
     <div id="memorySection" hidden style="border-top:1px solid #294861;margin-top:10px;padding-top:10px">
@@ -1693,9 +1693,17 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   out.textContent='Checking…';
   try{const [live,m]=await Promise.all([liveVersion(),updCall('/check')]);updAvail=m;
    const newer=m.available&&m.available!==live;$('updInstall').disabled=!newer;
+   $('updSocial').hidden=!m.social;if(m.social)$('updSocial').textContent='Install Max-Social update ('+m.social+')';
    out.textContent='Running now: '+(live||'no answer')+'\nAvailable: '+m.available+' ('+Math.round((m.size||0)/1024)+' KB, built '+String(m.built||'').slice(0,16).replace('T',' ')+')'+(m.notes&&m.notes.length?'\nWhat’s new:\n• '+m.notes.join('\n• '):'')+(newer?'\nTap Install update.':'\nMax is already up to date.');
   }catch(e){out.textContent='Could not check: '+(e.message||e)}
  }
+ // 9 Dec 2026 (Mark: "can I do it using only my phone?"): Max-Social (Facebook posts) updates from here too — no laptop
+ async function updSocial(){const out=$('updResult'),btn=$('updSocial');if(!confirm('Install the Max-Social update? Its posts, Page tokens and schedule stay.'))return;btn.disabled=true;
+  try{out.textContent='Installing Max-Social… (about 20 seconds)';const d=await updCall('/deploy-social',{});let v='';
+   for(let i=0;i<8;i++){await new Promise(r=>setTimeout(r,3000));try{const {data}=await fetchJson(workerBase()+'/api/social/queue?page=gundam',{},30000);v=(data&&data.social_version)||''}catch(_q){maxQuiet(_q,'updSocial')}if(v===d.installed)break}
+   if(v===d.installed)out.textContent='✅ Max-Social is now '+v+'. Open Ads › Gundam Isle.';
+   else{out.textContent='Max-Social did not answer with the new version ('+(v||'no answer')+'). Going back to the previous version…';await updCall('/rollback',{version_id:d.previous,script:'max-social'});out.textContent='Max-Social was put back to the previous version. Nothing is lost. Send this message to Claude.'}
+  }catch(e){out.textContent='Max-Social update failed, nothing was changed: '+(e.message||e)}finally{btn.disabled=false}}
  async function updInstall(){
   const out=$('updResult');$('updInstall').disabled=true;$('updCheck').disabled=true;
   try{
@@ -1708,7 +1716,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   }catch(e){out.textContent='Update failed, nothing was changed: '+(e.message||e)}
   finally{$('updCheck').disabled=false}
  }
- $('updCheck').onclick=updCheck;$('updInstall').onclick=updInstall;
+ $('updCheck').onclick=updCheck;$('updInstall').onclick=updInstall;$('updSocial').onclick=updSocial;
  $('updaterUrl').onchange=()=>{try{const v=$('updaterUrl').value.trim();v?localStorage.setItem(UPD_KEY,v):localStorage.removeItem(UPD_KEY)}catch(_q){maxQuiet(_q,'updInstall')}};
  $('backupInput').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const t=await restoreBackup(f);status(t);try{speak(t)}catch(_q){maxQuiet(_q,'updInstall')}};
 

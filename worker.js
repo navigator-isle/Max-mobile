@@ -312,7 +312,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-09d";
+const WORKER_VERSION = "max-worker-2026-12-09e";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -7140,8 +7140,8 @@ export default {
         const l = await socialApi(env, "/api/posts?page=" + gp); if (l.status !== 200) return json({error: "Max-Social answered " + l.status + " (tried: " + SOCIAL_LAST + ")" + (l.status === 404 && !env.MAXSOCIAL?.fetch ? " — add the Service binding MAXSOCIAL (Cloudflare › max-ai-backend › Settings › Bindings › Add › Service binding › max-social)" : l.status === 401 ? " — MAXSOCIAL_TOKEN must be the same text as ADMIN_TOKEN in max-social" : "")}, 502, origin, env);
         const all = (Array.isArray(l.j?.posts) ? l.j.posts : []).filter(p => (p.page || "sea") === gp), wait = all.filter(p => ["pending", "held", "verifying"].includes(p.status)).slice(0, 6);
         const full = []; for (const p of wait) { const d = await socialApi(env, "/api/posts/" + p.id).catch(() => null); if (d?.status === 200 && d.j) full.push(d.j); }
-        if (gp === "gundam") { const gw = JSON.parse((await srvSetting(env, "max_srv_gundam_week").catch(() => null)) || "null"); let tok = null; try { const st = await socialApi(env, "/api/status"); tok = st.j ? !!st.j.gundam_token : null; } catch {}
-          return json({page: "gundam", token: tok, last: gw ? {date: gw.date, made: (gw.made || []).length, skipped: gw.skipped || []} : null, posts: full, scheduled: all.filter(p => p.status === "scheduled" && (p.slot_utc || 0) * 1000 > Date.now() - 3600e3).slice(0, 8).map(p => ({id: p.id, title: p.title, slot_utc: p.slot_utc || null})), src: gw?.src || {}}, 200, origin, env); }
+        if (gp === "gundam") { const gw = JSON.parse((await srvSetting(env, "max_srv_gundam_week").catch(() => null)) || "null"); let tok = null, sv = null; try { const st = await socialApi(env, "/api/status"); tok = st.j ? !!st.j.gundam_token : null; sv = st.j?.version || null; } catch {}
+          return json({page: "gundam", token: tok, social_version: sv, last: gw ? {date: gw.date, made: (gw.made || []).length, skipped: gw.skipped || []} : null, posts: full, scheduled: all.filter(p => p.status === "scheduled" && (p.slot_utc || 0) * 1000 > Date.now() - 3600e3).slice(0, 8).map(p => ({id: p.id, title: p.title, slot_utc: p.slot_utc || null})), src: gw?.src || {}}, 200, origin, env); }
         const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");
         return json({last: week ? {date: week.date, made: (week.made || []).length, skipped: week.skipped || []} : null, posts: full, scheduled: all.filter(p => p.status === "scheduled" && (p.slot_utc || 0) * 1000 > Date.now() - 3600e3).slice(0, 8).map(p => ({id: p.id, title: p.title, slot_utc: p.slot_utc || null})), redo: week?.redo || [], notes: week?.notes || {}}, 200, origin, env);
       } catch (e) { return json({error: "Max-Social could not be read: " + String(e.message || e).slice(0, 120)}, 502, origin, env); }

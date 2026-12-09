@@ -53,8 +53,13 @@ const compat = (/"compatibility_date":\s*"([^"]+)"/.exec(cfg) || [])[1];
 let notes = []; try { notes = JSON.parse(fs.readFileSync(path.join(ROOT, 'UPDATE-NOTES.json'), 'utf8')); } catch {}
 fs.mkdirSync(path.join(SITE, '_update'), { recursive: true });
 fs.writeFileSync(path.join(SITE, '_update', 'worker.js'), W);
+// 9 Dec 2026: Max-Social (the Facebook posting Worker) rides along too, so Mark can update it from his phone (no laptop).
+// max-social/dist/worker.js is the one-file bundle of max-social/src (esbuild); the updater keeps its database, secrets, pictures and schedule.
+let SOC = null; const SOCF = path.join(ROOT, 'max-social', 'dist', 'worker.js');
+if (fs.existsSync(SOCF)) { const S = fs.readFileSync(SOCF); fs.writeFileSync(path.join(SITE, '_update', 'max-social.js'), S);
+  SOC = { file: 'max-social.js', version: (/MAX_SOCIAL_VERSION = "([^"]+)"/.exec(S.toString()) || /MAX_SOCIAL_VERSION = '([^']+)'/.exec(S.toString()) || [])[1], sha256: crypto.createHash('sha256').update(S).digest('hex'), bytes: S.length, compatibility_date: '2025-01-01' }; }
 fs.writeFileSync(path.join(SITE, '_update', 'manifest.json'), JSON.stringify({ version: ver, file: 'worker.js', sha256: crypto.createHash('sha256').update(W).digest('hex'),
-  bytes: W.length, built, compatibility_date: compat, vars: [['MAX_SEED_NOTES', 'on']], notes }, null, 1));
+  bytes: W.length, built, compatibility_date: compat, vars: [['MAX_SEED_NOTES', 'on']], notes, ...(SOC ? { social: SOC } : {}) }, null, 1));
 // max-app.zip = what Mark uploads to Cloudflare Pages from his phone (the app + _update; never _src)
 fs.copyFileSync(path.join(ROOT, 'updater.js'), path.join(SITE, '_update', 'updater.txt'));   // open in Chrome → Select all → Copy (first-time setup)
 // Trading notes (layout of 9 Nov 2026): too big for the server code, so they ride along in parts; the server loads and checks them itself.
@@ -69,6 +74,6 @@ if (fs.existsSync(notesSrc)) {
   fs.writeFileSync(path.join(SITE, '_update', 'notes', 'manifest.json'), JSON.stringify({ version: TN, count: all.length, parts, built }, null, 1)); noteFiles.push('_update/notes/manifest.json');
   console.log(`trading notes ${TN}: ${all.length} notes in ${parts.length} parts`);
 }
-const pagesFiles = [...APP, '_update/worker.js', '_update/manifest.json', '_update/updater.txt', ...noteFiles];
+const pagesFiles = [...APP, '_update/worker.js', '_update/manifest.json', '_update/updater.txt', ...(SOC ? ['_update/max-social.js'] : []), ...noteFiles];
 fs.writeFileSync(path.join(ROOT, 'max-app.zip'), zip(pagesFiles.map(f => [f, fs.readFileSync(path.join(SITE, f))]), ''));
 console.log(`max-app.zip ready for Cloudflare Pages: app + server update ${ver} (${Math.round(W.length / 1024)} KB)`);
