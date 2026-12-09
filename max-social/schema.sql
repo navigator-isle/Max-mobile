@@ -1,5 +1,6 @@
 CREATE TABLE IF NOT EXISTS posts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  page TEXT NOT NULL DEFAULT 'sea', -- sea (All About Sea) | gundam (Gundam Isle)
   status TEXT NOT NULL,            -- verifying | pending | held | scheduled | posted | skipped | failed
   template TEXT NOT NULL,
   title TEXT NOT NULL,

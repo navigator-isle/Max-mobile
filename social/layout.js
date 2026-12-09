@@ -1,4 +1,4 @@
-// Shared layout engine for All About Sea posts.
+// Shared layout engine for All About Sea and Gundam Isle posts.
 // Runs on the Worker (validation only) and in the browser (rendering). No DOM, no Node APIs.
 
 export const W = 380;
@@ -6,6 +6,13 @@ export const MAX_H = 475; // 4:5 portrait, the tallest shape Facebook shows uncr
 export const MIN_H = 380; // square
 export const BRAND = 'All About Sea';
 export const C = { bg: '#0B2A4A', teal: '#5DCAA5', white: '#FFFFFF', muted: '#CECBF6', amber: '#EF9F27' };
+// 9 Dec 2026: second Facebook page "Gundam Isle" (Hobby Isle). Same layouts, own colours and mark (an original V-fin, no Bandai art).
+export const PAGES = ['sea', 'gundam'];
+export const THEMES = {
+  sea: { brand: BRAND, C, logo: null, crewLine: true },
+  gundam: { brand: 'Gundam Isle', C: { bg: '#12161F', teal: '#F5C518', white: '#FFFFFF', muted: '#B9C3D3', amber: '#E5484D' }, logo: 'vfin', crewLine: false },
+};
+export const themeOf = (c) => THEMES[(c && c.page) || 'sea'] || THEMES.sea;
 export const TAGS = { keyfacts: 'Key facts', checklist: 'Checklist', timeline: 'Timeline', didyouknow: 'Did you know?' };
 export const TEMPLATES = Object.keys(TAGS);
 
@@ -16,6 +23,12 @@ const LOGO = [
   { d: 'M240 640 L290 580 L340 640', stroke: '#FFFFFF' },
   { d: 'M684 640 L734 580 L784 640', stroke: '#FFFFFF' },
   { d: 'M564 250 a52 52 0 1 0 -104 0 a52 52 0 1 0 104 0', stroke: '#5DCAA5' },
+];
+
+const VFIN = [
+  { d: 'M232 330 L512 700 L792 330', stroke: '#F5C518' },
+  { d: 'M412 560 L512 470 L612 560 L512 780 Z', stroke: '#FFFFFF' },
+  { d: 'M470 600 L554 600', stroke: '#E5484D' },
 ];
 
 const isStr = (s) => typeof s === 'string' && s.trim().length > 0;
@@ -29,6 +42,9 @@ export function buildLayout(content, measure) {
   const prims = [];
   const c = content || {};
   const d = c.data || {};
+  const th = themeOf(c);
+  const C = th.C;
+  if (c.page != null && !PAGES.includes(c.page)) errors.push(`page must be one of: ${PAGES.join(', ')}`);
   const fit = (text, size, weight, max, what) => {
     if (!isStr(text)) { errors.push(`${what} is missing`); return; }
     const w = measure(text, size, weight);
@@ -41,7 +57,7 @@ export function buildLayout(content, measure) {
 
   if (!TEMPLATES.includes(c.template)) {
     errors.push(`template must be one of: ${TEMPLATES.join(', ')}`);
-    return { width: W, height: MIN_H, prims, errors, warnings };
+    return { width: W, height: MIN_H, prims, errors, warnings, bg: C.bg };
   }
   if (!isStr(c.source_line)) errors.push('source_line is missing (for example "Source: ILO, MLC 2006")');
   else fit(c.source_line, 12, 400, 270, 'source_line');
@@ -158,8 +174,8 @@ export function buildLayout(content, measure) {
   let fy = y;
   if (fy + 42 < MIN_H) { fy = MIN_H - 42; if (lastH >= 0) prims[lastH].d = `M24 ${fy} L356 ${fy}`; }
   T(24, fy + 18, c.source_line || '', 12, 400, C.white);
-  T(24, fy + 34, BRAND, 13, 500, C.teal);
-  for (const p of LOGO) P(p.d, { stroke: p.stroke, sw: 44, cap: 'round', join: 'round', tr: { x: 319, y: fy + 2, s: 0.045 } });
+  T(24, fy + 34, th.brand, 13, 500, C.teal);
+  for (const p of (th.logo === 'vfin' ? VFIN : LOGO)) P(p.d, { stroke: p.stroke, sw: 44, cap: 'round', join: 'round', tr: { x: 319, y: fy + 2, s: 0.045 } });
   const height = fy + 42;
   if (height > MAX_H) errors.push(`post is too tall for Facebook feed without cropping (${height} > ${MAX_H}); shorten it`);
 
@@ -168,17 +184,18 @@ export function buildLayout(content, measure) {
   else {
     if (caption.length > 1500) errors.push('caption is longer than 1500 characters');
     if (/navigator-isle\.github\.io/i.test(caption)) errors.push('caption must not use navigator-isle.github.io');
-    if (!/share with your crew/i.test(caption)) warnings.push('caption has no "Share with your crew" line');
+    if (th.crewLine && !/share with your crew/i.test(caption)) warnings.push('caption has no "Share with your crew" line');
     if (/play\.google\.com\/apps\/internaltest/i.test(caption)) errors.push('caption uses an internal test link; use the public Play Store link');
+    if (c.page === 'gundam' && !/https:\/\/(www\.)?hobbyisle\.com\/\S*/i.test(caption)) errors.push('caption must end with the link to the Hobby Isle page (https://hobbyisle.com/...)');
   }
-  return { width: W, height, prims, errors, warnings };
+  return { width: W, height, prims, errors, warnings, bg: C.bg };
 }
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function toSvg(layout) {
   const out = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.width} ${layout.height}" width="${layout.width}" height="${layout.height}">`,
-    `<rect width="${layout.width}" height="${layout.height}" fill="${C.bg}"/>`];
+    `<rect width="${layout.width}" height="${layout.height}" fill="${layout.bg || C.bg}"/>`];
   for (const p of layout.prims) {
     if (p.k === 'text') {
       out.push(`<text x="${p.x}" y="${p.y}" font-family="Inter" font-size="${p.size}" font-weight="${p.weight}" fill="${p.color}" text-anchor="${p.anchor}">${esc(p.s)}</text>`);
@@ -195,7 +212,7 @@ export function toSvg(layout) {
 export function drawCanvas(layout, ctx, scale, Path2DCtor) {
   ctx.save();
   ctx.scale(scale, scale);
-  ctx.fillStyle = C.bg;
+  ctx.fillStyle = layout.bg || C.bg;
   ctx.fillRect(0, 0, layout.width, layout.height);
   for (const p of layout.prims) {
     if (p.k === 'text') {
@@ -231,7 +248,8 @@ export function tableMeasure(WIDTHS) {
 export function numberTokens(content) {
   const texts = [content.title];
   const d = content.data || {};
-  const walk = (v) => { if (typeof v === 'string') texts.push(v); else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+  // didyouknow row keys "1"…"9" are just counters, not facts (9 Dec 2026, Gundam Isle cards)
+  const walk = (v, k) => { if (k === 'key' && typeof v === 'string' && /^\d$/.test(v.trim())) return; if (typeof v === 'string') texts.push(v); else if (Array.isArray(v)) v.forEach((x) => walk(x)); else if (v && typeof v === 'object') Object.entries(v).forEach(([kk, x]) => walk(x, kk)); };
   walk(d);
   const set = new Set();
   for (const t of texts) for (const m of String(t || '').matchAll(/\d+(?:[.,]\d+)*%?/g)) set.add(m[0]);

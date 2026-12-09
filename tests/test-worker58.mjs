@@ -8,7 +8,7 @@ class D1 { constructor(db) { this.db = db; } prepare(s) { return new Stmt(this.d
 let pass = 0, fail = 0; const ok = (c, l, x = "") => { c ? pass++ : fail++; console.log((c ? "PASS " : "FAIL ") + l + (c ? "" : "  → " + x)); };
 const SOC = "https://max-social.test.workers.dev"; let posts = [], posted = [], firstTry = true, aiCalls = 0;
 globalThis.fetch = async (u, o = {}) => { const url = String(u);
-  if (url.startsWith(SOC)) { const path = url.slice(SOC.length);
+  if (url.startsWith(SOC)) { const path = url.slice(SOC.length).replace(/\?page=sea$/, "");
     if (path === "/api/status") return new Response(JSON.stringify({ ok: true, problems: [], counts: { pending: posts.length } }));
     if (path === "/api/posts" && o.method === "POST") { const b = JSON.parse(o.body); posted.push({ b, auth: o.headers.Authorization });
       if (firstTry) { firstTry = false; return new Response(JSON.stringify({ ok: false, errors: ["title is too long"] }), { status: 400 }); }

@@ -134,6 +134,8 @@ const LESSONS = [
     title: "Finance showed 0 rate lists and 0 of 5 investments opened", cause: "The department check read the saved rate list alone (empty until the first refresh) instead of the merged list, and counted opened investments from a field the investment view does not return (found by Mark, 6 Dec 2026).", fix: "Read the merged list (investGuide) and count opened investments from parts[].product.", you: "", prevent: "When a window shows a number, read it from the same function the detail screen uses."},
   {id: "schedule-as-routine", kind: "code", match: /routine|schedule|alarm/i,
     title: "A daily schedule with many times became one checklist", cause: "Mark's message said 'routine', so Max saved it as a checklist routine (steps to tick) with no alarms, instead of one alarm per time (9 Dec 2026).", fix: "A message with 3 or more times now becomes one repeating alarm per time — every day, Mon–Fri or Sat–Sun as written — shown in a list for 'yes' before anything is added to the calendar.", you: "", prevent: "When a message has several clock times, each time is its own alarm; 'routine' alone (no times) is a checklist."},
+  {id: "social-gundam-page", kind: "code", match: /gundam isle|second (facebook|fb) page/i,
+    title: "Gundam Isle: a second Facebook page", cause: "Max-Social knew only one Page (All About Sea), so posts for another page would have gone to the wrong page or used the wrong token (Mark added Gundam Isle, 9 Dec 2026).", fix: "Every post now belongs to one page (sea or gundam) with its own Page ID, token, days and source rules. Gundam Isle posts are made only from hobbyisle.com Gundam pages, each fact must be written on the page the post links to, and they go out Tue/Thu/Sat 8 pm after Mark approves.", you: "Approve Gundam Isle posts in Ads › Gundam Isle.", prevent: "When a second page or account is added, tag every item with it and never share a token or schedule between them."},
   {id: "social-saturday-only", kind: "code", match: /not creat|no new post|other posts/i,
     title: "No new Facebook posts after rejects", cause: "Max drafted posts only on Saturdays, so after Mark rejected posts or a draft failed, nothing new came for days (9 Dec 2026).", fix: "Max now keeps 3 posts ready (waiting or scheduled ahead): he refills at 4, 6 and 8 pm every day, right after a reject, and when Mark taps 'Make posts now'; the window shows the last drafting result and why a post was not possible.", you: "", prevent: "A queue that people consume must be refilled whenever it runs low, not on a fixed weekday."},
   {id: "social-duplicates", kind: "code", match: /same post|similar post|duplicate/i,
@@ -310,7 +312,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-09c";
+const WORKER_VERSION = "max-worker-2026-12-09d";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3900,8 +3902,9 @@ const DEPT_BUILD = {
     let live = null, why = "";
     if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) { try { const r = await socialFetch(env, "/api/status"); live = r.ok ? await r.json() : null; if (!r.ok) why = "(tried: " + SOCIAL_LAST + ") " + (r.status === 404 && !env.MAXSOCIAL ? "answered 404 — Cloudflare blocks one of your Workers calling another by its workers.dev address. Fix: Cloudflare › max-ai-backend › Settings › Bindings › Add › Service binding: name MAXSOCIAL, service max-social" : r.status === 401 ? "refused the password — set MAXSOCIAL_TOKEN in Max to the same text as ADMIN_TOKEN in max-social" : "answered " + r.status); } catch (e) { why = String(e.message || e).slice(0, 60); } }
     else why = "add MAXSOCIAL_URL and MAXSOCIAL_TOKEN to Max's server";
-    let probs = Array.isArray(live?.problems) ? live.problems : []; const counts = live?.counts || so?.counts || {};
-    const next7 = (live?.next_posts || so?.next || []).filter(p => Date.parse(p.when_utc || p.when) - now < 7 * 864e5).length, slots = Math.max(0, 3 - next7);
+    let probs = Array.isArray(live?.problems) ? live.problems : []; const counts = live?.pages ? (live.pages.sea || {}) : (live?.counts || so?.counts || {});
+    const isG = p => /^Gundam Isle:/.test(typeof p === "string" ? p : p.item || ""), gProbs = probs.filter(isG); probs = probs.filter(p => !isG(p));
+    const next7 = (live?.next_posts || so?.next || []).filter(p => (p.page || "sea") === "sea").filter(p => Date.parse(p.when_utc || p.when) - now < 7 * 864e5).length, slots = Math.max(0, 3 - next7);
     const used = (so?.titles || []).map(t => t.toLowerCase());
     const ideas = notes.filter(n => /^Maritime › (IMO|ILO)/.test(n.category || "")).map(n => String(n.title || "").split(" — ")[0]).filter(t => t && !used.some(u => u.includes(t.toLowerCase()))).slice(0, 6);
     // 8 Dec 2026: "(#10) Object does not exist" = the scheduled post is no longer on Facebook (the 7 Dec MLC test post, deleted in Meta Planner as asked) — not an error to fix
@@ -3925,7 +3928,18 @@ const DEPT_BUILD = {
       ...(ctx.mail_advertising || []).slice(0, 3).map(m => "Email (from Secretary): " + m.subject)];
     const sub = deptSub("allaboutsea", "All about sea", checks, info, env.MAXSOCIAL_URL ? "url:" + String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/review" : "");
     sub.actions = waitC.flatMap(c => [...(c.draft ? [{label: "Post answer to " + c.from, path: "/api/advertising/comment", body: {id: c.id, action: "reply"}}] : []), ...(c.spam ? [{label: "Hide spam from " + c.from, path: "/api/advertising/comment", body: {id: c.id, action: "hide"}}] : []), {label: "Skip", path: "/api/advertising/comment", body: {id: c.id, action: "skip"}}]);
-    return [sub];
+    // 9 Dec 2026 (Mark): second page "Gundam Isle" — Gundam posts made from Hobby Isle pages, 3 a week (Tue/Thu/Sat 8 pm), approved by Mark
+    const gc = live?.pages?.gundam || {}, GW = JSON.parse((await srvSetting(env, "max_srv_gundam_week").catch(() => null)) || "null");
+    const gNext = (live?.next_posts || []).filter(p => p.page === "gundam" && Date.parse(p.when_utc) - now < 7 * 864e5).length;
+    const gChecks = [dc("Max-Social has Gundam Isle", !!live?.pages, live ? (live.pages ? "yes" : "old Max-Social — install the Max-Social update") : why),
+      dc("Gundam Isle Page token saved", !!live?.gundam_token, live?.gundam_token ? "yes" : "add the secret FB_PAGE_TOKEN_GUNDAM to max-social", {soft: !live}),
+      ...gProbs.slice(0, 4).map(p => dc("Max-Social problem", false, (p.item || String(p)) + (p.fix ? " — fix: " + p.fix : ""))),
+      dc("Posts approved", !(gc.pending > 0), (gc.pending || 0) + " post(s) wait for your approval — see them below", {soft: true}), dc("No posts held", !(gc.held > 0), (gc.held || 0) + " held (a fact was not on the Hobby Isle page)", {soft: true}),
+      dc("Max keeps 3 posts ready", !!GW && !GW.skipped?.length, GW ? `last run ${GW.date}: ${(GW.made || []).length} new` + (GW.skipped?.length ? " — not possible: " + GW.skipped.join("; ").slice(0, 160) : "") : "first posts at the next 4, 6 or 8 pm (Manila)", {soft: true}),
+      dc("3 posts planned for the next 7 days", gNext >= 3, gNext + " planned", {soft: true})];
+    const gSub = deptSub("gundamisle", "Gundam Isle", gChecks, ["Facebook page Gundam Isle (ID 101056871517232), linked to hobbyisle.com", "3 posts a week: Tuesday, Thursday and Saturday at 8 pm (Manila)",
+      "Made only from Hobby Isle's own Gundam pages (feed and sitemap); every fact must be written on the page the post links to", "Each caption ends with the link to that Hobby Isle page", "Original cards only — no Bandai or shop pictures", "You approve every post; Max never posts by himself"], "");
+    return [sub, gSub];
   },
   system(env, ctx) {
     const meter = ctx.meter || [], failing = meter.filter(m => m.status === "failing"), resting = meter.filter(m => m.status === "resting"), now = ctx.now;
@@ -4535,7 +4549,7 @@ function socialPlain(html) { return String(html || "").replace(/<\/(p|li|ul|ol|h
 const SOCIAL_TOPICS = ["SOLAS", "MARPOL", "STCW", "MLC", "COLREG", "ISM", "ISPS", "FAL", "LOAD LINE", "BWM", "LLMC", "SAR", "IMDG", "IBC", "IGC", "IGF", "IMSBC", "FSS", "LSA", "POLAR", "AFS", "TONNAGE", "SUA", "CLC", "FUND", "HNS", "NAIROBI", "SALVAGE", "INTERVENTION", "OPRC", "LONDON", "HONG KONG", "CTU", "GMDSS", "ECDIS", "UNCLOS"];
 function socialTopic(t) { const u = String(t || "").toUpperCase().replace(/LINES/g, "LINE"); for (const k of SOCIAL_TOPICS) if (new RegExp("\\b" + k + "S?\\b").test(u)) return k; return u.replace(/[^A-Z0-9 ]/g, " ").trim().split(/\s+/)[0] || ""; }
 async function socialTakenTopics(env) {
-  const taken = new Set(); try { const l = await socialApi(env, "/api/posts"), cut = Date.now() / 1000 - 21 * 86400;
+  const taken = new Set(); try { const l = await socialApi(env, "/api/posts?page=sea"), cut = Date.now() / 1000 - 21 * 86400;
     for (const p of l.j?.posts || []) if (["verifying", "pending", "held", "scheduled"].includes(p.status) || ((p.created_at || 0) > cut)) taken.add(socialTopic(p.title)); } catch {}
   for (const h of JSON.parse((await srvSetting(env, "max_srv_social_topics").catch(() => null)) || "[]")) if (Date.now() - h.at < 21 * 864e5) taken.add(h.t);   // topics of the notes Max used (titles may not name the convention)
   return taken;
@@ -4582,7 +4596,7 @@ async function socialMakeOne(env, template, note) {
 // empty for days. Now Max keeps 3 posts ready (waiting for approval or scheduled ahead): at 4, 6 and 8 pm Manila every day, right after a reject,
 // and when Mark taps "Make posts now".
 async function socialFill(env, when, force) {
-  const l = await socialApi(env, "/api/posts"); if (l.status !== 200) throw new Error("Max-Social answered " + l.status + " (tried: " + SOCIAL_LAST + ")");
+  const l = await socialApi(env, "/api/posts?page=sea"); if (l.status !== 200) throw new Error("Max-Social answered " + l.status + " (tried: " + SOCIAL_LAST + ")");
   const nowS = (when || Date.now()) / 1000, active = (l.j?.posts || []).filter(p => ["pending", "held", "verifying"].includes(p.status) || (p.status === "scheduled" && (p.slot_utc || 0) > nowS));
   const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null") || {};
   const need = Math.max(0, SOCIAL_TEMPLATES.length - active.length); if (!need) return {ids: [], skipped: [], stock: active.length};
@@ -4637,11 +4651,106 @@ async function socialRedo(env) {
   week.redo = left; await srvSetting(env, "max_srv_social_week", JSON.stringify(week));
   return done.length ? "new post(s): " + done.join(", ") : "redo waiting";
 }
+// ---------- Gundam Isle (9 Dec 2026, Mark): second Facebook page, Gundam posts only, made from Hobby Isle's own pages ----------
+// Same flow as All About Sea: Max keeps 3 posts ready, Mark approves each one, Max-Social schedules it (Tue/Thu/Sat 8 pm Manila).
+// Every fact must be written on the hobbyisle.com page the post links to; Max checks that before sending, Max-Social checks it again.
+const GUNDAM_SITE = "https://hobbyisle.com";
+const GUNDAM_TEMPLATES = ["keyfacts", "didyouknow", "timeline"];
+async function gundamGet(path) { try { const r = await fetch(/^https:/.test(path) ? path : GUNDAM_SITE + path, {headers: {"User-Agent": "Mozilla/5.0 (compatible; MaxBot/1.0)", Accept: "text/html,application/xml"}, signal: AbortSignal.timeout(20000)}); return r.ok ? await r.text() : ""; } catch { return ""; } }
+async function gundamSources() {
+  const out = [], txt = (await gundamGet("/feed.xml")) + "\n" + (await gundamGet("/sitemap.xml"));
+  for (const m of txt.matchAll(/<(?:link|loc)>\s*(https:\/\/(?:www\.)?hobbyisle\.com\/gundam\/[^<\s]+)\s*<\/(?:link|loc)>/g)) { const u = m[1].replace(/&amp;/g, "&"); if (!out.includes(u)) out.push(u); }
+  return out;
+}
+function gundamText(html) { return socialPlain(String(html || "").replace(/<(script|style|nav|header|footer|form|noscript)[\s\S]*?<\/\1>/gi, " ")); }
+const gNorm = t => String(t || "").replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").toLowerCase().trim();
+function gundamParts(text) { const out = []; let cur = ""; for (const line of text.split("\n")) { if (cur.length + line.length > 5000 && cur.length > 800) { out.push(cur); cur = ""; } cur += line + "\n"; } if (cur.trim().length > 300) out.push(cur); return out; }
+async function gundamPick(env, skip) {
+  const used = JSON.parse((await srvSetting(env, "max_srv_gundam_used").catch(() => null)) || "[]");
+  const urls = await gundamSources(); if (!urls.length) throw new Error("hobbyisle.com feed and sitemap could not be read");
+  const uses = u => used.filter(x => x.u === u).length, recent = u => used.some(x => x.u === u && Date.now() - x.at < 7 * 864e5);
+  const order = urls.map((u, i) => [u, i]).sort((a, b) => (recent(a[0]) - recent(b[0])) || (uses(a[0]) - uses(b[0])) || (a[1] - b[1])).map(x => x[0]);
+  for (const u of order) { if (skip.has(u)) continue; skip.add(u);
+    const html = await gundamGet(u), text = gundamText(html), parts = gundamParts(text); if (!parts.length) continue;
+    const done = used.filter(x => x.u === u).map(x => x.part), part = parts.findIndex((_, i) => !done.includes(i));
+    const name = cleanText((String(html).match(/<title>([^<]*)<\/title>/i) || [])[1] || u, 90).replace(/\s*[|·–-]\s*Hobby Isle\s*$/i, "");
+    return {url: u, name, part: part < 0 ? uses(u) % parts.length : part, text: parts[part < 0 ? uses(u) % parts.length : part], full: text}; }
+  return null;
+}
+const GUNDAM_SYSTEM = `You prepare one Facebook infographic post for the page "Gundam Isle" (Gunpla model kits). Every post comes from one page of the website Hobby Isle, and links to it. Use ONLY facts written in the page text you are given.
+Reply with {"post": {...}} or, if the text has nothing good for a post, {"skip": "short reason"}.
+Post JSON: {"template","title","source_line","caption","data","facts"}.
+- Pick ONE subject from the text (one kit, one grade, one series' releases, one buying tip) — not the whole page. Never repeat a subject listed under "Do not repeat".
+- title: max about 26 characters. source_line: "Source: Hobby Isle" plus a short page name, max about 40 characters.
+- caption: friendly plain English for Gunpla fans, max 600 characters, 2 or 3 hashtags (#Gunpla #Gundam ...), and its LAST line is exactly the page link you are given. No prices, stock or "on sale" claims unless written in the text. No made-up opinions of other people.
+- facts: one entry per claim shown in the picture: {"text": the claim, "must_appear": [words/numbers COPIED EXACTLY from the page text, e.g. "Perfect Grade" or "1/60"], "sources": [the page link]}.
+- EVERY number and date shown in the picture (title included) must be inside some must_appear string, written exactly as in the page text.
+- Short lines: each text line max about 32 characters (title and big values shorter). Never invent a kit, a date or a number.
+Templates and data shapes:
+keyfacts: {"cols":{"a":{"label":"Grade","value":"PG","sub":["1/60 scale"]},"b":{"label":"Released","value":"Dec 2020","sub":["line"]}},"blocks":[{"label":"Why it stands out","lines":["line","line"]}],"list":{"label":"Included","items":["max 5 short items"]}}  (use cols, blocks or list — any of them)
+didyouknow (3 to 9 rows): {"rows":[{"key":"1","text":"one short fact"}]}  — key is 1-3 characters (1, 2, 3 or PG, RG...)
+timeline (3 to 6 items, oldest first): {"items":[{"year":"1998","head":"First PG kit","sub":"short line"}]}`;
+function gundamNumbers(post) { const texts = [post.title], walk = (v, k) => { if (k === "key" && /^\d$/.test(String(v).trim())) return; if (typeof v === "string") texts.push(v); else if (Array.isArray(v)) v.forEach(x => walk(x)); else if (v && typeof v === "object") Object.entries(v).forEach(([kk, x]) => walk(x, kk)); }; walk(post.data || {});
+  const set = new Set(); for (const t of texts) for (const m of String(t || "").matchAll(/\d+(?:[.,]\d+)*%?/g)) set.add(m[0]); return [...set]; }
+async function gundamMakeOne(env, template, src, avoid) {
+  let feedback = ""; const full = gNorm(src.full);
+  for (let i = 0; i < 3; i++) {
+    const prompt = `Template: ${template}\nPage: ${src.name}\nPage link: ${src.url}\nDo not repeat: ${avoid.slice(-20).join("; ") || "none"}\nPage text:\n${src.text}` + (feedback ? `\n\nYour previous post was refused. Fix these problems and answer again:\n${feedback}` : "");
+    const r = await brainAsk(env, GUNDAM_SYSTEM, prompt, 3000); if (r.error) throw new Error(r.error);
+    const d = r.data; if (d && d.skip) return {skipped: cleanText(String(d.skip), 120)};
+    const post = d && d.post; if (!post || typeof post !== "object") { feedback = "answer was not a post object"; continue; }
+    post.page = "gundam"; post.template = template; post.facts = Array.isArray(post.facts) ? post.facts : [];
+    post.facts.forEach(f => { if (f && typeof f === "object") f.sources = [src.url]; });
+    post.caption = String(post.caption || "").trim(); if (!post.caption.includes(src.url)) post.caption += "\n\n" + src.url;
+    const errs = [], cov = post.facts.flatMap(f => (f.must_appear || []).map(String));
+    for (const m of cov) if (!full.includes(gNorm(m))) errs.push(`"${m}" is not written on the page — copy the words exactly`);
+    for (const n of gundamNumbers(post)) if (!cov.some(m => m.includes(n))) errs.push(`the number ${n} is shown but is in no must_appear`);
+    if (avoid.some(t => t.toLowerCase() === String(post.title || "").toLowerCase())) errs.push("this title was already used — pick another subject");
+    if (errs.length) { feedback = errs.slice(0, 8).join("\n"); continue; }
+    const a = await socialApi(env, "/api/posts", post);
+    if (a.status === 200 && a.j && (a.j.ok || a.j.id)) return {id: a.j.id, title: post.title};
+    if (a.status === 400 && a.j && Array.isArray(a.j.errors)) { feedback = a.j.errors.slice(0, 8).join("\n"); continue; }
+    throw new Error("Max-Social answered " + a.status);
+  }
+  return {skipped: "did not pass the checks after 3 tries: " + cleanText(feedback, 160)};
+}
+async function gundamFill(env, when, force) {
+  const l = await socialApi(env, "/api/posts?page=gundam"); if (l.status !== 200) throw new Error("Max-Social answered " + l.status + " (tried: " + SOCIAL_LAST + ")");
+  const mine = (l.j?.posts || []).filter(p => p.page === "gundam");   // an older Max-Social without pages answers every post: then nothing is Gundam
+  if ((l.j?.posts || []).length && !(l.j.posts[0] && "page" in l.j.posts[0])) throw new Error("Max-Social is the old version without Gundam Isle — install the Max-Social update");
+  const nowS = (when || Date.now()) / 1000, active = mine.filter(p => ["pending", "held", "verifying"].includes(p.status) || (p.status === "scheduled" && (p.slot_utc || 0) > nowS));
+  const prev = JSON.parse((await srvSetting(env, "max_srv_gundam_week").catch(() => null)) || "null") || {};
+  const week = {...prev, ids: (prev.ids || []).slice(-30), titles: prev.titles || {}, src: prev.src || {}, tpl: prev.tpl || {}};
+  const need = Math.max(0, 3 - active.length); if (!need) return {...week, made: [], skipped: [], stock: active.length};
+  const today = new Date(when || Date.now()).toISOString().slice(0, 10);
+  if (week.triesDay !== today) { week.triesDay = today; week.tries = 0; }
+  if (!force && (week.tries || 0) >= 3) return {...week, made: [], skipped: ["3 tries today already"], stock: active.length};
+  week.tries = (week.tries || 0) + 1; week.date = today; week.made = []; week.skipped = []; await srvSetting(env, "max_srv_gundam_week", JSON.stringify(week));
+  const have = active.map(p => p.template), tpls = GUNDAM_TEMPLATES.filter(t => !have.includes(t)).concat(GUNDAM_TEMPLATES).slice(0, need);
+  const avoid = mine.filter(p => p.created_at > nowS - 60 * 86400 || active.includes(p)).map(p => String(p.title || "")), skip = new Set(active.map(p => week.src[p.id]).filter(Boolean));
+  const used = JSON.parse((await srvSetting(env, "max_srv_gundam_used").catch(() => null)) || "[]");
+  for (const t of tpls) {
+    for (let k = 0; k < 3; k++) {   // a page part with nothing good → the next page (up to 3 per post)
+      let src; try { src = await gundamPick(env, skip); } catch (e) { week.skipped.push(t + ": " + cleanText(String(e.message || e), 100)); break; }
+      if (!src) { week.skipped.push(t + ": no Hobby Isle Gundam page left to use"); break; }
+      used.push({u: src.url, part: src.part, at: Date.now()});
+      try { const r = await gundamMakeOne(env, t, src, avoid);
+        if (r.id) { week.ids.push(r.id); week.made.push(r.id); week.titles[r.id] = r.title; week.src[r.id] = src.url; week.tpl[r.id] = t; avoid.push(r.title); break; }
+        week.skipped.push(t + " (" + src.name + "): " + r.skipped);
+      } catch (e) { week.skipped.push(t + ": " + cleanText(String(e.message || e), 120)); break; }
+    }
+  }
+  await srvSetting(env, "max_srv_gundam_used", JSON.stringify(used.filter(x => Date.now() - x.at < 180 * 864e5).slice(-300)));
+  await srvSetting(env, "max_srv_gundam_week", JSON.stringify(week));
+  await logAct(env, {dept: "advertising", kind: "facebook posts", text: "Gundam Isle: " + week.made.length + " post(s) sent to the review page" + (week.skipped.length ? ", " + week.skipped.length + " not possible" : ""), detail: week.skipped.join("; ")}).catch(() => {});
+  week.stock = active.length + week.made.length; return week;
+}
 async function socialCron(env, when) {
   if (!env.MAX_MEMORY || !socialCfg(env)) return "not set up";
   const d = new Date(when || Date.now()), today = d.toISOString().slice(0, 10), h = d.getUTCHours(), out = [];
   const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");
-  if ([8, 10, 12].includes(h)) { try { const w = await socialFill(env, when); out.push("prepared " + w.ids.length + " (ready: " + w.stock + ")"); } catch (e) { out.push("fill failed: " + String(e.message || e).slice(0, 80)); } }
+  if ([8, 10, 12].includes(h)) { try { const w = await socialFill(env, when); out.push("prepared " + w.ids.length + " (ready: " + w.stock + ")"); } catch (e) { out.push("fill failed: " + String(e.message || e).slice(0, 80)); }
+    try { const g = await gundamFill(env, when); out.push("Gundam Isle prepared " + g.made.length + " (ready: " + g.stock + ")"); } catch (e) { out.push("Gundam Isle fill failed: " + String(e.message || e).slice(0, 80)); } }
   out.push(await socialFollow(env).catch(e => "follow failed: " + e.message));
   return out.join(", ");
 }
@@ -6591,7 +6700,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -7027,15 +7136,18 @@ export default {
     // All about sea (8 Dec 2026, Mark): the next posts as Facebook will show them, with Approve / Reject in Max's app
     if (url.pathname === "/api/social/queue" && request.method === "GET") {
       try { if (!socialCfg(env)) return json({error: "Max-Social is not set up"}, 503, origin, env);
-        const l = await socialApi(env, "/api/posts"); if (l.status !== 200) return json({error: "Max-Social answered " + l.status + " (tried: " + SOCIAL_LAST + ")" + (l.status === 404 && !env.MAXSOCIAL?.fetch ? " — add the Service binding MAXSOCIAL (Cloudflare › max-ai-backend › Settings › Bindings › Add › Service binding › max-social)" : l.status === 401 ? " — MAXSOCIAL_TOKEN must be the same text as ADMIN_TOKEN in max-social" : "")}, 502, origin, env);
-        const all = Array.isArray(l.j?.posts) ? l.j.posts : [], wait = all.filter(p => ["pending", "held", "verifying"].includes(p.status)).slice(0, 6);
+        const gp = url.searchParams.get("page") === "gundam" ? "gundam" : "sea";
+        const l = await socialApi(env, "/api/posts?page=" + gp); if (l.status !== 200) return json({error: "Max-Social answered " + l.status + " (tried: " + SOCIAL_LAST + ")" + (l.status === 404 && !env.MAXSOCIAL?.fetch ? " — add the Service binding MAXSOCIAL (Cloudflare › max-ai-backend › Settings › Bindings › Add › Service binding › max-social)" : l.status === 401 ? " — MAXSOCIAL_TOKEN must be the same text as ADMIN_TOKEN in max-social" : "")}, 502, origin, env);
+        const all = (Array.isArray(l.j?.posts) ? l.j.posts : []).filter(p => (p.page || "sea") === gp), wait = all.filter(p => ["pending", "held", "verifying"].includes(p.status)).slice(0, 6);
         const full = []; for (const p of wait) { const d = await socialApi(env, "/api/posts/" + p.id).catch(() => null); if (d?.status === 200 && d.j) full.push(d.j); }
+        if (gp === "gundam") { const gw = JSON.parse((await srvSetting(env, "max_srv_gundam_week").catch(() => null)) || "null"); let tok = null; try { const st = await socialApi(env, "/api/status"); tok = st.j ? !!st.j.gundam_token : null; } catch {}
+          return json({page: "gundam", token: tok, last: gw ? {date: gw.date, made: (gw.made || []).length, skipped: gw.skipped || []} : null, posts: full, scheduled: all.filter(p => p.status === "scheduled" && (p.slot_utc || 0) * 1000 > Date.now() - 3600e3).slice(0, 8).map(p => ({id: p.id, title: p.title, slot_utc: p.slot_utc || null})), src: gw?.src || {}}, 200, origin, env); }
         const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");
         return json({last: week ? {date: week.date, made: (week.made || []).length, skipped: week.skipped || []} : null, posts: full, scheduled: all.filter(p => p.status === "scheduled" && (p.slot_utc || 0) * 1000 > Date.now() - 3600e3).slice(0, 8).map(p => ({id: p.id, title: p.title, slot_utc: p.slot_utc || null})), redo: week?.redo || [], notes: week?.notes || {}}, 200, origin, env);
       } catch (e) { return json({error: "Max-Social could not be read: " + String(e.message || e).slice(0, 120)}, 502, origin, env); }
     }
     if (url.pathname === "/api/social/prepare" && request.method === "POST") {
-      try { const w = await socialFill(env, Date.now(), true); return json({ok: true, made: (w.made || []).map(x => w.titles[x]), skipped: w.skipped || [], ready: w.stock}, 200, origin, env); }
+      try { const w = url.searchParams.get("page") === "gundam" ? await gundamFill(env, Date.now(), true) : await socialFill(env, Date.now(), true); return json({ok: true, made: (w.made || []).map(x => w.titles[x]), skipped: w.skipped || [], ready: w.stock}, 200, origin, env); }
       catch (e) { return json({error: String(e.message || e).slice(0, 200)}, 502, origin, env); }
     }
     if (url.pathname === "/api/social/approve" && request.method === "POST") {
@@ -7048,6 +7160,9 @@ export default {
       try { const id = Number(url.searchParams.get("id")); if (!socialCfg(env) || !(id > 0)) return json({error: "bad request"}, 400, origin, env);
         const d = await socialApi(env, "/api/posts/" + id), tpl = d.j?.content?.template || d.j?.template || "keyfacts";
         await socialApi(env, "/api/posts/" + id + "/skip", {});
+        if ((d.j?.page || d.j?.content?.page) === "gundam") { await logAct(env, {dept: "advertising", kind: "facebook posts", text: "Gundam Isle: rejected by Mark: post #" + id + " — Max writes another from a different Hobby Isle page"}).catch(() => {});
+          let r; try { const w = await gundamFill(env, Date.now(), true); r = w.made?.length ? "new post(s): " + w.made.map(x => w.titles[x]).join(", ") : "not possible now: " + (w.skipped || []).join("; ").slice(0, 200); } catch (e) { r = "not possible now: " + String(e.message || e).slice(0, 120); }
+          return json({ok: true, redo: r}, 200, origin, env); }
         const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null") || {date: pD(Date.now()), ids: [], titles: {}, notes: {}, skipped: [], logged: []};
         await logAct(env, {dept: "advertising", kind: "facebook posts", text: "Rejected by Mark: post #" + id + " — Max writes another post on a different topic"}).catch(() => {});
         let r; try { const w = await socialFill(env, Date.now(), true); r = w.made?.length ? "new post(s): " + w.made.map(x => w.titles[x]).join(", ") : "not possible now: " + (w.skipped || []).join("; ").slice(0, 200); } catch (e) { r = "not possible now: " + String(e.message || e).slice(0, 120); }
