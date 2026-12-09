@@ -25,6 +25,7 @@ const sP = http.createServer(async (q, r) => { const u = q.url.split("?")[0];
   if (u === "/api/depts") return J(r, depts);
   if (u === "/api/social/queue") return J(r, { posts, scheduled: [{ id: 3, title: "MARPOL annexes", slot_utc: 1797000000 }], notes: { 7: "SOLAS 1974" }, redo: [] });
   if (u === "/api/social/approve") { const ch = []; for await (const c of q) ch.push(c); approved = { id: new URL(q.url, "http://x").searchParams.get("id"), size: Buffer.concat(ch).length, png: Buffer.concat(ch).includes(Buffer.from("PNG")) }; return J(r, { ok: true, scheduled_utc: "2026-12-14T12:00:00Z" }); }
+  if (u === "/api/social/prepare") return J(r, { ok: true, made: ["MARPOL Annex VI at a glance"], skipped: [], ready: 3 });
   if (u === "/api/social/reject") { rejected = new URL(q.url, "http://x").searchParams.get("id"); posts = posts.filter(p => String(p.id) !== rejected); return J(r, { ok: true, redo: "new post(s): MLC 2006 at a glance" }); }
   if (u.startsWith("/api/")) return J(r, {});
   if (u.startsWith("/social/")) { r.writeHead(200, { "Content-Type": u.endsWith(".js") ? "text/javascript" : "font/ttf" }); return r.end(fs.readFileSync(path.join(dir, u))); }
@@ -50,6 +51,8 @@ await p.waitForFunction(() => document.querySelectorAll(".fb-img").length === 2,
 ok(approved && approved.id === "7" && approved.png && /Scheduled for/.test(await p.locator(".fb-wrap").first().textContent()), "Approve sends the picture (PNG) and caption through Max to Max-Social and shows the time it goes out", JSON.stringify(approved));
 await p.locator(".fb-wrap").nth(1).locator(".fb-rj").click(); await p.waitForTimeout(3500);
 ok(rejected === "8" && await p.locator(".fb-post").count() === 1, "Reject skips the post and Max writes another (the list refreshes)", rejected);
+await p.click(".fb-make"); await p.waitForTimeout(1200);
+ok(/New: MARPOL Annex VI at a glance/.test(await p.textContent("#deptBody")), "✎ Make posts now → Max writes posts at once and says which");
 ok(!errs.length, "no page errors", errs.join(" | "));
 await b.close(); sP.close();
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

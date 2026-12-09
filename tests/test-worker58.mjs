@@ -32,12 +32,11 @@ ok(posted.length === 4 && posted[0].auth === "Bearer tok" && posted.map(p => p.b
 ok(posted.every(p => !/Pasta/.test(JSON.stringify(p))), "only IMO/ILO maritime notes are used");
 const mem = sqlite.prepare("SELECT text FROM max_memories").all().filter(m => /Max-Social held/.test(m.text));
 ok(mem.length === 1 && /Cause: Fact 1/.test(mem[0].text) && /Nothing was posted/.test(mem[0].text), "held post: cause + fix saved in Max's memory", JSON.stringify(mem));
-const before = aiCalls; out = await T.socialCron(env, Date.parse("2026-12-09T10:45:00Z")); ok(aiCalls === before && !/prepared/.test(out), "no new drafts until Saturday", out);
-out = await T.socialCron(env, Date.parse("2026-12-12T08:45:00Z")); ok(/prepared 3/.test(out), "Saturday 4 pm Manila: next week's 3 posts", out);
-// reject → Max writes another post of the same type
-{ const wk0 = JSON.parse(await T.srvSetting(env, "max_srv_social_week")); wk0.redo = ["checklist"]; await T.srvSetting(env, "max_srv_social_week", JSON.stringify(wk0));
-  const n0 = posted.length, r = await T.socialRedo(env), wk1 = JSON.parse(await T.srvSetting(env, "max_srv_social_week"));
-  ok(/new post/.test(r) && posted.length === n0 + 1 && posted[posted.length - 1].b.template === "checklist" && !wk1.redo.length, "rejected post: a new checklist post is written and sent", r); }
+const before = aiCalls; out = await T.socialCron(env, Date.parse("2026-12-09T10:45:00Z")); ok(aiCalls === before && /prepared 0/.test(out), "3 ready → no new drafts", out);
+out = await T.socialCron(env, Date.parse("2026-12-12T08:45:00Z")); ok(/prepared 0 \(ready: 3\)/.test(out), "3 posts already ready → nothing new (Max keeps 3 ready, any day)", out);
+// reject (or a post going out) → fewer than 3 ready → Max writes a new one at once (9 Dec 2026: drafting was only on Saturdays)
+{ posts[1].status = "skipped"; const n0 = posted.length, w = await T.socialFill(env, Date.parse("2026-12-10T03:00:00Z"), true);
+  ok(w.made.length === 1 && posted.length === n0 + 1, "one post rejected → one new post written right away, back to 3 ready", JSON.stringify(w)); }
 // 8 Dec 2026: Cloudflare blocks Worker → workers.dev of the same account (404) → Max uses the Service binding MAXSOCIAL when it exists
 { const seen = []; const env2 = { ...env, MAXSOCIAL_URL: "https://max-social.mjgaly-mg.workers.dev/review", MAXSOCIAL: { fetch: async (u, o) => { seen.push([String(u), o.headers.Authorization]); return new Response(JSON.stringify({ posts: [] })); } } };
   const r = await T.socialApi(env2, "/api/posts");
@@ -46,7 +45,7 @@ out = await T.socialCron(env, Date.parse("2026-12-12T08:45:00Z")); ok(/prepared 
 ok(T.socialTopic("STCW 1978 at a glance") === T.socialTopic("STCW Code: watchkeeping") && T.socialTopic("Load Lines 1966") === T.socialTopic("International Convention on Load Lines") && T.socialTopic("MLC 2006") !== T.socialTopic("SOLAS 1974"), "topics: STCW = STCW, Load Lines = Load Line, MLC ≠ SOLAS");
 { for (const [i, t] of [[5, "STCW Code part A"], [6, "STCW Manila amendments"], [7, "MARPOL Annex VI"], [8, "ISM Code"]]) sqlite.prepare("INSERT INTO max_notes (id,title,category,tags,body,analysis,created_at,updated_at,deleted) VALUES (?,?,?,?,?,NULL,1,?,0)").run("n" + i, t, "Maritime › IMO › Conventions", "[]", "<p>" + (t + " detail. ").repeat(80) + "</p>", 20 - i);
   const before = posted.length; posts.length = 0; posts.push({ id: 90, status: "scheduled", title: "STCW 1978 at a glance" }); await T.srvSetting(env, "max_srv_social_week", "null"); await T.srvSetting(env, "max_srv_social_used", "[]");
-  const w = await T.socialPrepare(env, Date.parse("2026-12-19T08:45:00Z")), topics = posted.slice(before).map(p => T.socialTopic(p.b.title || "")), notesUsed = Object.values(w.notes).map(T.socialTopic);
+  const w = await T.socialPrepare(env, Date.parse("2026-12-19T08:45:00Z"), ["keyfacts", "checklist", "timeline"]), topics = posted.slice(before).map(p => T.socialTopic(p.b.title || "")), notesUsed = Object.values(w.notes).map(T.socialTopic);
   ok(!notesUsed.includes("STCW") && new Set(notesUsed).size === notesUsed.length && notesUsed.length >= 2, "a batch never repeats a topic, and skips topics already scheduled or used in the last 3 weeks (STCW)", JSON.stringify(notesUsed)); }
 { const env3 = { ...env, MAXSOCIAL: { fetch: async () => new Response("not found", { status: 404 }) } };
   const r = await T.socialApi(env3, "/api/posts"); ok(r.status === 200 && Array.isArray(r.j.posts), "binding answers 404 → Max tries the address too (whichever works is used)", String(r.status)); }
