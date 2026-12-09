@@ -132,6 +132,8 @@ const LESSONS = [
     title: "SeaLex took a date from the description instead of the page date", cause: "When reading an IMO page, SeaLex used the first date anywhere in the page. The description in the page head can quote another date (like an entry-into-force date), so an update could show 1 Jan 2028 instead of the day it was published (found by the Library Checker test, 3 Dec 2026).", fix: "SeaLex now skips the page head and meta tags and reads the date from the page body only.", you: "", prevent: "When reading a date from a web page, never take it from the head or meta description; use the published date in the body."},
   {id: "dept-wrong-field", kind: "code", match: /0 rate lists|0 of 5 opened/i,
     title: "Finance showed 0 rate lists and 0 of 5 investments opened", cause: "The department check read the saved rate list alone (empty until the first refresh) instead of the merged list, and counted opened investments from a field the investment view does not return (found by Mark, 6 Dec 2026).", fix: "Read the merged list (investGuide) and count opened investments from parts[].product.", you: "", prevent: "When a window shows a number, read it from the same function the detail screen uses."},
+  {id: "schedule-as-routine", kind: "code", match: /routine|schedule|alarm/i,
+    title: "A daily schedule with many times became one checklist", cause: "Mark's message said 'routine', so Max saved it as a checklist routine (steps to tick) with no alarms, instead of one alarm per time (9 Dec 2026).", fix: "A message with 3 or more times now becomes one repeating alarm per time — every day, Mon–Fri or Sat–Sun as written — shown in a list for 'yes' before anything is added to the calendar.", you: "", prevent: "When a message has several clock times, each time is its own alarm; 'routine' alone (no times) is a checklist."},
   {id: "social-duplicates", kind: "code", match: /same post|similar post|duplicate/i,
     title: "Max drafted look-alike Facebook posts", cause: "Max only avoided re-using the same NOTE; several notes cover the same convention (e.g. STCW), so it wrote 3 posts on one topic and Mark rejected 2 (8 Dec 2026).", fix: "Max now compares the TOPIC (SOLAS, STCW, MLC, FAL, Load Lines…): never two posts on one topic while one is waiting or scheduled, or was posted or rejected in the last 3 weeks; one topic per batch; a post whose title is about another topic is refused.", you: "", prevent: "De-duplicate by what the reader sees (the subject), not by the internal source id."},
   {id: "social-404-binding", kind: "code", match: /max-social.*404|answered 404/i,
@@ -306,7 +308,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-09a";
+const WORKER_VERSION = "max-worker-2026-12-09b";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -1301,6 +1303,20 @@ async function calendarRoutes(request, env, url, origin) {
         gapi(env, TASKS + "?" + new URLSearchParams({showCompleted: "false", maxResults: "25"})).catch(() => ({items: []}))]);
       return json({events: (ev.items || []).map(e => ({id: e.id, title: e.summary || "(no title)", start: e.start?.dateTime || e.start?.date, end: e.end?.dateTime || e.end?.date, allDay: !!e.start?.date, location: e.location || ""})),
         tasks: (tk.items || []).filter(t => t.status !== "completed").map(t => ({id: t.id, title: t.title || "(no title)", due: t.due ? t.due.slice(0, 10) : ""}))}, 200, origin, env);
+    }
+    // 9 Dec 2026 (Mark: "Max can't follow a simple daily schedule"): a list of times in one message → one alarm per line, each repeating
+    // every day, on weekdays or on weekends. Max reads the list here; the app shows it for "yes" before anything is added.
+    if (p === "/api/calendar/plan" && m === "POST") {
+      const text = cleanText(body.text, 3000); if (!text) return json({error: "No schedule text."}, 400, origin, env);
+      const sys = `You turn a person's daily schedule into separate phone alarms. Reply JSON {"items":[{"time":"HH:MM" (24-hour),"title":"short text, as he wrote it","days":"daily"|"weekdays"|"weekends"}]}.
+Rules: one item per time; when one time has different activities on weekdays and weekends, make one item for each with the right "days".
+"(weekdays)" or "(weekends)" next to an activity applies to that activity only. School or work activities are "weekdays" unless he says otherwise. Everything else is "daily".
+Keep his words (fix only obvious typos). Times like 0630 mean 06:30; 1615 means 16:15. Never invent items or times.`;
+      const r = await brainAsk(env, sys, text, 1500);
+      const items = (r.data?.items || []).map(x => ({time: String(x.time || "").trim(), title: cleanText(x.title, 120), days: ["daily", "weekdays", "weekends"].includes(x.days) ? x.days : "daily"}))
+        .filter(x => /^([01]\d|2[0-3]):[0-5]\d$/.test(x.time) && x.title).slice(0, 30);
+      if (!items.length) return json({error: r.error || "I could not read the times in that list."}, 422, origin, env);
+      return json({items}, 200, origin, env);
     }
     if (p === "/api/calendar/event" && m === "POST") {
       const title = cleanText(body.title, 200), tz = cleanText(body.tz, 60) || "UTC";

@@ -3372,6 +3372,8 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    if(has(/^(skip|skip it|skip this|next one|pass|laktaw)\b/))return {type:'routine_step',query:'skip'};
    if(has(/^(stop|stop (the )?routine|cancel( the)? routine|end( the)? routine|quit)\b/))return {type:'routine_step',query:'stop'};
   }
+  // ---- a daily schedule with 3+ times (9 Dec 2026, Mark) → one repeating alarm per time, not a checklist ----
+  if(schedTimes(raw)>=3&&has(/\b(routines?|schedules?|everyday|every ?day|daily|weekdays?|weekends?|araw-araw)\b/))return {type:'schedule_plan',query:raw};
   // ---- routines ----
   if(has(/\b(routines?|checklists?)\b/)&&!has(/\b(reminder|calendar|skills?)\b/)){
    if(has(/^(start|begin|run|do|let'?s do|simulan)\b/)){return {type:'start_routine',query:raw.replace(/^.*?\b(start|begin|run|do|let'?s do|simulan)\b\s*(my |the )?/i,'').replace(/\s*(routine|checklist)\b.*$/i,'')}}
@@ -4752,6 +4754,23 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  const rstate=()=>jget(ROUT_STATE,{});
  function findRoutine(name){const k=norm(String(name||'').replace(/\b(my|the|routine|checklist)\b/gi,' '));const list=routines();return list.find(r=>norm(r.name)===k)||list.find(r=>k&&(norm(r.name).includes(k)||k.includes(norm(r.name))))||(list.length===1&&!k?list[0]:null)}
  function splitSteps(t){return String(t||'').replace(/\band then\b|\bthen\b/gi,',').split(/\s*(?:,|;|\n|\band\b(?=[^,]*$))\s*/i).map(x=>x.replace(/^(?:[-•]\s*|\d+[.)]\s+)/,'').replace(/[.!]+$/,'').trim()).filter(x=>x.length>1).slice(0,20)}
+ // 9 Dec 2026 (Mark): "make a routine schedule alarm: 0630 wake up, 0645 exercise…" → one alarm per time (daily / weekdays / weekends), confirmed first
+ function schedTimes(t){return (String(t||'').match(/\b(?:[01]?\d|2[0-3])(?::|\.)?[0-5]\d\s*(?:am|pm)?\b|\b(?:[1-9]|1[0-2])\s*(?:am|pm)\b/gi)||[]).filter(x=>/:|\.|am|pm/i.test(x)||/^\d{4}$/.test(x.trim())).length}
+ async function schedulePlan(raw){
+  if(!/^linked/.test(cloud.google||''))return needGoogleMsg;
+  setSub('','Reading your schedule…');
+  const {r,data}=await postJson('/api/calendar/plan',{text:raw},60000);
+  if(!r.ok||!data.items)return 'I couldn’t read that schedule. '+((data&&data.error)||'');
+  const items=data.items,DAYS={daily:'every day',weekdays:'Mon–Fri',weekends:'Sat–Sun'},RR={daily:'RRULE:FREQ=DAILY',weekdays:'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',weekends:'RRULE:FREQ=WEEKLY;BYDAY=SA,SU'};
+  const fmt=t=>{const [h,m]=t.split(':').map(Number);return (h%12||12)+':'+pad(m)+(h<12?' am':' pm')};
+  const next=(t,days)=>{const [h,m]=t.split(':').map(Number),d=new Date();d.setHours(h,m,0,0);for(let i=0;i<8;i++){const wd=d.getDay(),ok=days==='daily'||(days==='weekdays'?wd>=1&&wd<=5:wd===0||wd===6);if(d>new Date()&&ok)break;d.setDate(d.getDate()+1);d.setHours(h,m,0,0)}return d};
+  const cards=[{badge:'ALARMS',title:items.length+' alarms, repeating',lines:items.map(x=>'⏰ '+fmt(x.time)+' — '+x.title+' · '+DAYS[x.days])}];
+  return askConfirm('I’ll add '+items.length+' repeating alarms to your calendar, each with a reminder at its time: '+items.slice(0,4).map(x=>fmt(x.time)+' '+x.title).join(', ')+(items.length>4?' and '+(items.length-4)+' more':'')+'. Check the list.',async()=>{
+   let ok=0,bad=[];
+   for(const x of items){try{const {r:rr,data:dd}=await postJson('/api/calendar/event',{title:'⏰ '+x.title,start:localISO(next(x.time,x.days)),durationMinutes:5,reminderMinutes:0,recurrence:RR[x.days],tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'},20000);if(rr.ok)ok++;else bad.push(x.title+(dd&&dd.error?' ('+dd.error+')':''))}catch(e){bad.push(x.title)}}
+   lastCreated=null;
+   return 'Done: '+ok+' of '+items.length+' alarms added to your calendar, repeating as listed.'+(bad.length?' Not added: '+bad.join('; ')+'.':'')+' Your phone rings each one through Google Calendar notifications.'},cards,'Your daily alarms');
+ }
  async function newRoutine(d,raw){
   let name=String(d?.name||'').trim(),steps=d?.steps||[];
   if(!steps.length){const m=String(raw||'').match(/(?:new routine|create (?:a )?routine|add (?:a )?routine|my)\s+(?:called |named )?(.{2,40}?)\s+(?:routine|checklist)?\s*(?:is|:|—|-|with steps?|goes)\s+(.+)$/i)||String(raw||'').match(/(?:new routine|routine)\s+(.{2,40}?)\s*:\s*(.+)$/i);if(m){name=name||m[1];steps=splitSteps(m[2])}}
@@ -7049,6 +7068,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    case 'show_outbox':return showOutbox();
    case 'offline_results':return showOfflineResults();
    case 'new_routine':return await newRoutine(a.details||{},raw);
+   case 'schedule_plan':return await schedulePlan(raw);
    case 'start_routine':return startRoutine(a.details||{name:a.query});
    case 'routine_step':return routineStep(a.query||'done');
    case 'show_routines':return showRoutines();

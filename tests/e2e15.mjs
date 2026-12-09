@@ -50,7 +50,8 @@ globalThis.fetch = async (u, o = {}) => {
   if (url.includes("generativelanguage")) {
     const bd = JSON.parse(o.body); gem.push(bd); const sys = JSON.stringify(bd.systemInstruction || ""); const q = bd.contents.at(-1).parts[0].text;
     let out;
-    if (/COACH MODE/.test(sys)) {
+    if (/separate phone alarms/.test(sys)) out = { items: [{ time: "06:30", title: "Wake up", days: "daily" }, { time: "07:30", title: "Marco take bath and vitamins", days: "weekdays" }, { time: "08:00", title: "Marco go to school", days: "weekdays" }, { time: "10:30", title: "Marco take a bath and vitamins", days: "weekends" }, { time: "19:30", title: "Review and Study", days: "daily" }] };
+    else if (/COACH MODE/.test(sys)) {
       coachSys.push(sys);
       out = /check in/i.test(q) ? { reply: "Okay.", action: { type: "coach_checkin", details: { coach: "fitness", time: "20:00", repeat: "daily" } }, coach_notes: [] }
         : { reply: "Great goal. Start with 3 sets of 10 push-ups after your watch.", action: null, coach_notes: ["Goal: 10 push-ups a day", "Works 4-on 8-off watches"] };
@@ -103,6 +104,13 @@ await p.click("#closeConnection");
 const home = async () => { if (await vis("#miniHome")) await p.click("#miniHome"); };
 const posts = () => calOps.filter(x => x.method === "POST");
 
+// 9 Dec 2026 (Mark): a daily schedule with many times → one repeating alarm per time (daily / weekdays / weekends), after "yes"
+{ const n0 = posts().length;
+  await say("Max make a routine schedule alarm for the following day routine. 0630 - wake up, 0730 - (weekdays) Marco take bath and vitamins, 0800 - Marco go to school, 1030 - (weekends) Marco take a bath and vitamins, 1930 - Review and Study.");
+  let a0 = await answer();
+  ok(/add 5 repeating alarms/.test(a0) && /Say yes/.test(a0) && posts().length === n0, "a schedule list → 5 alarms shown for approval first, nothing added yet", a0);
+  await say("yes"); a0 = await answer(); const ev = posts().slice(n0).map(x => x.body);
+  ok(/5 of 5 alarms added/.test(a0) && ev.length === 5 && ev.every(e => /^⏰ /.test(e.summary) && e.reminders?.overrides?.[0]?.minutes === 0) && /BYDAY=MO,TU,WE,TH,FR/.test(ev[1].recurrence[0]) && /BYDAY=SA,SU/.test(ev[3].recurrence[0]) && /FREQ=DAILY/.test(ev[0].recurrence[0]), "after yes: 5 alarms, each ringing at its time, weekdays / weekends / daily as listed", a0 + JSON.stringify(ev.map(e => [e.summary, e.recurrence]))); }
 // routines
 await say("my morning routine is check email, check my watchlist and 20 push-ups");
 let a = await answer();
