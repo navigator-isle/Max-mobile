@@ -19,7 +19,7 @@ await db.prepare("CREATE TABLE IF NOT EXISTS max_notes (id TEXT PRIMARY KEY, tit
 ok(T.sxArea({ desk: "imo", title: "x" }) === "IMO" && T.sxArea({ desk: "industry", title: "Liberia registry warns on certificates" }) === "Flag States" && T.sxArea({ desk: "usa", title: "USCG rule" }) === "Ports & country rules", "each update is put in IMO, Ports & country rules or Flag States");
 const now = Date.now();
 const r = await T.sxDaily(env, now);
-ok(/imo: /.test(r) && /flag: /.test(r) && /industry: /.test(r) && /usa: /.test(r), "every desk runs the same evening (not one desk a week)", r);
+ok(/imo: /.test(r) && /flag: /.test(r) && /industry: /.test(r) && /usa: /.test(r) && /registries: /.test(r), "every desk runs the same evening (not one desk a week)", r);
 ok(hit["www.gov.uk"] === 1 && hit["gcaptain.com"] === 1 && hit["www.tokyo-mou.org"] === 1, "all sources were scanned", JSON.stringify(hit));
 ok(/not emailed \(Gmail isn't connected\)/.test(r), "without Gmail it says so, and keeps the updates for the next try", r);
 const all = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='sx_updates'").first()).value);
@@ -30,4 +30,14 @@ ok(/Source: /.test(b.text) && /turn off SeaLex emails/.test(b.text), "each updat
 ok(T.sxEmailBody(all, now + 500, now + 1000).fresh.length === 0, "updates already emailed are not sent again");
 const r2 = await T.sxDaily(env, now + 36e5);
 ok(/imo: ran today/.test(r2), "a second run the same day does not scan again", r2);
+// 10 Dec 2026: flag registries read directly
+const pan = `<table><tr><td>359</td><td>Guidance for the implementation and certification of the ISPS Code.</td><td>November, 2026</td><td>CIRCULARS ISPS CODE</td><td>November, 2017</td><td><a href="https://www.panamashipregistry.com/wp-content/uploads/2026/10/MMC-359-20-11-2026.pdf">Preview</a></td></tr>
+<tr><td>194</td><td>Extended service intervals not exceeding 30 months for novel inflatable liferafts.</td><td>November, 2026</td><td>CIRCULARS</td><td>DECEMBER, 2008</td><td><a href="https://www.panamashipregistry.com/wp-content/uploads/2026/01/MMC-194-November-2026-CM-Rev-dccm.pdf">Preview</a></td></tr></table>`;
+const P = T.sxParsePanama(pan);
+ok(P.length === 2 && /^Panama MMC-359: Guidance for the implementation and certification of the ISPS Code/.test(P[0].title) && new Date(P[0].at).toISOString().slice(0, 10) === "2026-11-20" && new Date(P[1].at).toISOString().slice(0, 7) === "2026-11", "Panama circulars: number, title and the exact date from the PDF name", JSON.stringify(P.map(x => [x.title, new Date(x.at).toISOString()])));
+const iri = `<article><h2><a href="https://www.register-iri.com/blog/rmi-hosts-seminar-in-hamburg/">RMI Hosts Collaborative Shipowner Seminar in Hamburg</a></h2><span>4 December 2026</span></article>
+<article><h2><a href="https://www.register-iri.com/blog/new-marine-notice-on-ihm-certification/">New Marine Notice on IHM certification requirements</a></h2><span>2 December 2026</span></article><a href="https://www.register-iri.com/blog/category/registry-update/page/2/">Older posts</a>`;
+const I = T.sxParseIri(iri);
+ok(I.length === 1 && /IHM certification/.test(I[0].title) && new Date(I[0].at).toISOString().slice(0, 10) === "2026-12-02", "Marshall Islands: keeps rule news with its date, skips events news", JSON.stringify(I));
+ok(T.sxArea({ desk: "registries", title: "Panama MMC-359", src: [["Panama Merchant Marine Circulars"]] }) === "Flag States" && T.sxArea({ desk: "registries", title: "New port limits in Singapore Strait", src: [["MPA Singapore"]] }) === "Ports & country rules", "registry news goes under Flag States; MPA port news under Ports & country rules");
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

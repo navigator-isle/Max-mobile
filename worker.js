@@ -138,6 +138,8 @@ const LESSONS = [
     title: "Gundam Isle: a second Facebook page", cause: "Max-Social knew only one Page (All About Sea), so posts for another page would have gone to the wrong page or used the wrong token (Mark added Gundam Isle, 9 Dec 2026).", fix: "Every post now belongs to one page (sea or gundam) with its own Page ID, token, days and source rules. Gundam Isle posts are made only from hobbyisle.com Gundam pages, each fact must be written on the page the post links to, and they go out Tue/Thu/Sat 8 pm after Mark approves.", you: "Approve Gundam Isle posts in Ads › Gundam Isle.", prevent: "When a second page or account is added, tag every item with it and never share a token or schedule between them."},
   {id: "sealex-weekly-only", kind: "code", match: /sealex.*(daily|every day|email)|new updates.*email/i,
     title: "SeaLex scanned each source only once a week", cause: "The SeaLex research team ran one desk a day, so each source (IMO, flag/PSC, industry, USA) was read only weekly and nothing was emailed (Mark, 10 Dec 2026).", fix: "Every desk now runs every evening at 10 pm Manila, and one email lists only the updates issued that day, grouped IMO / Ports & country rules / Flag States. If Gmail fails, the same updates are tried again the next evening.", you: "Say “turn off SeaLex emails” to stop them.", prevent: "Daily-news jobs scan every source daily; email only what is new since the last sent email."},
+  {id: "email-one-system", kind: "code", match: /secretary.*email|email.*secretary|who sends (the )?emails?/i,
+    title: "Emails: the Secretary is the only sender", cause: "SeaLex was set to email Mark by itself, next to the Secretary's own outbox (Mark, 10 Dec 2026: “one system only — the Secretary always manages the email”).", fix: "Every department hands its email to the Secretary (secretarySend / gmailSend): one pause switch, one outbox for anything unusual, one Sent list in Secretary › Email showing which department each email was for.", you: "See Secretary › Email for what was sent.", prevent: "New email features must call secretarySend, never Gmail directly."},
   {id: "social-saturday-only", kind: "code", match: /not creat|no new post|other posts/i,
     title: "No new Facebook posts after rejects", cause: "Max drafted posts only on Saturdays, so after Mark rejected posts or a draft failed, nothing new came for days (9 Dec 2026).", fix: "Max now keeps 3 posts ready (waiting or scheduled ahead): he refills at 4, 6 and 8 pm every day, right after a reject, and when Mark taps 'Make posts now'; the window shows the last drafting result and why a post was not possible.", you: "", prevent: "A queue that people consume must be refilled whenever it runs low, not on a fixed weekday."},
   {id: "social-duplicates", kind: "code", match: /same post|similar post|duplicate/i,
@@ -314,7 +316,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-10d";
+const WORKER_VERSION = "max-worker-2026-12-10e";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -2828,6 +2830,11 @@ const SX_DESKS = [
     {n: "gCaptain", u: "https://gcaptain.com/feed/", t: "rss"}, {n: "MarineLink", u: "https://www.marinelink.com/news/rss", t: "rss"},
     {n: "Splash247", u: "https://splash247.com/feed/", t: "rss"}, {n: "Hellenic Shipping News", u: "https://www.hellenicshippingnews.com/feed/", t: "rss"},
     {n: "Ship Technology", u: "https://www.ship-technology.com/feed/", t: "rss"}]},
+  // 10 Dec 2026 (Mark): flag registries read directly (Liberia's list loads by script, so it still comes through the news sites)
+  {id: "registries", name: "Flag registries desk", day: 5, official: true, sources: [
+    {n: "Panama Merchant Marine Circulars", u: "https://www.panamashipregistry.com/segumar/merchant-marine-circulars/", t: "panama"},
+    {n: "Marshall Islands Registry (IRI)", u: "https://www.register-iri.com/blog/category/registry-update/", t: "iri"},
+    {n: "MPA Singapore", u: "https://www.mpa.gov.sg/feeds/media-releases", t: "rss"}]},
   {id: "usa", name: "USA desk", day: 4, official: true, sources: [
     {n: "US Federal Register (Coast Guard)", u: "https://www.federalregister.gov/api/v1/documents.json?conditions[agencies][]=coast-guard&order=newest&per_page=15", t: "fedreg"}]}];
 const SX_TOPIC = /\b(IMO|MSC|MEPC|SOLAS|MARPOL|STCW|MLC|ISM|ISPS|BWM|ballast|polar code|IGF|IMDG|COLREG|load lines?|regulation|convention|circular|amendment|entry into force|in force|port state|PSC|detention|inspection campaign|CIC|sulphur|sulfur|ECA|emission|CII|EEXI|FuelEU|ETS|decarbon|cyber|seafarer|crew|manning|certificate|class(ification)? society|flag state|guidance|MARAD|Coast Guard|USCG|ECDIS|GMDSS|LNG|ammonia|methanol|net-zero|IMSBC|IBC|IGC|ISGOTT|piracy|Red Sea|sanction|shadow fleet)\b/i;
@@ -2835,6 +2842,36 @@ const SX_TAGS = [["SOLAS", /\bSOLAS\b/i], ["MARPOL", /\bMARPOL\b|\bsulph?ur\b|\b
   ["ISM", /\bISM\b/i], ["ISPS", /\bISPS\b/i], ["BWM", /\bBWM\b|ballast water/i], ["Polar Code", /polar code/i], ["IGF Code", /\bIGF\b/i], ["IMDG", /\bIMDG\b/i], ["COLREG", /\bCOLREG/i],
   ["Load Lines", /load ?lines?/i], ["PSC", /\bPSC\b|port state control|\bdetention|\bMOU\b|inspection campaign/i], ["FuelEU", /FuelEU/i], ["EU ETS", /\bETS\b/i], ["Cyber", /cyber/i],
   ["IMSBC", /IMSBC/i], ["IBC Code", /\bIBC\b/i], ["IGC Code", /\bIGC\b/i], ["Bunkers", /bunker/i], ["HKC", /hong kong convention|ship recycling/i], ["AFS", /anti-?fouling|\bAFS\b/i], ["FAL", /\bFAL\b/i], ["LSA/FSS", /\bLSA\b|\bFSS\b/i]];
+const SX_MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const sxStrip = h => sxDecode(String(h || "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+// Panama: the circulars table — one row per circular, newest update first; the PDF name usually carries the exact date (DD-MM-YYYY)
+function sxParsePanama(html) {
+  const out = [], seen = new Set();
+  for (const m of String(html).matchAll(/href=["']([^"']*MMC-?\s?(\d+)[^"']*\.pdf)["']/gi)) {
+    const link = m[1].replace(/&amp;/g, "&"); if (seen.has(link)) continue; seen.add(link);
+    const before = html.slice(Math.max(0, m.index - 2500), m.index), tr = before.lastIndexOf("<tr"), row = sxStrip(tr >= 0 ? before.slice(tr) : before.slice(-900));
+    const f = /(\d{1,2})[-_. ](\d{1,2})[-_. ](20\d\d)/.exec(link), mn = new RegExp("(" + SX_MONTHS.join("|") + ")[ ,.\\-]+(20\\d\\d)", "i").exec(row) || new RegExp("(" + SX_MONTHS.join("|") + ")[-_ ]*(20\\d\\d)", "i").exec(link);
+    const at = f && +f[2] >= 1 && +f[2] <= 12 ? Date.UTC(+f[3], +f[2] - 1, +f[1], 12) : mn ? Date.UTC(+mn[2], SX_MONTHS.indexOf(mn[1].toLowerCase()), 1, 12) : 0;
+    const cells = row.split(/\s{2,}|(?<=\.)\s(?=[A-Z])/).map(x => x.trim()), title = (row.match(/[A-Z][^.]{12,200}\./) || [cells.sort((a, b) => b.length - a.length)[0] || ""])[0];
+    out.push({title: "Panama MMC-" + m[2] + ": " + cleanText(title, 180) + (/cancel/i.test(row + link) ? " (cancelled)" : ""), link, at, text: "Panama Merchant Marine Circular " + m[2] + " updated. " + cleanText(row, 300)});
+    if (out.length >= 25) break;
+  }
+  return out;
+}
+// Marshall Islands: the registry-update news list — title link, then its date ("4 December 2026"); only rule-related posts are kept
+const SX_RULE = /\b(notice|circular|advisory|requirement|regulat|amend|guidance|deadline|certif|inspection|sanction|security level|PSC|detention|MARPOL|SOLAS|STCW|MLC|ISM|ISPS|IHM|ballast|survey|compliance|seafarer)/i;
+function sxParseIri(html) {
+  const out = [], seen = new Set(), H = String(html);
+  for (const m of H.matchAll(/<a[^>]+href=["'](https?:\/\/(?:www\.)?register-iri\.com\/blog\/(?!category|page|tag|author)[a-z0-9-]+\/?)["'][^>]*>([\s\S]{8,300}?)<\/a>/gi)) {
+    const link = m[1], title = sxStrip(m[2]); if (seen.has(link) || title.length < 10 || /read more|continue/i.test(title)) continue; seen.add(link);
+    const dre = new RegExp("(\\d{1,2})\\s+(" + SX_MONTHS.join("|") + ")\\s+(20\\d\\d)", "i"), d = dre.exec(sxStrip(H.slice(m.index, m.index + 1500))) || dre.exec(sxStrip(H.slice(Math.max(0, m.index - 600), m.index)));
+    const at = d ? Date.UTC(+d[3], SX_MONTHS.indexOf(d[2].toLowerCase()), +d[1], 12) : 0;
+    if (!SX_RULE.test(title)) continue;
+    out.push({title: "Marshall Islands: " + cleanText(title, 180), link, at, text: title});
+    if (out.length >= 15) break;
+  }
+  return out;
+}
 const sxTags = text => SX_TAGS.filter(([, re]) => re.test(text)).map(([t]) => t).slice(0, 5);
 const SX_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const sxDate = ms => { const d = new Date(ms); return d.getUTCDate() + " " + SX_MON[d.getUTCMonth()] + " " + d.getUTCFullYear(); };
@@ -2890,7 +2927,7 @@ async function sxDeskRun(env, deskId, opts = {}) {
   const errors = [], fresh = [], cutoff = Date.now() - (opts.days || 21) * 864e5;
   for (const s of desk.sources) {
     let items = [];
-    try { const txt = await sxGet(s.u); items = s.t === "imo" ? sxParseImo(txt) : s.t === "fedreg" ? sxParseFedReg(txt) : sxParseFeed(txt); if (!items.length) errors.push(s.n + ": nothing readable"); }
+    try { const txt = await sxGet(s.u); items = s.t === "imo" ? sxParseImo(txt) : s.t === "fedreg" ? sxParseFedReg(txt) : s.t === "panama" ? sxParsePanama(txt) : s.t === "iri" ? sxParseIri(txt) : sxParseFeed(txt); if (!items.length) errors.push(s.n + ": nothing readable"); }
     catch (e) { errors.push(s.n + ": " + String(e.message || e).slice(0, 60)); continue; }
     const official = s.official ?? desk.official; let n = 0;
     for (const it of items) {
@@ -2968,6 +3005,7 @@ const SX_PORTS = /\b(port of|port state|PSC|MOU|detention|harbour|harbor|canal|t
 function sxArea(u) {
   const t = [u.title, u.lead, (u.src?.[0]?.[0] || "")].join(" ");
   if (u.desk === "imo") return "IMO";
+  if (u.desk === "registries") return /MPA/.test(u.src?.[0]?.[0] || "") && !SX_FLAGS.test(t) ? "Ports & country rules" : "Flag States";
   if (SX_FLAGS.test(t)) return "Flag States";
   if (u.desk === "usa" || u.desk === "flag" || SX_PORTS.test(t)) return "Ports & country rules";
   return /\b(IMO|MSC|MEPC|SOLAS|MARPOL|STCW|MLC)\b/.test(t) ? "IMO" : "Other regulation news";
@@ -3000,7 +3038,7 @@ async function sxEmail(env, now = Date.now()) {
   const last = Number(await srvSetting(env, "max_srv_sealex_emailed")) || now - 26 * 36e5;
   const {fresh, subject, text} = sxEmailBody(await setting(env, "sx_updates", []), last, now);
   if (!fresh.length) { await srvSetting(env, "max_srv_sealex_emailed", String(now)); return "no new updates issued today, no email"; }
-  const r = await paperSendEmail(env, subject, text, "max_srv_sealex_email");
+  const r = await secretarySend(env, "SeaLex", subject, text, "max_srv_sealex_email");   // SeaLex hands it to the Secretary
   if (r === "emailed") await srvSetting(env, "max_srv_sealex_emailed", String(now));   // not sent → tried again with the next evening's updates
   return r + " (" + fresh.length + " update" + (fresh.length === 1 ? "" : "s") + ")";
 }
@@ -3805,6 +3843,7 @@ async function deptCtx(env) {
   await tryi("sxu", async () => (await setting(env, "sx_updates", [])).length);
   await tryi("checkLog", async () => await setting(env, "lib_checker_log", []));
   for (const k of ["sec_mail_log", "sec_followups", "sec_outbox", "sec_clashes", "fin_invoices"]) await tryi(k, async () => await setting(env, k, []));
+  await tryi("email_log", async () => (await setting(env, "max_srv_email_log", null)) || []);
   for (const k of ["mail_apps", "mail_websites", "mail_advertising"]) await tryi(k, async () => await setting(env, k, []));
   await tryi("guide", async () => await investGuide(env));   // the merged list (saved + built-in); the saved copy alone can be empty → "0 rate lists" (6 Dec 2026)
   await tryi("apps", async () => await appsState(env));
@@ -3856,6 +3895,7 @@ const DEPT_BUILD = {
     const clashes = ctx.sec_clashes || [], fu = ctx.sec_followups || [], box = ctx.sec_outbox || [], top = Object.entries(ctx.sec_senders || {}).sort((a, b) => b[1].score - a[1].score).slice(0, 5);
     const email = deptSub("email", "Email", [dc("Gmail connected", !!g, g ? "yes" : "not linked"), dc("Send permission", !g || /gmail/.test(scopes), /gmail/.test(scopes) ? "yes" : "missing", {soft: true}), ran, dc("Outbox: nothing waiting", !box.length, box.length + " email(s) wait for your OK", {soft: true})],
       [week.length + " emails this week · " + week.filter(m => m.important).length + " important · " + week.filter(m => m.to).length + " sent to other departments",
+       ...(ctx.email_log || []).slice(-5).reverse().map(e => "Sent: " + new Date(e.at + 8 * 36e5).toISOString().slice(5, 16).replace("T", " ") + " · for " + (e.dept || "Max") + " · " + e.subj + (e.r !== "sent" ? " (" + e.r + ")" : "")),
        ...box.map(b => "Waiting for your OK: " + b.subj),
        ...fu.map(f => "No reply yet: " + f.subject + " (to " + f.to + ")"),
        top.length ? "Important senders: " + top.map(([e, v]) => v.name || e).join(", ") : "",
@@ -5988,7 +6028,7 @@ function paperEmailText(S, entries, weekly) {
 async function gmailSend(env, raw, kind = "user") {
   let subj = ""; try { const m = /\r\nSubject: =\?UTF-8\?B\?([^?]+)\?=/.exec("\r\n" + raw.slice(0, 4000)); subj = m ? decodeURIComponent(escape(atob(m[1]))) : ""; } catch {}
   if (!SEC_ALLOWED.has(kind) && (await srvSetting(env, "sec_email_on").catch(() => null)) === "1") return await secOutboxHold(env, kind, raw, subj);   // Outbox gatekeeper (3 Dec 2026) — off while email is paused
-  const log = async (r, id) => { try { const L = (await setting(env, "max_srv_email_log", null)) || []; L.push({at: Date.now(), subj: cleanText(subj, 50), r, id: String(id || "").slice(0, 8)}); await srvSetting(env, "max_srv_email_log", JSON.stringify(L.slice(-15))); } catch {} };
+  const log = async (r, id) => { try { const L = (await setting(env, "max_srv_email_log", null)) || []; L.push({at: Date.now(), subj: cleanText(subj, 50), r, id: String(id || "").slice(0, 8), dept: SEC_FROM[kind] || kind}); await srvSetting(env, "max_srv_email_log", JSON.stringify(L.slice(-15))); } catch {} };
   let res;
   try { res = await gapi(env, GMAIL + "/messages/send", {method: "POST", body: JSON.stringify({raw: b64url(raw)})}); }
   catch (e) { await log("failed: " + cleanText(String(e.message), 100)); throw e; }
@@ -5996,6 +6036,10 @@ async function gmailSend(env, raw, kind = "user") {
   if (!(res && res.id)) throw new Error("Gmail did not accept the email (no message id)");
   return res;
 }
+// 10 Dec 2026 (Mark): "one system only — the Secretary always manages the email". Every department hands its email to the Secretary here;
+// the Secretary adds who it is for, sends it through the one outbox (gmailSend: pause switch, outbox for anything unusual, sent log) and records it.
+const SEC_FROM = {trade: "Finance", money: "Finance", rates: "Finance", report: "Finance", guard: "System (Guard)", backup: "System", sealex: "SeaLex", user: "You"};
+async function secretarySend(env, dept, subject, text, gate) { return await paperSendEmail(env, subject, text + "\n\n— Sent by Max's Secretary for " + dept + ".", gate); }
 async function paperSendEmail(env, subject, text, gate = "max_srv_trader_email") {
   if (!env.MAX_OWNER_EMAIL || !(await googleRow(env, true))) return "not emailed (Gmail isn't connected)";
   if ((await srvSetting(env, gate)) === "off") return "emails off";
@@ -6754,7 +6798,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
