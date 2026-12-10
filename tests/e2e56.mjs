@@ -45,7 +45,12 @@ ok(await p.evaluate(() => { const q = s => document.querySelector(s).getBounding
 await p.locator(".dept-ov.drop", { hasText: "Research" }).click(); await p.waitForTimeout(150);
 ok(await p.isVisible("#deptScreen") && await p.isVisible(".dept-ov-more") && await p.locator(".dept-ov.drop.open").count() === 1, "a sub-department in Overview opens as a dropdown in place (no new window)");
 await p.locator(".dept-ov.drop", { hasText: "Research" }).click(); await p.waitForTimeout(150);
+ok(await p.evaluate(() => { const f = document.querySelector(".dept-ov-more .ov-foot"); return f && /Analyst/.test(f.textContent) && f === f.parentNode.lastElementChild && parseFloat(getComputedStyle(f).fontSize) < 11; }), "dropdown: Analyst line at the bottom in small print");
 ok(await p.locator(".dept-ov-more:visible").count() === 0, "tap again closes it");
+await p.click("#deptTalk"); await p.waitForTimeout(300);
+ok(await p.isVisible("#miniType") && await p.isVisible("#miniSend"), "the orb shows Tap the circle to talk with a chat box under it");
+await p.click("#miniClose"); await p.waitForTimeout(200);
+ok(!(await p.isVisible("#miniType")), "✕ closes the talk card");
 await p.evaluate(() => { const n = document.createElement("div"); n.style.height = "3000px"; n.id = "pad"; document.querySelector("#deptBody").append(n); window.scrollTo(0, 1500); });
 ok(await p.evaluate(() => Math.abs(document.querySelector(".dh-sticky").getBoundingClientRect().top) < 2 && document.querySelector("#deptHeadIcons .dept-icons").getBoundingClientRect().top > 0), "header and sub-department icons stay on top while scrolling");
 await p.evaluate(() => { document.querySelector("#pad").remove(); window.scrollTo(0, 0); });
@@ -67,9 +72,13 @@ await p.evaluate(() => { const all = JSON.parse(localStorage.getItem("max_notes_
 await p.locator("#libRow button", { hasText: "Journal" }).click(); await p.waitForTimeout(300);
 ok(await p.isVisible("#notesSearch") && !(await p.isVisible("#vaultMoreBtn")) && /Search journal/.test(await p.getAttribute("#notesSearch", "placeholder")), "10 Dec 2026: Journal has a search bar and no ⋯");
 await p.fill("#notesSearch", "tomato"); await p.waitForTimeout(150);
+ok(!/private diary/.test(await p.textContent("#notesScreen")) && await p.evaluate(() => { const b = document.querySelector("#jNew").getBoundingClientRect(); return Math.abs(innerHeight - b.bottom) < 40; }), "Journal: no diary text; New entry fixed at the bottom of the screen");
 ok(await p.locator("#jList .j-card:visible").count() === 1 && /Seeds/.test(await p.locator("#jList .j-card:visible").textContent()), "Journal search finds the matching entry only");
 await p.locator("#libRow button", { hasText: "To-do" }).click(); await p.waitForTimeout(300);
 ok(await p.inputValue("#notesSearch") === "" && !(await p.isVisible("#vaultMoreBtn")) && /Search to-do/.test(await p.getAttribute("#notesSearch", "placeholder")), "To-do has its own empty search bar and no ⋯");
+ok(!(await p.isVisible("#tdText")) && await p.evaluate(() => { const b = document.querySelector("#tdOpen").getBoundingClientRect(); return Math.abs(innerHeight - b.bottom) < 40; }), "To-do: Add to-do fixed at the bottom; the add box is hidden");
+await p.click("#tdOpen"); await p.waitForTimeout(100);
+ok(await p.isVisible("#tdText") && /^\d{4}-\d\d-\d\d$/.test(await p.inputValue("#tdDue")), "Add to-do opens the box with today's date filled in");
 await p.fill("#notesSearch", "passport"); await p.waitForTimeout(150);
 ok(/Renew passport/.test(await p.locator("#tdList").innerText()) && !/chicken/.test(await p.locator("#tdList").innerText()), "To-do search shows only matching items", await p.locator("#tdList").innerText());
 await p.fill("#notesSearch", "");

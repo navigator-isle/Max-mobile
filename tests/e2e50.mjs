@@ -33,8 +33,8 @@ await p.click("#edMoreBtn"); await p.click("#editorSave"); await p.waitForTimeou
 ok(/2/.test(await p.locator("#hubN_journal").textContent()), "the new entry is counted in Journal", await p.locator("#hubN_journal").textContent());
 // to-do
 await p.click('[data-hub="todo"]'); await p.waitForTimeout(300);
-await p.fill("#tdText", "Send survey documents"); const d = new Date(Date.now() + 864e5), ds = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-await p.fill("#tdDue", ds); await p.click("#tdAdd"); await p.fill("#tdText", "Buy stores"); await p.press("#tdText", "Enter"); await p.waitForTimeout(300);
+await p.click("#tdOpen"); await p.fill("#tdText", "Send survey documents"); const d = new Date(Date.now() + 864e5), ds = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+await p.fill("#tdDue", ds); await p.click("#tdAdd"); await p.click("#tdOpen"); await p.fill("#tdDue", ""); await p.fill("#tdText", "Buy stores"); await p.press("#tdText", "Enter"); await p.waitForTimeout(300);
 let td = await p.locator("#tdList").textContent();
 ok(/Tomorrow/.test(td) && /Send survey documents/.test(td) && /No date/.test(td) && /Buy stores/.test(td), "to-do: added items are grouped by Tomorrow and No date", td);
 const stored = await p.evaluate(() => JSON.parse(localStorage.getItem("max_notes_v3")).find(n => n.title === "To-do list"));
