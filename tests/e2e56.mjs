@@ -102,8 +102,16 @@ ok(await p.locator(".dept-icons button").count() === 4 && /GENO/.test(await p.te
 down = true; await p.reload(); await p.waitForTimeout(5500);
 await p.click('#deptL [data-dept="finance"]'); await p.waitForTimeout(400);
 ok(await p.locator(".dept-icons button").count() === 3 && !/Prices/.test(await p.textContent("#deptBody")), "with the server down the Finance window still opens from the saved copy: Virtual Fund, Investments, Income and Expenses (Prices removed)");
+{ const ar = p.locator(".attn-row").first(); if (await ar.count()) { await ar.click(); await p.waitForTimeout(100);
+  ok(await p.isVisible(".attn-more") && /Where/.test(await p.locator(".attn-more").first().textContent()) && await p.locator(".attn-more .pill").count() > 0, "10 Dec 2026: a Needs-attention line opens as a dropdown: where, what was found, and an Open button"); } }
+await p.locator(".dept-ov.drop", { hasText: "Virtual Fund" }).click(); await p.waitForTimeout(150);
+{ const t = await p.locator(".dept-ov-more:visible").first().innerText(); ok((t.match(/Moderate trade/g) || []).length === 1 && (t.match(/Risk trade/g) || []).length === 1, "Virtual Fund dropdown shows each part once (no repeated lines)", t); }
+await p.locator(".dept-ov.drop", { hasText: "Virtual Fund" }).click();
 await p.locator('.dept-icons button[data-sub="fund"]').click(); await p.waitForTimeout(200);
 ok(await p.textContent("#deptTitle") === "Virtual Fund" && (await p.locator('.dept-icons button').allTextContents()).join("|").replace(/\s+/g, " ") === "Moderate trade|Risk trade|Investment trade", "Virtual Fund has 3 parts: Moderate trade, Risk trade, Investment trade", (await p.locator('.dept-icons button').allTextContents()).join("|"));
+await p.locator(".dept-ov.drop", { hasText: "Risk trade" }).click(); await p.waitForTimeout(400);
+ok(/Crypto₱200,000₱197,700/.test(await p.locator(".ov-rich:visible").first().innerText().then(x => x.replace(/\s+/g, ""))) && await p.locator(".ov-rich:visible .down").count() > 0 && await p.locator(".ov-rich:visible .up").count() > 0, "Risk trade dropdown shows its Overview table, gains green and losses red");
+ok(!/Key facts[\s\S]*Risk trade/.test(await p.textContent("#deptBody")), "Key facts repeats nothing already in Overview");
 await p.locator('.dept-icons button[data-sub="risk"]').click(); await p.waitForTimeout(200);
 ok(await p.textContent("#deptTitle") === "Risk trade" && /Finance › Virtual Fund/.test(await p.textContent("#deptSub")) && await p.textContent("#deptBackLbl") === "Fund", "a part opens with the way back to Virtual Fund (Back label “Fund”)");
 { const t = await p.textContent("#deptBody");

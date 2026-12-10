@@ -312,7 +312,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-10b";
+const WORKER_VERSION = "max-worker-2026-12-10c";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -1377,6 +1377,8 @@ Keep his words (fix only obvious typos). Times like 0630 mean 06:30; 1615 means 
       } else if (Number(body2.durationMinutes) > 0 && cur.start?.dateTime) {
         patch.end = {dateTime: new Date(Date.parse(cur.start.dateTime) + Math.min(Number(body2.durationMinutes), 1440) * 60000).toISOString()};
       }
+      // 10 Dec 2026: the Calendar window can change how a reminder repeats (every day / Mon–Fri / Sat–Sun / once)
+      if (Array.isArray(body2.recurrence)) patch.recurrence = body2.recurrence.map(String).filter(r => /^RRULE:(FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY))(;(INTERVAL=\d{1,2}|BYDAY=((MO|TU|WE|TH|FR|SA|SU),?){1,7}|COUNT=\d{1,3}|UNTIL=\d{8}(T\d{6}Z)?))*$/.test(r)).slice(0, 1);
       if (Array.isArray(body2.reminders) || Number.isFinite(Number(body2.reminderMinutes))) patch.reminders = {useDefault: false, overrides: reminderList(body2.reminders, Number(body2.reminderMinutes))};
       if (!Object.keys(patch).length) return json({error: "What should I change?"}, 400, origin, env);
       const made = await gapi(env, CAL + "/" + id, {method: "PATCH", body: JSON.stringify(patch)});

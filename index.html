@@ -561,6 +561,18 @@ body.on-home .home-dock{display:flex}
 .td-add[hidden]{display:none!important}
 /* the bottom add buttons never move, even when the list is short (10 Dec 2026, Mark) */
 #notesScreen .vault-dock.hub-jdock,#notesScreen .vault-dock.hub-tdock{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid #3a3c52;background:#1e1f2e}
+/* 10 Dec 2026: Secretary › Calendar reminders */
+.cal-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.cal-t{flex:none;width:68px;font-size:.8rem;font-weight:600;color:#bfefff}
+.cal-tx{flex:1;min-width:0}.cal-tx b{display:block;font-size:.86rem;font-weight:600}.cal-tx small{display:block;font-size:.7rem;color:#8fa6bc;margin-top:1px}
+.cal-b{flex:none;width:30px;height:30px;border-radius:15px;border:1px solid #24465d;background:none;color:#9fc3dc;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.cal-del{color:#ff9b9b;border-color:#4a2a33}
+.cal-form{background:#0a1828;border:1px solid #1c344c;border-radius:16px;padding:12px;margin:10px 0}.cal-form h3{margin:0 0 8px;font-size:.9rem}
+.cal-form input,.cal-form select{width:100%;height:42px;border-radius:12px;border:1px solid #24465d;background:#071421;color:#e8f3ff;padding:0 12px;font:inherit;font-size:.88rem;box-sizing:border-box}
+.cal-f2{display:flex;gap:8px;margin-top:8px}.cal-f2>*{flex:1;min-width:0}.cal-f2 input[hidden]{display:none}.cal-f3{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+#deptScreen .cal-dock{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:center;padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));background:#050b15;border-top:1px solid #1b3b55}
+body.has-dock #deptScreen.dept{padding-bottom:96px}
+body.has-dock.dept-talking .mini-max{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 #notesScreen[data-hub="journal"] #journalView,#notesScreen[data-hub="todo"] #todoView{padding-bottom:84px}
 #tdAddRow{flex-wrap:wrap}#tdAddRow #tdText{flex:1 0 100%}#tdAddRow #tdDue{flex:1;width:auto}
 .hub-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0}
@@ -872,7 +884,7 @@ body.dept-talking .dh-orb{animation:dhPulse 1.2s ease-in-out infinite}
 .dc-kv:last-child,.dc-line:last-child{border-bottom:0}
 .dc-tools{margin-top:0}
 .dc-panel:empty{display:none}
-.dept-content .up,.dc-panel .up,.dh-main .up,.dept-ov .up{color:#4fd1a5}.dh-main .down,.dept-ov .down{color:#ff8a8a}.dh-stat b.up{color:#4fd1a5}.dh-stat b.down{color:#ff8a8a}
+.dept-content .up,.dc-panel .up,.dh-main .up,.dept-ov .up,.dept-box .up,.ov-rich .up{color:#4fd1a5}.dh-main .down,.dept-ov .down,.dept-box .down,.ov-rich .down{color:#ff8a8a}.dh-stat b.up{color:#4fd1a5}.dh-stat b.down{color:#ff8a8a}
 .dept-content .up,.dc-panel .up{color:#4fd1a5}.dept-content .down,.dc-panel .down{color:#ff8a8a}
 .fb-wrap{margin:6px 0 18px}.fb-slot{display:flex;justify-content:space-between;align-items:center;margin:2px 4px 8px}.fb-slot span{font-size:12px;opacity:.7}.fb-post{background:#fff;color:#050505;border-radius:14px;overflow:hidden}.fb-h{display:flex;gap:10px;align-items:center;padding:12px 12px 8px}.fb-h b{font-size:15px}.fb-h small{display:block;color:#65676b;font-size:12px}.fb-lg{width:40px;height:40px;border-radius:50%;background:#0B2A4A;display:flex;align-items:center;justify-content:center;flex:none}.fb-lg-g{background:#12161F}.fb-cap{padding:0 12px 10px;font-size:14px;line-height:1.4;white-space:pre-wrap}.fb-img{display:block;width:100%;height:auto}.fb-react{display:flex;justify-content:space-around;border-top:1px solid #e4e6eb;color:#65676b;font-size:13px;padding:8px 0;font-weight:600}.fb-meta{margin-top:8px;border:1px solid var(--line,#23405c);border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.45}.fb-meta .ok,.fb-msg .ok{color:#6ff0ae}.fb-meta .warn,.fb-msg .warn{color:#ffc96b}.fb-btns{display:flex;gap:10px;margin-top:8px}.fb-btns button{flex:1;border-radius:24px;padding:12px;font-size:15px;font-weight:600;border:0;cursor:pointer}.fb-ap{background:#2bb673;color:#04140b}.fb-ap:disabled{opacity:.5}.fb-rj{background:transparent;border:1.5px solid #e46a6a!important;color:#ff9a9a}.fb-msg{margin-top:6px}.fb-meta a{color:#8ab4ff}.fb-done .fb-btns{display:none}.pv-strat-row td{padding-top:4px;padding-bottom:4px;opacity:.9}.pv-strat-row td:first-child{padding-left:14px}.badge-mini.catch{background:#4a3410;color:#ffc96b}.badge-mini.ok{background:#0f3b30;color:#6ff0ae}.dc-fresh td.up{color:#6ff0ae}.dc-fresh td.down{color:#ff8fa5}.dc-fresh td{vertical-align:top}
 .dc-panel{margin-top:12px}
@@ -923,6 +935,11 @@ body.vault-mode .lib-sticky{background:#1e1f2e;box-shadow:0 0 0 100vmax #1e1f2e}
 .dept-ov-more .dept-row,.dept-ov-more .dept-kv{padding:6px 0;font-size:.74rem;line-height:1.3;min-height:0}
 .dept-ov-more .dept-kv span:last-child{text-align:right}
 .dept-ov-more .dept-note{font-size:.68rem;margin:4px 0 0;text-align:center}
+.attn-row{cursor:pointer}.attn-row::after{content:"";flex:none;margin-left:auto;width:7px;height:7px;border-right:2px solid #c9a35a;border-top:2px solid #c9a35a;transform:rotate(135deg);transition:transform .15s}
+.attn-row.open::after{transform:rotate(-45deg)}
+.attn-more{padding:2px 0 10px}.attn-more .dept-box{margin:0 0 8px;background:rgba(255,255,255,.04);padding:2px 12px;border-radius:12px;border:0}
+.attn-more .dept-kv{padding:6px 0;font-size:.74rem;line-height:1.3}.attn-more .dept-kv span:first-child{color:#c9b38a}.attn-more .dept-kv span:last-child{text-align:right}.attn-more .pill{min-height:34px;font-size:.78rem}
+.ov-rich .pv-sec{margin:0;padding:10px 12px;font-size:.8rem}.ov-rich .pv-sec h3{display:none}.ov-rich .pv-tbl{font-size:.74rem}.ov-rich .dc-sec{margin:0}
 .ov-foot{margin:6px 0 0;font-size:.6rem;color:#6f879c;text-align:center;line-height:1.3}
 .dept-ov-more .dept-kv span:first-child{color:#8fa6bc}
 #notesScreen[data-lib][data-hub="journal"] #vaultMoreBtn,#notesScreen[data-lib][data-hub="todo"] #vaultMoreBtn{display:none!important}
@@ -1838,7 +1855,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   if(!['home','notes','editor','research','projects','display','crew','shop','sealex','dept'].includes(name))name='home';
   screen=name;
   ['homeScreen','notesScreen','editorScreen','researchScreen','projectsScreen','displayScreen','crewScreen','shopScreen','sealexScreen','deptScreen'].forEach(id=>$(id).classList.toggle('active',id===name+'Screen'));
-  document.body.classList.toggle('on-home',name==='home');document.body.classList.toggle('on-dept',name==='dept');if(name!=='dept')document.body.classList.remove('dept-talking');
+  document.body.classList.toggle('on-home',name==='home');document.body.classList.toggle('on-dept',name==='dept');if(name!=='dept')document.body.classList.remove('dept-talking','has-dock');
   document.body.classList.toggle('vault-mode',name==='notes'||name==='editor');
   $('miniMax').hidden=name==='home';
   if(name==='notes'){renderList();syncNotes()}
@@ -6535,8 +6552,8 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  function deptHero(icon,title,sub,light,line){
   const h=deptEl('div','dept-hero');h.append(deptIc(icon,'dept-ic'));const t=deptEl('div');t.append(deptEl('b',null,line||LIGHT_WORD[light]||''),deptEl('small',null,sub));
   h.append(t);h.classList.add('l-'+light+'-hero');return h}
- function deptRows(lines,dots){const box=deptEl('div','dept-box'+(dots==='warn'?' warn':''));for(const l of lines){const r=deptEl('div','dept-row');if(dots)r.append(deptEl('span','dept-dot l-'+(dots==='warn'?'amber':dots)));r.append(deptEl('span',null,plainLine(l)));box.append(r)}return box}
- function deptKV(lines){const box=deptEl('div','dept-box');for(const l0 of lines){const l=plainLine(l0).replace(/^\s+/,''),m=/^([^:—]{2,40}?)(?::| — )\s*(.+)$/.exec(l);const r=deptEl('div',m?'dept-kv':'dept-row');if(m)r.append(deptEl('span',null,m[1]),deptEl('span',null,m[2]));else r.append(deptEl('span',null,l));box.append(r)}return box}
+ function deptRows(lines,dots){const box=deptEl('div','dept-box'+(dots==='warn'?' warn':''));for(const l of lines){const r=deptEl('div','dept-row');if(dots)r.append(deptEl('span','dept-dot l-'+(dots==='warn'?'amber':dots)));{const e=deptEl('span');e.innerHTML=pctHtml(plainLine(l));r.append(e)}box.append(r)}return box}
+ function deptKV(lines){const box=deptEl('div','dept-box');for(const l0 of lines){const l=plainLine(l0).replace(/^\s+/,''),m=/^([^:—]{2,40}?)(?::| — )\s*(.+)$/.exec(l);const r=deptEl('div',m?'dept-kv':'dept-row'),v=t=>{const e=deptEl('span');e.innerHTML=pctHtml(t);return e};if(m)r.append(deptEl('span',null,m[1]),v(m[2]));else r.append(v(l));box.append(r)}return box}   /* 10 Dec 2026: gains green, losses red here too */
  function deptActions(list,body){if(!list.length)return;const a=deptEl('div','dept-actions');for(const x of list){const b=deptEl('button','pill',x.label);b.onclick=async()=>{b.disabled=true;try{const res=await postJson(x.path,x.body,30000);b.textContent=res.r.ok?'Done':((res.data&&res.data.error)||'Failed')}catch(e){b.textContent=e.message}await deptRefresh()};a.append(b)}body.append(a)}
  // ---- department screen v3 (4 Dec 2026, Mark): header · sub-department row · search · main summary · needs attention · at a glance
  function deptIconRow(list,body,activeId,openFn){const g=deptEl('div','dept-icons'+(list.length<=5?' fit':''));if(list.length<=5)g.style.gridTemplateColumns='repeat(5,minmax(0,1fr))';for(const s of list){const c=deptEl('button',(s.later?'later ':'')+(s.id===activeId?'on':''));c.dataset.sub=s.id;c.setAttribute('aria-label',s.name);c.append(deptIc(s.id,'ic'),deptEl('span','lbl',s.name));c.onclick=()=>openFn(s);g.append(c)}body.append(g)}
@@ -6556,13 +6573,37 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    const lines=[s.summary||(s.later?'Later':s.info[0]||'')].concat(s.problems.length?['⚠ '+s.problems.length+(s.problems.length>1?' things':' thing')+' to look at — listed above']:[]);for(const l of lines.filter(Boolean).slice(0,2)){const q=deptEl('p');q.innerHTML=pctHtml(plainLine(l));tx.append(q)}
    r.append(tx);
    const more=deptEl('div','dept-ov-more');more.hidden=!deptOvOpen.has(s.id);
-   const an=(s.info||[]).filter(l=>/^Analyst\b/i.test(l)),kv=(s.info||[]).filter(l=>!/^Analyst\b/i.test(l)&&!String(s.summary||'').split(' · ').includes(l)&&l!==s.summary).slice(0,8),parts=(s.parts||[]).map(p=>p.name+': '+(p.summary||(p.later?'Later':'—'))),bad=(s.checks||[]).filter(c=>!c.ok).map(c=>c.name+' — '+c.detail);
-   if(parts.length)more.append(deptKV(parts));if(kv.length)more.append(deptKV(kv));if(bad.length)more.append(deptRows(bad.slice(0,4),'warn'));
-   if(!parts.length&&!kv.length&&!bad.length)more.append(deptEl('p','dept-note',s.later?'Not started yet.':'Nothing more to show yet.'));
+   // 10 Dec 2026 (Mark): no repeated lines — a line naming a part, or the same amount as the summary, is shown once
+   const pn=(s.parts||[]).map(p=>p.name.toLowerCase()),amt=l=>(String(l).match(/₱[\d,]+/)||[''])[0],dup=l=>{const k=String(l).split(/:| — /)[0].trim().toLowerCase();return pn.includes(k)||(pn.length&&amt(l)&&String(s.summary||'').includes(amt(l)))};
+   const an=(s.info||[]).filter(l=>/^Analyst\b/i.test(l)),kv=(s.info||[]).filter(l=>!/^Analyst\b/i.test(l)&&!String(s.summary||'').split(' · ').includes(l)&&l!==s.summary&&!dup(l)).slice(0,8),parts=(s.parts||[]).map(p=>p.name+': '+(p.summary||(p.later?'Later':'—'))),bad=(s.checks||[]).filter(c=>!c.ok).map(c=>c.name+' — '+c.detail);
+   const rich=deptRich(s);
+   if(rich){const w=deptEl('div','ov-rich');w.innerHTML='<p class="dept-note">Loading…</p>';more.append(w);r.addEventListener('click',()=>setTimeout(()=>{if(!w.dataset.done&&!more.hidden){w.dataset.done=1;rich().then(h=>{w.innerHTML=h}).catch(e=>{w.innerHTML='<p class="dept-note">Could not load: '+dcE(e.message||e)+'</p>'})}},0));if(deptOvOpen.has(s.id)){w.dataset.done=1;rich().then(h=>{w.innerHTML=h}).catch(()=>{})}}
+   else{if(parts.length)more.append(deptKV(parts));if(kv.length)more.append(deptKV(kv))}
+   if(bad.length&&!rich)more.append(deptRows(bad.slice(0,4),'warn'));
+   if(!rich&&!parts.length&&!kv.length&&!bad.length)more.append(deptEl('p','dept-note',s.later?'Not started yet.':'Nothing more to show yet.'));
    const foot=deptEl('p','ov-foot');foot.textContent=an.map(l=>plainLine(l).replace(/^Analyst\s*[:—-]\s*/i,'Analyst: ')).concat([checked]).join(' · ');more.append(foot);
    r.onclick=()=>{const o=more.hidden;more.hidden=!o;r.classList.toggle('open',o);r.setAttribute('aria-expanded',o);o?deptOvOpen.add(s.id):deptOvOpen.delete(s.id)};
    box.append(r,more)}
   body.append(box)}
+ // 10 Dec 2026 (Mark): an entry that has its own Overview table (Moderate, Risk, Investment trade) shows that same table in its dropdown
+ function deptRich(s){
+  if(s.id==='moderate')return async()=>{let d;try{d=await loadPaper()}catch(e){d=JSON.parse(localStorage.getItem('max_cache_paper')||'null');if(!d)throw e}return Array.isArray(d.cats)?pvOverview(d):paperHtml(d)};
+  if(s.id==='risk')return async()=>riskOverview(s.detail||{});
+  if(s.id==='vinvest')return async()=>{let g;try{g=await loadGuide()}catch(e){g=JSON.parse(localStorage.getItem('max_cache_guide')||'null');if(!g)throw e}return vinvestTable(g)};
+  return null}
+ // 10 Dec 2026 (Mark): each "Needs your attention" line opens as a dropdown too — where it is, what was found, what to do
+ function deptAttn(lines,subs,go){const box=deptEl('div','dept-box warn attn');
+  const all=[];for(const s of subs||[]){all.push([s,null]);for(const p of s.parts||[])all.push([p,s])}
+  for(const l of lines){const txt=typeof l==='string'?l:(l.name+' — '+l.detail);const hit=all.find(([x])=>(x.problems||[]).includes(txt))||all.find(([x])=>txt.startsWith(x.name+':'));
+   const r=deptEl('div','dept-row attn-row');r.setAttribute('role','button');r.append(deptEl('span','dept-dot l-amber'),deptEl('span',null,plainLine(txt)));
+   const more=deptEl('div','attn-more');more.hidden=true;
+   if(hit){const [x,par]=hit,c=(x.checks||[]).find(c=>!c.ok&&txt.includes(c.name+' — '+c.detail));const kv=[];
+    kv.push('Where: '+(par?par.name+' › ':'')+x.name);if(c){kv.push('Check: '+c.name);kv.push('Found: '+c.detail);if(c.fix)kv.push('What to do: '+c.fix)}
+    if(x.summary)kv.push('Now: '+x.summary);more.append(deptKV(kv));
+    if(go){const b=deptEl('button','pill','Open '+x.name);b.onclick=e=>{e.stopPropagation();go(x,par)};more.append(b)}}
+   else more.append(deptEl('p','dept-note','Max is checking this; it clears by itself once fixed.'));
+   r.onclick=()=>{more.hidden=!more.hidden;r.classList.toggle('open',!more.hidden)};box.append(r,more)}
+  return box}
  // signed percentages in a line turn green (gain) or red (loss) — 6 Dec 2026
  const pctHtml=t=>dashE(String(t==null?'':t)).replace(/(^|[\s(])([+\-−]\d+(?:\.\d+)?%)/g,(m,a,p)=>{const v=parseFloat(p.replace('−','-'));return a+(v?'<span class="'+(v>0?'up':'down')+'">'+p+'</span>':p)});
  const pctSign=t=>{const m=/([+\-−]\d+(?:\.\d+)?)%/.exec(String(t||''));const v=m?parseFloat(m[1].replace('−','-')):0;return v>0?'up':v<0?'down':''};
@@ -6580,7 +6621,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    if(extra){const r=deptEl('div','dept-ov');r.style.cursor='pointer';r.onclick=()=>extra(inp.value.trim());r.append(deptIc('notes','ic'));const tx=deptEl('div','tx');tx.append(deptEl('b',null,'Search all notes for “'+inp.value.trim()+'”'),deptEl('p',null,'Opens the Library vault'));r.append(tx);box.append(r)}
    if(box.childNodes.length)res.append(box)}}
  function deptRender(){
-  const meta=DEPTS0.find(x=>x[0]===deptOpen)||DEPTS0[0],d=deptFind(meta[0]),body=$('deptBody');body.replaceChildren();$('deptHeadIcons').replaceChildren();
+  const meta=DEPTS0.find(x=>x[0]===deptOpen)||DEPTS0[0],d=deptFind(meta[0]),body=$('deptBody');body.replaceChildren();$('deptHeadIcons').replaceChildren();document.body.classList.remove('has-dock');
   const subs=deptSubs(meta[0]),{sub,parent}=deptLocate(subs,deptSubOpen);
   $('deptBackLbl').textContent=parent?parent.name.replace(/^Virtual /,''):sub?meta[1]:'Home';$('deptTitle').textContent=sub?sub.name:meta[1];$('deptSub').textContent=parent?meta[1]+' › '+parent.name:sub?meta[1]:'Manager: '+meta[2];
   const checked=d&&deptData?'Checked '+new Date(deptData.at).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Not checked yet';
@@ -6596,7 +6637,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    // 10 Dec 2026 (Mark): Max format — no search bar and no summary card here; Needs your attention, then Overview,
    // where each sub-department opens as a dropdown in place (tap its icon above to go into it)
    if(subs.length)deptIconRow(subs,$('deptHeadIcons'),null,go);
-   if(probs.length)rest.append(deptEl('div','dept-sec','Needs your attention'),deptRows(probs.slice(0,6),'warn'));
+   if(probs.length)rest.append(deptEl('div','dept-sec','Needs your attention'),deptAttn(probs.slice(0,6),subs,(x,par)=>{if(par){deptSubOpen=x.id;deptRender()}else go(x)}));
    if(!subs.length)rest.append(deptEl('p','dh-lead','No data yet. Tap ⋯ › Check now.'));
    deptOverview(subs,rest,menu,checked);
    if(deptGuardOpen)deptGuardList(subs,rest);
@@ -6607,15 +6648,16 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    if(leaf)deptSearchBar(body,rest,items,menu,'Search '+meta[1],libSearch);
    if(leaf){
     // 4 Dec 2026, Mark: a sub-department window shows its full content straight away (no summary, no At a glance, no Open button)
-    if(bad.length||(sub.actions||[]).length){rest.append(deptEl('div','dept-sec','Needs your attention'));if(bad.length)rest.append(deptRows(bad.map(c=>c.name+' — '+c.detail),'warn'));deptActions(sub.actions||[],rest)}
+    if(bad.length||(sub.actions||[]).length){rest.append(deptEl('div','dept-sec','Needs your attention'));if(bad.length)rest.append(deptAttn(bad.map(c=>sub.name+': '+c.name+' — '+c.detail),[sub],null));deptActions(sub.actions||[],rest)}
     const box=deptEl('div','dept-content');box.id='deptContent';rest.append(box);
     if(deptGuardOpen)deptGuardList([sub],rest);
     body.append(rest);deptContent(meta[0],sub,box);return;
    }
    // 10 Dec 2026 (Mark): sub-departments with parts use the same Max format — Needs your attention, Overview (dropdowns), Key facts
-   if(bad.length||(sub.actions||[]).length){rest.append(deptEl('div','dept-sec','Needs your attention'));if(bad.length)rest.append(deptRows(bad.map(c=>c.name+' — '+c.detail),'warn'));deptActions(sub.actions||[],rest)}
+   if(bad.length||(sub.actions||[]).length){rest.append(deptEl('div','dept-sec','Needs your attention'));if(bad.length)rest.append(deptAttn(bad.map(c=>sub.name+': '+c.name+' — '+c.detail),[sub],null));deptActions(sub.actions||[],rest)}
    deptOverview(sub.parts,rest,menu,checked);
-   rest.append(deptEl('div','dept-sec','Key facts'),deptKV(sub.info.length?sub.info:['Nothing yet']));
+   {const pn=(sub.parts||[]).map(p=>p.name.toLowerCase()),amt=l=>(String(l).match(/₱[\d,]+/)||[''])[0],kf=sub.info.filter(l=>{const k=String(l).split(/:| — /)[0].trim().toLowerCase();return !pn.includes(k)&&!(amt(l)&&String(sub.summary||'').includes(amt(l)))&&!/^Analyst\b/i.test(l)});
+    if(kf.length)rest.append(deptEl('div','dept-sec','Key facts'),deptKV(kf))}   // 10 Dec 2026 (Mark): nothing already shown in Overview
    if(deptGuardOpen)deptGuardList([sub],rest);
   }
   body.append(rest);
@@ -6655,27 +6697,47 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  function dcFail(box,e){box.innerHTML='<p class="dept-note">Could not load this right now: '+dcE(e&&e.message||e)+'</p>'}
  function dcInfo(sub){return '<div class="dc-list">'+(sub.info.length?sub.info:['Nothing yet']).map(l=>{const m=/^([^:]{2,40}):\s+(.+)$/.exec(l);return m?'<div class="dc-kv"><span>'+dcE(m[1])+'</span><b>'+dcE(m[2])+'</b></div>':'<div class="dc-line">'+dcE(l)+'</div>'}).join('')+'</div>'}
  const dcDay=iso=>{const d=new Date(iso);return isNaN(d)?String(iso||''):d.toLocaleDateString([], {weekday:'short',day:'numeric',month:'short',year:'numeric'})};
+ // 10 Dec 2026 (Mark): Secretary › Calendar shows only reminders, one line each ("06:30 Wake up · every day"), not every day's copy;
+ // small edit and delete buttons on the right; "Add reminder / alarm" fixed at the bottom
+ const CAL_RR={daily:'RRULE:FREQ=DAILY',weekdays:'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',weekends:'RRULE:FREQ=WEEKLY;BYDAY=SA,SU'},CAL_DAYS={daily:'every day',weekdays:'Mon–Fri',weekends:'Sat–Sun'};
+ function calGroup(ev){const g=new Map();
+  for(const e of ev){if(!((e.reminders&&e.reminders.length)||/remind|⏰|alarm/i.test(e.title)))continue;const k=e.series||e.id;if(!g.has(k))g.set(k,{id:e.id,series:e.series,title:String(e.title).replace(/^⏰\s*/,''),start:e.start,allDay:e.allDay,dows:new Set(),n:0});const x=g.get(k);x.n++;x.dows.add(new Date(e.start).getDay())}
+  const out=[...g.values()].map(x=>{const d=[...x.dows].sort().join('');x.days=!x.series?'once':d==='0123456'?'daily':d==='12345'?'weekdays':d==='06'?'weekends':'other';
+   x.time=x.allDay?'':new Date(x.start).toTimeString().slice(0,5);x.when=x.days==='once'?dcDay(x.start).replace(/, \d{4}$/,''):x.days==='other'?[...x.dows].sort().map(n=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][n]).join(', '):CAL_DAYS[x.days];return x});
+  return out.sort((a,b)=>(a.days==='once')-(b.days==='once')||(a.days==='once'?Date.parse(a.start)-Date.parse(b.start):0)||String(a.time||'99').localeCompare(String(b.time||'99')))}
  async function dcCalendar(sub,box){
-  box.innerHTML='<p class="dept-note">Loading your calendar…</p>';
-  let ev=[],tasks=[],err='',terr='';
-  try{const q=new URLSearchParams({from:new Date(Date.now()-864e5).toISOString(),to:new Date(Date.now()+365*864e5).toISOString(),limit:'250'});const {r,data}=await fetchJson(workerBase()+'/api/calendar/find?'+q,{},25000);if(data&&data.needGoogle)err='Google Calendar is not connected yet (⚙ Settings → Sign in with Google).';else if(!r.ok)err=data.error||'HTTP '+r.status;else ev=data.events||[]}catch(e){err=e.message||String(e)}
-  try{const {r,data}=await fetchJson(workerBase()+'/api/tasks',{},20000);if(r.ok)tasks=data.tasks||[];else terr=data.error||''}catch(e){terr=e.message||''}
+  box.innerHTML='<p class="dept-note">Loading your reminders…</p>';document.body.classList.add('has-dock');
+  let ev=[],err='';const get=async(days,lim)=>{const q=new URLSearchParams({from:new Date(Date.now()-36e5).toISOString(),to:new Date(Date.now()+days*864e5).toISOString(),limit:String(lim)});const {r,data}=await fetchJson(workerBase()+'/api/calendar/find?'+q,{},25000);if(data&&data.needGoogle)throw new Error('Google Calendar is not connected yet (⚙ Settings → Sign in with Google).');if(!r.ok)throw new Error(data.error||'HTTP '+r.status);return data.events||[]};
+  try{const [a,b]=await Promise.all([get(14,250),get(365,250)]);const seen=new Set(a.map(e=>e.id));ev=a.concat(b.filter(e=>!e.series&&!seen.has(e.id)))}catch(e){err=e.message||String(e)}
   if(deptSubOpen!==sub.id)return;
-  const rem=ev.filter(e=>(e.reminders&&e.reminders.length)||/remind|⏰/i.test(e.title)),days={};
-  for(const e of ev){const k=String(e.start||'').slice(0,10);(days[k]=days[k]||[]).push(e)}
-  const row=e=>'<div class="dc-ev"><span class="dc-t">'+(e.allDay?'All day':new Date(e.start).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))+'</span><div><b>'+dcE(e.title)+'</b>'+((e.reminders||[]).length?'<small>⏰ '+dcE(remText(e.reminders))+'</small>':'')+(e.location?'<small>📍 '+dcE(e.location)+'</small>':'')+(e.recurring?'<small>Repeats</small>':'')+'</div></div>';
-  box.innerHTML=(err?'<p class="dept-note">'+dcE(err)+'</p>':'')+
-   dcSec('Reminders · '+rem.length,rem.length?'<div class="dc-list">'+rem.map(e=>'<div class="dc-ev"><span class="dc-t">'+dcE(dcDay(e.start).replace(/, \d{4}$/,''))+'</span><div><b>'+dcE(e.title)+'</b><small>'+(e.allDay?'All day':new Date(e.start).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))+((e.reminders||[]).length?' · ⏰ '+dcE(remText(e.reminders)):'')+'</small></div></div>').join('')+'</div>':'<p class="dept-note">No reminders set.</p>')+
-   dcSec('Calendar events · '+ev.length,ev.length?Object.keys(days).sort().map(k=>'<div class="dc-day">'+dcE(dcDay(k+'T12:00:00'))+'</div><div class="dc-list">'+days[k].map(row).join('')+'</div>').join(''):'<p class="dept-note">No events in the next 12 months.</p>')+
-   dcSec('Tasks · '+tasks.length,tasks.length?'<div class="dc-list">'+tasks.map(t=>'<div class="dc-ev"><span class="dc-t">'+(t.due?dcE(dcDay(t.due+'T12:00:00').replace(/, \d{4}$/,'')):'No date')+'</span><div><b>'+dcE(t.title)+'</b>'+(t.notes?'<small>'+dcE(t.notes.slice(0,120))+'</small>':'')+'</div></div>').join('')+'</div>':'<p class="dept-note">'+(terr?'Tasks could not be read: '+dcE(terr):'No open tasks.')+'</p>')+
-   dcSec('From the Secretary',dcInfo(sub));
+  const list=calGroup(ev),fmt=t=>{if(!t)return 'All day';const [h,m]=t.split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'AM':'PM')};
+  const pen='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',bin='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
+  box.innerHTML=(err?'<p class="dept-note">'+dcE(err)+'</p>':'')+dcSec('Reminders · '+list.length,list.length?'<div class="dc-list cal-list">'+list.map((x,i)=>'<div class="cal-row" data-i="'+i+'"><span class="cal-t">'+dcE(fmt(x.time))+'</span><div class="cal-tx"><b>'+dcE(x.title)+'</b><small>'+dcE(x.when)+'</small></div><button class="cal-b cal-ed" aria-label="Edit '+dcE(x.title)+'">'+pen+'</button><button class="cal-b cal-del" aria-label="Delete '+dcE(x.title)+'">'+bin+'</button></div>').join('')+'</div>':'<p class="dept-note">No reminders yet. Tap “Add reminder / alarm”.</p>')+
+   '<div id="calForm" class="cal-form" hidden></div><div class="vault-dock cal-dock"><button id="calAdd" class="add-note-btn">Add reminder / alarm</button></div>';
+  const form=box.querySelector('#calForm'),tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',today=localISO(new Date()).slice(0,10);
+  const nextDate=(t,days)=>{const d=new Date();for(let k=0;k<8;k++){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()+k),[h,m]=t.split(':').map(Number);x.setHours(h,m,0,0);const w=x.getDay();if(x>d&&(days!=='weekdays'||(w>0&&w<6))&&(days!=='weekends'||w===0||w===6))return localISO(x).slice(0,10)}return today};
+  const open=x=>{const e=!!x,days=e?(x.days==='other'?'daily':x.days):'daily';
+   form.innerHTML='<h3>'+(e?'Edit reminder':'New reminder / alarm')+'</h3><input id="calTitle" placeholder="What to remind you, e.g. Wake up" value="'+dcE(e?x.title:'')+'"><div class="cal-f2"><input id="calTime" type="time" value="'+(e?x.time||'08:00':'08:00')+'"><select id="calDays">'+['daily','weekdays','weekends','once'].map(k=>'<option value="'+k+'"'+(k===days?' selected':'')+'>'+(k==='once'?'Once':CAL_DAYS[k])+'</option>').join('')+'</select><input id="calDate" type="date" value="'+(e&&x.days==='once'?String(x.start).slice(0,10):today)+'"></div><div class="cal-f3"><button id="calCancel" class="pill">Cancel</button><button id="calSave" class="pill pill-ok">'+(e?'Save':'Add')+'</button></div><p id="calMsg" class="dept-note"></p>';
+   form.hidden=false;const at=e&&box.querySelector('.cal-row[data-i="'+list.indexOf(x)+'"]');if(at)at.after(form);else{const l=box.querySelector('.dc-sec');if(l)l.before(form)}try{form.scrollIntoView({block:'center'})}catch(_q){maxQuiet(_q,'calForm')}
+   const dd=form.querySelector('#calDays'),dt=form.querySelector('#calDate'),sync=()=>{dt.hidden=dd.value!=='once'};dd.onchange=sync;sync();form.querySelector('#calTitle').focus();
+   form.querySelector('#calCancel').onclick=()=>{form.hidden=true};
+   form.querySelector('#calSave').onclick=async()=>{const t=form.querySelector('#calTitle').value.trim(),tm=form.querySelector('#calTime').value,dv=dd.value,msg=form.querySelector('#calMsg');if(!t||!tm){msg.textContent='Write what to remind you and the time.';return}
+    const b=form.querySelector('#calSave');b.disabled=true;msg.textContent='Saving…';
+    try{let r,data;if(e){let date=dv==='once'?dt.value:nextDate(tm,dv);if(x.series&&dv!=='once'){const g=await fetchJson(workerBase()+'/api/calendar/event?id='+encodeURIComponent(x.series),{},20000);if(g.r.ok&&g.data.event)date=String(g.data.event.start).slice(0,10)}
+      ({r,data}=await fetchJson(workerBase()+'/api/calendar/event',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:x.series||x.id,title:'⏰ '+t,start:date+'T'+tm,tz,reminderMinutes:0,recurrence:dv==='once'?[]:[CAL_RR[dv]]})},20000))}
+     else ({r,data}=await postJson('/api/calendar/event',{title:'⏰ '+t,start:(dv==='once'?dt.value:nextDate(tm,dv))+'T'+tm,durationMinutes:5,reminderMinutes:0,recurrence:dv==='once'?undefined:CAL_RR[dv],tz},20000));
+     if(!r.ok)throw new Error(data.error||'HTTP '+r.status);msg.textContent='Saved.';setTimeout(()=>dcCalendar(sub,box),600)}catch(err2){msg.textContent='Not saved: '+(err2.message||err2);b.disabled=false}}};
+  box.querySelector('#calAdd').onclick=()=>open(null);
+  box.querySelectorAll('.cal-row').forEach(row=>{const x=list[+row.dataset.i];
+   row.querySelector('.cal-ed').onclick=()=>open(x);
+   row.querySelector('.cal-del').onclick=async()=>{if(!confirm('Delete “'+x.title+'” ('+x.when+')? It is removed from your Google Calendar'+(x.series?', every day it repeats':'')+'.'))return;
+    try{const {r,data}=await fetchJson(workerBase()+'/api/calendar/event?id='+encodeURIComponent(x.id)+(x.series?'&series=1':''),{method:'DELETE'},20000);if(!r.ok)throw new Error(data.error||'HTTP '+r.status);row.remove()}catch(err2){alert('Not deleted: '+(err2.message||err2))}}});
  }
  async function dcModerate(sub,box){box.innerHTML='<p class="dept-note">Loading open positions…</p>';let d;try{d=await loadPaper()}catch(e){try{d=JSON.parse(localStorage.getItem('max_cache_paper')||'null')}catch(_q){maxQuiet(_q,'dcPaper')}if(!d)return dcFail(box,e)}
   if(deptSubOpen!==sub.id)return;
   box.innerHTML=(Array.isArray(d.cats)?pvOverview(d)+pvPositions(d):paperHtml(d));   // 4 Dec 2026, Mark: the same view as the Paper trading screen, right here
   dcTools(box,[['journal','Trading journal',()=>pvJournal(d)],['strategy','Strategy',()=>pvStrategy(d)]])}
- function dcRisk(sub,box){const D=sub.detail||{},B=D.books||[],cats=['Crypto','PSE','Commodities','US stocks'];
-  // 8 Dec 2026 (Mark): same format as Moderate trade — Overview (category → strategy) and Positions and sell levels
+ function riskOverview(D){const B=D.books||[],cats=['Crypto','PSE','Commodities','US stocks'];
   const start=B.length*1e5,tot=B.reduce((a,b)=>a+b.php,0),pct=start?(tot/start-1)*100:0;
   const ov='<section class="pv-sec"><h3>Overview</h3><div class="pv-total"><span class="muted small">'+dashPeso(start)+' is now</span><b>'+dashPeso(tot)+'</b><span class="'+dashCls(pct)+'">'+dashPct(pct)+(D.since?' since '+dashE(niceD(D.since,1)):'')+'</span></div>'+
    '<table class="pv-tbl"><thead><tr><th>Category</th><th>Start</th><th>Now</th><th>Change</th></tr></thead><tbody>'+
@@ -6683,6 +6745,10 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
     return '<tr class="pv-cat-row"><td>'+dashE(c)+'</td><td>'+dashPeso(st)+'</td><td>'+dashPeso(now)+'</td><td class="'+dashCls(cp)+'">'+dashPct(cp)+'</td></tr>'+
      bs.map(b=>'<tr class="pv-strat-row"><td class="small">↳ '+dashE(b.name)+(b.trades?'<br><span class="muted small">'+b.trades+' trades, '+Math.round(100*(b.wins||0)/b.trades)+'% won</span>':'')+'</td><td class="small">'+dashPeso(1e5)+'</td><td class="small">'+dashPeso(b.php)+'</td><td class="small '+dashCls(b.pct)+'">'+dashPct(b.pct)+'</td></tr>').join('')}).join('')+
    '</tbody></table><div class="muted small">₱100,000 virtual for each strategy · '+(D.lastRun?'prices at '+new Date(D.lastRun).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'checked every 20 minutes')+(D.problem?' · last problem: '+dashE(D.problem.text)+' (Max retries in 20 minutes)':'')+'</div></section>';
+  return ov}
+ function dcRisk(sub,box){const D=sub.detail||{},B=D.books||[],cats=['Crypto','PSE','Commodities','US stocks'];
+  // 8 Dec 2026 (Mark): same format as Moderate trade — Overview (category → strategy) and Positions and sell levels
+  const ov=riskOverview(D);
   const pos='<section class="pv-sec"><h3>Positions and sell levels</h3>'+cats.map(c=>{const bs=B.filter(b=>b.cat===c);if(!bs.length)return '';const rows=bs.flatMap(b=>(b.pos||[]).map(p=>({...p,b})));
     const f=(v,b)=>b.ccy==='PHP'?'₱'+(+v).toLocaleString('en-US',{maximumFractionDigits:4}):'$'+(+v).toLocaleString('en-US',{maximumFractionDigits:v<10?4:2});
     return '<div class="pv-cat"><div class="pv-cat-h"><b>'+dashE(c)+'</b><span class="muted small">'+(rows.length?rows.length+' open':'all cash')+'</span></div>'+
@@ -6690,9 +6756,10 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   box.innerHTML=ov+pos;
   dcTools(box,[['journal','Trading journal',()=>dcSec('Trading journal',(D.journal||[]).length?'<div class="dc-list">'+D.journal.map(e=>'<div class="dc-ev"><span class="dc-t">'+dcE(new Date(e.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</span><div><b>'+dcE(e.coin+' '+e.kind+' $'+e.px)+(e.pct!=null?' <span class="'+dashCls(e.pct)+'">'+dashPct(e.pct)+'</span>':'')+'</b><small>'+dcE(e.why||'')+'</small>'+(e.plan?'<small>Plan: '+dcE(e.plan)+'</small>':'')+(e.result?'<small>'+dcE(e.result)+'</small>':'')+'</div></div>').join('')+'</div>':'<p class="dept-note">No trades yet.</p>')],
    ['strategy','Strategy',()=>dcSec('Strategy','<ul class="dash-list">'+(D.rules||[]).map(r=>'<li>'+dcE(r)+'</li>').join('')+'</ul><p class="dept-note">'+dcE(D.test||'')+'</p>')]])}
+ function vinvestTable(g){const v=g.virtual||{},P=v.parts||[];return dcSec('Open investments · '+P.filter(p=>p.product).length,P.length?'<table class="pv-tbl"><thead><tr><th>Where</th><th>Rate</th><th>Value</th><th>Gain</th></tr></thead><tbody>'+P.map(p=>'<tr><td><b>'+dcE(p.name)+'</b>'+(p.product?'<br><span class="muted small">'+dcE(p.product.name)+(p.product.until?' · until '+dcE(p.product.until):'')+'</span>':'<br><span class="muted small">not opened yet</span>')+'</td><td>'+dcE(p.product?.rateText||'–')+'</td><td>'+dashPeso(p.php)+(p.accrued?'<br><span class="muted small">+'+dashPeso(p.accrued)+' not credited yet</span>':'')+'</td><td class="'+dashCls(p.pct)+'">'+(p.earned>=0?'+':'−')+dashPeso(Math.abs(p.earned||0))+'<br><span class="small">'+dashPct(p.pct)+'</span></td></tr>').join('')+'</tbody></table><p class="dept-note">Total '+dashPeso(v.total||0)+' <span class="'+dashCls(v.pct)+'">'+dashPct(v.pct)+'</span></p><p class="dept-note">Gains count only when credited. Interest: '+P.map(p=>dcE((VSHORT[p.key]||p.name)+' '+(p.creditText||''))).join(' · ')+'</p>':'<p class="dept-note">The virtual accounts open at Max’s next daily check.</p>')}
  async function dcVinvest(sub,box){box.innerHTML='<p class="dept-note">Loading investments…</p>';let g;try{g=await loadGuide()}catch(e){try{g=JSON.parse(localStorage.getItem('max_cache_guide')||'null')}catch(_q){maxQuiet(_q,'dcGuide')}if(!g)return dcFail(box,e)}
   if(deptSubOpen!==sub.id)return;const v=g.virtual||{},P=v.parts||[];
-  box.innerHTML=dcSec('Open investments · '+P.filter(p=>p.product).length,P.length?'<table class="pv-tbl"><thead><tr><th>Where</th><th>Rate</th><th>Value</th><th>Gain</th></tr></thead><tbody>'+P.map(p=>'<tr><td><b>'+dcE(p.name)+'</b>'+(p.product?'<br><span class="muted small">'+dcE(p.product.name)+(p.product.until?' · until '+dcE(p.product.until):'')+'</span>':'<br><span class="muted small">not opened yet</span>')+'</td><td>'+dcE(p.product?.rateText||'–')+'</td><td>'+dashPeso(p.php)+(p.accrued?'<br><span class="muted small">+'+dashPeso(p.accrued)+' not credited yet</span>':'')+'</td><td class="'+dashCls(p.pct)+'">'+(p.earned>=0?'+':'−')+dashPeso(Math.abs(p.earned||0))+'<br><span class="small">'+dashPct(p.pct)+'</span></td></tr>').join('')+'</tbody></table><p class="dept-note">Total '+dashPeso(v.total||0)+' <span class="'+dashCls(v.pct)+'">'+dashPct(v.pct)+'</span></p><p class="dept-note">Gains count only when credited. Interest: '+P.map(p=>dcE((VSHORT[p.key]||p.name)+' '+(p.creditText||''))).join(' · ')+'</p>':'<p class="dept-note">The virtual accounts open at Max’s next daily check.</p>');
+  box.innerHTML=vinvestTable(g);
   dcTools(box,[['journal','Journal',()=>dcSec('What Max did',(v.journal||[]).length?'<ul class="dash-list">'+v.journal.slice(0,60).map(e=>'<li>'+dcE(e.d+' — '+e.text)+'</li>').join('')+'</ul>':'<p class="dept-note">Nothing yet.</p>')],
    ['strategy','Strategy',()=>dcSec('Rules',P.map(p=>'<p class="small"><b>'+dcE(p.name)+':</b> '+dcE(p.rule||'')+'</p>').join(''))+dcSec('My money plan',moneyPlan(g))]])}
  async function dcRates(sub,box){box.innerHTML='<p class="dept-note">Loading rates…</p>';let g;try{g=await loadGuide()}catch(e){try{g=JSON.parse(localStorage.getItem('max_cache_guide')||'null')}catch(_q){maxQuiet(_q,'dcRates')}if(!g)return dcFail(box,e)}
