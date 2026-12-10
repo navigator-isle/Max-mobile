@@ -35,7 +35,8 @@ ok(Math.abs(S.passage.crash.rate - 0.004) < 1e-9 && S.passage.crash.users === 37
 ok(pkgsRead.has("com.markjun.quickdraft") && pkgsRead.has("app.passageplanner.navigation"), "Quick Draft is read from Google Play too (package com.markjun.quickdraft, 5 Dec 2026)", [...pkgsRead].join(","));
 ok(calls.replies.length === 0, "no reply is posted by itself");
 const st = await T.deptStatus(env), ap = st.depts.find(d => d.id === "apps"), pp = ap.subs.find(x => x.id === "passage");
-ok(pp.info.some(x => /Stage: Production \(from Google Play\)/.test(x)) && pp.info.some(x => /Release checklist: 7 of 7/.test(x)) && pp.checks.some(c => /Crash rate/.test(c.name) && c.ok), "10 Dec 2026: the stage is read from Google Play (Passage Planner is in Production), checklist complete, crash rate", JSON.stringify(pp.info.slice(0, 4)));
+{ const S1 = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='apps_state'").first()).value).passage;
+  ok(S1.stage === "production" && S1.stageFrom === "Google Play" && Object.values(S1.steps).every(Boolean) && !pp.info.some(x => /Stage:|Release checklist/.test(x)) && /Live on Google Play/.test(pp.summary) && pp.checks.some(c => /Crash rate/.test(c.name) && c.ok), "10 Dec 2026: stage read from Google Play (Production); a finished stage and checklist are not shown; crash rate", JSON.stringify([S1.stage, S1.stageFrom, pp.summary, pp.info.slice(0, 3)])); }
 ok(!pp.actions.some(a => /Stage →|Done:|Undo:/.test(a.label)), "no Stage / Done / Undo buttons any more (Mark, 10 Dec 2026)", JSON.stringify(pp.actions.map(a => a.label)));
 { const qd = ap.subs.find(x => x.id === "quickdraft"), c = qd.checks.find(c => /Google Play connection/.test(c.name));
   ok(c && /403/.test(c.detail) && /Users and permissions/.test(c.fix) && /com\.markjun\.quickdraft/.test(c.fix), "Quick Draft's Play 403 comes with what to do (give the service account access, or ignore until it is on Play)", JSON.stringify(c)); }

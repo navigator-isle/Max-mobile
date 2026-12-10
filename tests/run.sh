@@ -90,6 +90,7 @@ run "Phone: Ads › Gundam Isle posts with Approve / Reject" tests/e2e60.mjs "$P
 run "Phone: Secretary › Calendar reminders (edit, delete, add)" tests/e2e61.mjs "$PWD/index.html" "$TMP/worker.mjs"
 run "SeaLex daily scan and email of today's updates (server)" tests/test-worker62.mjs "$TMP/worker.mjs"
 run "Phone: SeaLex latest updates in Ports and Flag States" tests/e2e62.mjs "$PWD/index.html"
+run "App installs and revenue from Play reports; app to-dos removed (server)" tests/test-worker63.mjs "$TMP/worker.mjs"
 run "Advertising department (server)" tests/test-worker53.mjs "$TMP/worker.mjs"
 run "Websites department and Mark's to-dos (server)" tests/test-worker52.mjs "$TMP/worker.mjs"
 run "Apps department (server)" tests/test-worker51.mjs "$TMP/worker.mjs"

@@ -25,21 +25,21 @@ const r = await T.webWeekly(env);
 const W = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='web_state'").first()).value).hobbyisle;
 ok(/2 pages/.test(r) && W.seo.some(x => /title too long/.test(x)) && W.seo.some(x => /description 5 letters/.test(x)), "SEO worker: long title and short description found", JSON.stringify(W.seo));
 ok(W.photo.some(x => /without alt/.test(x)) && W.photo.some(x => /Broken picture: \/gone\.jpg/.test(x)) && W.photo.some(x => /Heavy picture \(879 KB\)/.test(x)), "photo manager: missing alt text, broken and heavy pictures", JSON.stringify(W.photo));
-ok(W.ideas?.length === 2 && W.analytics.pageViews === 500 && W.analytics.visitors === 200, "content ideas and 7-day analytics", JSON.stringify([W.ideas, W.analytics]));
+ok(!W.ideas?.length && W.analytics.pageViews === 500 && W.analytics.visitors === 200, "10 Dec 2026: the daily site check uses no AI (no content ideas); 7-day numbers still read", JSON.stringify([W.ideas, W.analytics]));
 const st = await T.deptStatus(env), hb = st.depts.find(d => d.id === "websites").subs[0];
-ok(hb.light === "red" && hb.info.some(x => /500 page views/.test(x)) && hb.info.some(x => /Content idea: Best HG/.test(x)), "window: broken picture turns it red; analytics and ideas shown", JSON.stringify(hb.info.slice(0, 3)));
+ok(hb.light === "red" && hb.info.length === 0 && hb.detail?.kind === "site", "window: broken picture turns it red; no SEO/ideas lines (10 Dec 2026: visitors, countries and pages only)", JSON.stringify(hb.info.slice(0, 3)));
 // Mark's to-dos go into Max's To-do list (and only once)
 await db.prepare("CREATE TABLE IF NOT EXISTS max_notes (id TEXT PRIMARY KEY, title TEXT, category TEXT, tags TEXT, body TEXT, analysis TEXT, created_at INTEGER, updated_at INTEGER, deleted INTEGER DEFAULT 0)").run();
 await db.prepare("INSERT INTO max_notes VALUES ('t1','To-do list','To-do','[]','<p>☐ Buy rice (due 2026-12-05)</p>',null,1,1,0)").run();
-ok(/added 7/.test(await T.markTodosSeed(env)) && /^already added/.test(await T.markTodosSeed(env)), "Mark's 7 to-dos added once (the closed-test job removed 10 Dec 2026: Passage Planner is in Production)");
+ok(/added 5/.test(await T.markTodosSeed(env)) && /^already added/.test(await T.markTodosSeed(env)), "Mark's 5 to-dos added once (app to-dos removed 10 Dec 2026)");
 const td = await db.prepare("SELECT body FROM max_notes WHERE id='t1'").first();
-ok(/Buy rice/.test(td.body) && (td.body.match(/☐/g) || []).length === 6 && (td.body.match(/☑/g) || []).length === 2 && /MAXSOCIAL_URL/.test(td.body) && /\(due 2026-12-06\)/.test(td.body), "they are added to his own To-do list, his items kept, each with a due date");
+ok(/Buy rice/.test(td.body) && (td.body.match(/☐/g) || []).length === 5 && (td.body.match(/☑/g) || []).length === 1 && /MAXSOCIAL_URL/.test(td.body) && /\(due 2026-12-06\)/.test(td.body), "they are added to his own To-do list, his items kept, each with a due date");
 { const e2 = { ...env, PLAY_SERVICE_ACCOUNT: "{}", FB_PAGE_ID: "1", FB_PAGE_TOKEN: "t", CF_ANALYTICS_TOKEN: "c" };
   const r = await T.markTodosTick(e2), b = (await db.prepare("SELECT body FROM max_notes WHERE title='To-do list'").first()).body;
-  ok(/2 ticked/.test(r) && /☑ Google Play: check the PLAY_SERVICE_ACCOUNT/.test(b) && /☑ Google Play: add Quick Draft/.test(b) && /☑ All about sea: add FB_PAGE_ID/.test(b) && /☑ Hobby Isle analytics/.test(b) && !/Passage Planner: start the closed test/.test(b), "Max ticks a setup job himself once he can see it is done (Hobby Isle and Quick Draft were ticked when the list was added; the closed test stays for Mark)", r); }
+  ok(/1 ticked/.test(r) && !/Google Play/.test(b) && /☑ All about sea: add FB_PAGE_ID/.test(b) && /☑ Hobby Isle analytics/.test(b) && !/Passage Planner: start the closed test/.test(b), "Max ticks a setup job himself once he can see it is done (Hobby Isle and Quick Draft were ticked when the list was added; the closed test stays for Mark)", r); }
 { const n = await db.prepare("SELECT id, body FROM max_notes WHERE title='To-do list'").first(); await db.prepare("UPDATE max_notes SET body = ? WHERE id = ?").bind(n.body + "<p>☐ Passage Planner: start the closed test with 12+ testers for 14 days, then tap 'Done: Closed test' in Apps (due 2026-12-10)</p>", n.id).run();
   await T.markTodosTick(env); const b2 = (await db.prepare("SELECT body FROM max_notes WHERE title='To-do list'").first()).body;
-  ok(/☑ Passage Planner: start the closed test/.test(b2), "the old closed-test job in Mark's list is ticked: Passage Planner is in Production (10 Dec 2026)"); }
+  ok(!/Passage Planner: start the closed test/.test(b2), "the old closed-test job is taken out of Mark's list (app to-dos removed, 10 Dec 2026)"); }
 await T.genoDaily(env);
 const dates = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='dept_dates'").first()).value);
 ok(dates.some(d => /MAXSOCIAL_URL/.test(d.text)), "their due dates reach the Secretary's Date collector (reminders after his OK)");

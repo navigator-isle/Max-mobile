@@ -142,6 +142,8 @@ const LESSONS = [
     title: "Emails: the Secretary is the only sender", cause: "SeaLex was set to email Mark by itself, next to the Secretary's own outbox (Mark, 10 Dec 2026: “one system only — the Secretary always manages the email”).", fix: "Every department hands its email to the Secretary (secretarySend / gmailSend): one pause switch, one outbox for anything unusual, one Sent list in Secretary › Email showing which department each email was for.", you: "See Secretary › Email for what was sent.", prevent: "New email features must call secretarySend, never Gmail directly."},
   {id: "apps-play-403", kind: "setup", match: /play.*403|caller does not have permission|quick draft.*(error|permission)/i,
     title: "Quick Draft: Google Play said 403 (no permission)", cause: "Max's Google Play service account had access to Passage Planner only, so Play refused to show Quick Draft (10 Dec 2026).", fix: "Mark added Quick Draft to the service account in Play Console (Users and permissions → App permissions → View app information + Reply to reviews). Max now shows these steps under What to do whenever Play answers 403.", you: "Nothing more — it clears at the next night's check.", prevent: "When a new app is added to Max, give the service account access to it in Play Console the same day."},
+  {id: "hobby-not-rebuilt", kind: "code", match: /hobby ?isle.*(health|rebuil|error)|health page.*error/i,
+    title: "Hobby Isle: health page said error (site not rebuilt for 12 days)", cause: "Hobby Isle's nightly GitHub rebuild stopped running on 7 Nov 2026, so the live site was last built on 28 Nov; Max only showed the word 'error' because he did not read the 'what' field of the site's report (10 Dec 2026).", fix: "Claude rebuilt the site; Max now starts the rebuild himself every day at 5 pm Manila (GitHub Actions), shows the site's real error text with its fix, and counts the site's warnings as warnings.", you: "If 'Daily rebuild' shows in Websites, add GITHUB_TOKEN (Actions: Read and write) and MAX_GITHUB_REPOS.", prevent: "Read every field a health report sends; never rely on another service's schedule alone — check it ran."},
   {id: "social-saturday-only", kind: "code", match: /not creat|no new post|other posts/i,
     title: "No new Facebook posts after rejects", cause: "Max drafted posts only on Saturdays, so after Mark rejected posts or a draft failed, nothing new came for days (9 Dec 2026).", fix: "Max now keeps 3 posts ready (waiting or scheduled ahead): he refills at 4, 6 and 8 pm every day, right after a reject, and when Mark taps 'Make posts now'; the window shows the last drafting result and why a post was not possible.", you: "", prevent: "A queue that people consume must be refilled whenever it runs low, not on a fixed weekday."},
   {id: "social-duplicates", kind: "code", match: /same post|similar post|duplicate/i,
@@ -318,7 +320,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-10f";
+const WORKER_VERSION = "max-worker-2026-12-10g";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3603,6 +3605,14 @@ function webPageCheck(url, html) {
   const srcs = imgs.map(i => (/\bsrc=["']([^"']+)/i.exec(i) || [])[1]).filter(Boolean).map(s => new URL(s, url).href);
   return {title: cleanText(t, 120), seo, photo, srcs, imgs: imgs.length};
 }
+// 10 Dec 2026 (Mark): "all departments that need updates should be updated daily, no AI" — Hobby Isle's nightly rebuild (GitHub Actions) is started by Max
+async function webRebuild(env) {
+  const repo = "navigator-isle/hobbyisle"; if (!githubReady(env) || !allowedRepos(env).includes(repo)) return "no GitHub access for " + repo;
+  const st = await setting(env, "web_rebuild", {});
+  try { await gh(env, `/repos/${repo}/actions/workflows/deploy.yml/dispatches`, {method: "POST", body: JSON.stringify({ref: "main"})}); st.at = Date.now(); delete st.err; }
+  catch (e) { st.err = String(e.message || e).slice(0, 120); st.errAt = Date.now(); }
+  await srvSetting(env, "web_rebuild", JSON.stringify(st)); return st.err ? "rebuild failed: " + st.err : "rebuild started";
+}
 async function webWeekly(env) {
   const S = await setting(env, "web_state", {}), out = [];
   for (const [id, w] of Object.entries(SITES)) {
@@ -3617,9 +3627,7 @@ async function webWeekly(env) {
       for (const src of [...imgs].slice(0, 8)) { try { const r = await fetch(src, {method: "HEAD", signal: AbortSignal.timeout(8000)}); const len = +r.headers.get("content-length") || 0;
         if (!r.ok) photo.push("Broken picture: " + new URL(src).pathname); else if (len > 400e3) photo.push("Heavy picture (" + Math.round(len / 1024) + " KB): " + new URL(src).pathname + " — compress it or use WebP"); } catch {} }
       st.seo = seo.slice(0, 30); st.photo = photo.slice(0, 30); st.checked = pick.length; st.at = Date.now(); st.titles = titles.filter(Boolean);
-      // content worker: a few topic ideas a week (one small AI call; nothing is written on the site)
-      if (await aiAllow(env, "websites")) try { const g = await brainAsk(env, "You suggest blog topics for a hobby affiliate website. Plain words, specific, no dates you are not sure of.", `Website: ${w.name}. Some current page titles: ${st.titles.slice(0, 8).join(" | ")}.\nSuggest 5 new page ideas people search for that fit this site and are not already covered. Reply as {"ideas": ["..."]}.`, 600);
-        if (Array.isArray(g?.data?.ideas)) st.ideas = g.data.ideas.map(x => cleanText(String(x), 140)).slice(0, 5); } catch {}
+      // 10 Dec 2026 (Mark): daily, no AI — the content-ideas AI call was removed (the window shows visitors, countries and pages only)
       // analytics (only when Mark adds a read-only Cloudflare token)
       const zone = env[w.zone]; if (env.CF_ANALYTICS_TOKEN && zone) { try {
         const since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), q = `{viewer{zones(filter:{zoneTag:"${zone}"}){httpRequests1dGroups(limit:8,filter:{date_geq:"${since}"}){dimensions{date}sum{requests pageViews}uniq{uniques}}}}}`;
@@ -3913,6 +3921,7 @@ async function deptCtx(env) {
   await tryi("guide", async () => await investGuide(env));   // the merged list (saved + built-in); the saved copy alone can be empty → "0 rate lists" (6 Dec 2026)
   await tryi("apps", async () => await appsState(env));
   await tryi("web", async () => await setting(env, "web_state", {}));
+  await tryi("web_rebuild", async () => await setting(env, "web_rebuild", {}));
   await tryi("adv", async () => await setting(env, "adv_state", {}));
   for (const k of ["chief_register", "ai_budget", "backup_state"]) await tryi(k, async () => await setting(env, k, {}));
   await tryi("scalp", async () => scalpView(await setting(env, "max_scalp", null)));
@@ -4049,6 +4058,9 @@ const DEPT_BUILD = {
       const checks = [dc("Site online", !s || s.up, s ? (s.up ? "up" : "DOWN") : "not checked yet", {soft: !s}), dc("Health page", !h || h.state === "ok", h ? (h.errors?.length ? h.errors.map(e => e.text).join(" · ") : h.state) : "not checked yet", {soft: !h, fix: h?.errors?.map(e => e.fix).filter(Boolean).join(" ") || ""}),
         ...(s?.analytics?.error ? [dc("Visitor numbers", false, s.analytics.error, {soft: true})] : s?.analytics?.notConnected ? [dc("Visitor numbers", false, "not connected", {soft: true, fix: s.analytics.notConnected})] : [])];
       if (st.photo?.some(x => /^Broken picture/.test(x))) checks.push(dc("No broken pictures", false, st.photo.filter(x => /^Broken/.test(x)).length + " broken"));
+      if (id === "hobbyisle") { const rb = ctx.web_rebuild || {};
+        if (!githubReady(env) || !allowedRepos(env).includes("navigator-isle/hobbyisle")) checks.push(dc("Daily rebuild", false, "Max can't start it yet", {soft: true, fix: "Cloudflare › max-ai-backend › Settings › Variables: add the secret GITHUB_TOKEN (fine-grained token for navigator-isle/hobbyisle with Actions: Read and write) and the variable MAX_GITHUB_REPOS = navigator-isle/hobbyisle."}));
+        else if (rb.err) checks.push(dc("Daily rebuild", false, rb.err, {soft: true, fix: /403|not accessible|permission/i.test(rb.err) ? "The GITHUB_TOKEN needs Actions: Read and write on navigator-isle/hobbyisle." : ""})); }
       // 10 Dec 2026 (Mark): a website window shows only visitors, their countries and the pages/posts they read
       const sub = deptSub(id, w.name, checks, [], "dash:sites"); sub.detail = {kind: "site", analytics: s?.analytics || null, url: w.url}; return sub;
     });
@@ -4916,7 +4928,8 @@ async function agentsCron(env, when) {
   const d = new Date(when || Date.now()), day = d.getUTCDay(), hour = d.getUTCHours(), out = [];
   const once = async (key, fn) => { const k = "max_srv_once_" + key, stamp = d.toISOString().slice(0, 13); if ((await srvSetting(env, k)) === stamp) return; await srvSetting(env, k, stamp); out.push(key + ": " + await fn().catch(e => "failed " + e.message)); };
   if (hour === 21 && day !== 6) await once("notescheck", () => notesDailyCheck(env, 8));
-  if (hour === 5 && day === 0) await once("websites", () => webWeekly(env));   // Websites: SEO, pictures, ideas, analytics (Sunday 1 pm Manila)
+  if (hour === 5) await once("websites", () => webWeekly(env));   // Websites: page checks and pictures — every day since 10 Dec 2026 (was Sundays), no AI
+  if (hour === 9) await once("siterebuild", () => webRebuild(env));   // 10 Dec 2026: Hobby Isle's own nightly GitHub rebuild stopped on 7 Nov — Max starts it every day (5 pm Manila)
   if (hour === 3) await once("secretary", () => secDaily(env, d.getTime()));   // Secretary: inbox routing, deadlines, follow-ups, calendar (11 am Manila)
   if (hour === 23) await once("geno", () => genoDaily(env));   // GENO: departments check, Chief Guard, Chief Analyst digest (7 am Manila)
   if (hour === 2) await once("sealexteam", async () => { try { return await sxRecheck(env); } catch (e) { return "recheck failed"; } });   // SeaLex: re-check older items
