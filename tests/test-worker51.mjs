@@ -13,6 +13,10 @@ const pem = "-----BEGIN PRIVATE KEY-----\n" + Buffer.from(await crypto.subtle.ex
 const calls = { replies: [] }; let privacyUp = true;
 const pkgsRead = new Set();
 globalThis.fetch = async (u, o = {}) => { const url = String(u); const pm = /applications\/([\w.]+)\//.exec(url) || /apps\/([\w.]+)\//.exec(url); if (pm) pkgsRead.add(pm[1]);
+  if (url.includes("com.markjun.quickdraft")) return new Response(JSON.stringify({ error: { message: "The caller does not have permission" } }), { status: 403 });   // 10 Dec 2026: Quick Draft not shared with Max's service account
+  if (/\/edits$/.test(url) && o.method === "POST") return new Response(JSON.stringify({ id: "e1" }));
+  if (/\/edits\/e1\/tracks$/.test(url)) return new Response(JSON.stringify({ tracks: [{ track: "internal", releases: [{ status: "completed" }] }, { track: "production", releases: [{ status: "completed" }] }] }));
+  if (/\/edits\/e1$/.test(url)) return new Response("", { status: 204 });
   if (url.includes("privacy.html")) return new Response("ok", { status: privacyUp ? 200 : 404 });
   if (url.includes("oauth2.googleapis.com/token")) return new Response(JSON.stringify({ access_token: "pt", expires_in: 3600 }));
   if (url.includes(":reply")) { calls.replies.push(JSON.parse(o.body)); return new Response("{}"); }
@@ -31,18 +35,16 @@ ok(Math.abs(S.passage.crash.rate - 0.004) < 1e-9 && S.passage.crash.users === 37
 ok(pkgsRead.has("com.markjun.quickdraft") && pkgsRead.has("app.passageplanner.navigation"), "Quick Draft is read from Google Play too (package com.markjun.quickdraft, 5 Dec 2026)", [...pkgsRead].join(","));
 ok(calls.replies.length === 0, "no reply is posted by itself");
 const st = await T.deptStatus(env), ap = st.depts.find(d => d.id === "apps"), pp = ap.subs.find(x => x.id === "passage");
-ok(pp.info.some(x => /Stage: Internal test/.test(x)) && pp.info.some(x => /Release checklist: 1 of 7/.test(x)) && pp.checks.some(c => /Crash rate/.test(c.name) && c.ok), "window: stage, checklist and crash rate", JSON.stringify(pp.info.slice(0, 4)));
+ok(pp.info.some(x => /Stage: Production \(from Google Play\)/.test(x)) && pp.info.some(x => /Release checklist: 7 of 7/.test(x)) && pp.checks.some(c => /Crash rate/.test(c.name) && c.ok), "10 Dec 2026: the stage is read from Google Play (Passage Planner is in Production), checklist complete, crash rate", JSON.stringify(pp.info.slice(0, 4)));
+ok(!pp.actions.some(a => /Stage →|Done:|Undo:/.test(a.label)), "no Stage / Done / Undo buttons any more (Mark, 10 Dec 2026)", JSON.stringify(pp.actions.map(a => a.label)));
+{ const qd = ap.subs.find(x => x.id === "quickdraft"), c = qd.checks.find(c => /Google Play connection/.test(c.name));
+  ok(c && /403/.test(c.detail) && /Users and permissions/.test(c.fix) && /com\.markjun\.quickdraft/.test(c.fix), "Quick Draft's Play 403 comes with what to do (give the service account access, or ignore until it is on Play)", JSON.stringify(c)); }
 const post = pp.actions.find(a => /Post reply/.test(a.label));
 ok(post && pp.info.some(x => /reply draft/.test(x)), "window: the review with its draft and a Post reply button");
 const call = async body => (await W.fetch(new Request("https://w.example/api/apps/update", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://app.example", "X-Max-Pass": "pw" }, body: JSON.stringify(body) }), env)).json();
 await call(post.body);
 ok(calls.replies.length === 1 && /faster/.test(calls.replies[0].replyText), "after Mark taps Post reply, the reply is sent to Google Play");
-await call({ app: "passage", stage: "closed" }); await call({ app: "passage", step: "closed" });
-const S2 = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='apps_state'").first()).value);
-const end = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
-ok(S2.passage.stage === "closed" && S2.passage.closedEnd === end, "stage changed; closed test started → its 14-day end date is set", JSON.stringify(S2.passage).slice(0, 200));
-const msg = await T.dispatchTake(env, "secretary", "date");
-ok(msg.length === 1 && msg[0].payload.date === end && /apply for production/.test(msg[0].payload.text), "the end date goes to the Secretary (waits for Mark's OK before the Calendar)");
+// (10 Dec 2026: the manual Stage / Done buttons were removed — the stage comes from Google Play)
 privacyUp = false; await T.appsDaily(env);
 const st3 = await T.deptStatus(env); ok(st3.depts.find(d => d.id === "apps").subs[0].light === "red", "privacy page down → the Guard turns Passage Planner red");
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

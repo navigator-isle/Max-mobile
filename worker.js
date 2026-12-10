@@ -3486,7 +3486,19 @@ const APPS = {
 const APP_STAGES = ["building", "internal", "closed", "production"], APP_STAGE_WORDS = {building: "Building", internal: "Internal test", closed: "Closed test", production: "Production"};
 const APP_STEPS = [["listing", "Store listing (name, text, pictures)"], ["privacy", "Privacy policy page live"], ["rating", "Content rating questionnaire"], ["datasafety", "Data safety form"],
   ["closed", "Closed test: 12+ testers opted in for 14 days in a row"], ["apply", "Apply for production access"], ["release", "First production release"]];
-async function appsState(env) { return await setting(env, "apps_state", {passage: {stage: "internal", steps: {}}, quickdraft: {stage: "building", steps: {}}}); }
+async function appsState(env) {
+  const S = await setting(env, "apps_state", {passage: {stage: "internal", steps: {}}, quickdraft: {stage: "building", steps: {}}});
+  // 10 Dec 2026 (Mark): Passage Planner is already in Production — the release checklist is complete
+  if (!S._mig1210) { S._mig1210 = 1; const p = S.passage = S.passage || {steps: {}}; p.stage = "production"; p.steps = Object.fromEntries(APP_STEPS.map(([k]) => [k, p.steps?.[k] || Date.now()])); p.stageFrom = "Mark, 10 Dec 2026"; try { await srvSetting(env, "apps_state", JSON.stringify(S)); } catch {} }
+  return S; }
+// 10 Dec 2026 (Mark): the stage comes from Google Play itself (which tracks have a live release), not from buttons
+async function playStage(env, pkg) {
+  const ed = await appsPlayApi(env, `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${pkg}/edits`, {method: "POST", body: "{}"});
+  try { const t = await appsPlayApi(env, `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${pkg}/edits/${ed.id}/tracks`);
+    const live = tr => (tr.releases || []).some(r => ["completed", "inProgress", "halted"].includes(r.status));
+    const tracks = (t.tracks || []).filter(live).map(x => x.track);
+    return tracks.includes("production") ? "production" : tracks.some(x => !["internal", "production"].includes(x)) ? "closed" : tracks.includes("internal") ? "internal" : null;
+  } finally { try { await fetch(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${pkg}/edits/${ed.id}`, {method: "DELETE", headers: {Authorization: "Bearer " + await playToken(env)}}); } catch {} } }
 async function appsDaily(env) {
   const S = await appsState(env), out = [];
   for (const [id, a] of Object.entries(APPS)) {
@@ -3504,6 +3516,7 @@ async function appsPlayApi(env, url, opts = {}) {
   const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error("Play " + r.status + ": " + (d?.error?.message || "").slice(0, 80)); return d;
 }
 async function playSync(env, id, a, st) {
+  delete st.stageErr; try { const g = await playStage(env, a.pkg); if (g) { st.stage = g; st.stageFrom = "Google Play"; st.stageAt = Date.now(); if (g === "production") for (const [k] of APP_STEPS) st.steps[k] = st.steps[k] || Date.now(); } } catch (e) { st.stageErr = String(e.message || e).slice(0, 100); }
   // reviews (the API returns those of the last week); a reply draft waits for Mark's OK — nothing is posted by itself
   const rv = await appsPlayApi(env, `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${a.pkg}/reviews?maxResults=20`);
   const seen = new Set((st.reviews || []).map(x => x.id)); st.reviews = st.reviews || [];
@@ -3576,7 +3589,6 @@ const MARK_TODOS = [
   ["2026-12-06", "Max-Social: make a new token (the old one was shared in chat) and put it in both Max-Social and Max"],
   ["2026-12-06", "Google Play: check the PLAY_SERVICE_ACCOUNT secret is on Max's server (store reviews and crash rate)"],
   ["2026-12-06", "Google Play: add Quick Draft's package name to PLAY_APPS (Quick Draft=com.your.package)"],
-  ["2026-12-10", "Passage Planner: start the closed test with 12+ testers for 14 days, then tap 'Done: Closed test' in Apps"],
   ["2026-12-10", "Hobby Isle analytics: add CF_ANALYTICS_TOKEN (read-only Cloudflare token) and HOBBY_ZONE_ID to Max's server"],
   ["2026-12-10", "Email: tell Claude when Max may read and route email again (paused now)"],
   ["2026-12-10", "All about sea: add FB_PAGE_ID and FB_PAGE_TOKEN (page token that can read and manage comments) to Max's server for Facebook numbers and comments"]];
@@ -3959,17 +3971,17 @@ const DEPT_BUILD = {
       const checks = [dc("App page online", !s || s.up, s ? (s.up ? "up" + (s.ms ? ", " + (s.ms / 1000).toFixed(1) + " s" : "") : "DOWN (" + s.status + ")") : "not checked yet", {soft: !s})];
       if (a.privacy) checks.push(dc("Privacy policy page", st.privacyOk !== false, st.privacyOk === undefined ? "not checked yet" : st.privacyOk ? "live" : "does not load — Play Store needs it", {soft: st.privacyOk === undefined}));
       if (st.crash) checks.push(dc("Crash rate under 1.09% (Google's bad-behaviour line)", st.crash.rate < 0.0109, (st.crash.rate * 100).toFixed(2) + "% of " + st.crash.users + " users"));
-      if (st.playErr) checks.push(dc("Google Play connection", false, st.playErr, {soft: true}));
+      if (st.stageErr && !st.playErr) checks.push(dc("Stage read from Google Play", false, st.stageErr + " — showing the last known stage", {soft: true, fix: "Play Console → Users and permissions → Max's service account → give it View app information (and Release to testing tracks, which Play needs to list the tracks) for " + a.name + "."}));
+      if (st.playErr) checks.push(dc("Google Play connection", false, st.playErr, {soft: true, fix: /403|permission/i.test(st.playErr) ? "Google Play does not let Max read this app. If " + a.name + " is already in your Play Console: Play Console → Users and permissions → Max's service account → App permissions → Add app → " + a.name + " → tick View app information and Reply to reviews → Apply. If it is not on Play yet, ignore this until you create it there (package " + a.pkg + ")." : /404|not found/i.test(st.playErr) ? "Play has no app with the package " + a.pkg + " — check the package name." : ""}));
       const done = APP_STEPS.filter(([k]) => st.steps?.[k]).length, waiting = (st.reviews || []).filter(r => r.draft && !r.answered);
-      const info = ["Stage: " + APP_STAGE_WORDS[st.stage] + (st.stage === "production" ? "" : " — analytics and revenue start at Production"),
+      const info = ["Stage: " + APP_STAGE_WORDS[st.stage] + (st.stage === "production" ? "" : " — analytics and revenue start at Production") + (st.stageFrom ? " (from " + st.stageFrom + ")" : ""),
         "Release checklist: " + done + " of " + APP_STEPS.length + " done", ...APP_STEPS.map(([k, t]) => (st.steps?.[k] ? "✓ " : "○ ") + t + (k === "closed" && st.closedEnd ? " (14 days end " + st.closedEnd + ")" : "")),
         a.url, a.pkg ? "Google Play: " + (env.PLAY_SERVICE_ACCOUNT ? (st.playAt ? "connected, last read " + dayAgo(st.playAt, now) + " day(s) ago" : "connected, first read tonight") : "not connected — add the secret PLAY_SERVICE_ACCOUNT (a free service account)") : "Google Play package name not known yet — add it to the PLAY_APPS setting (Quick Draft=com.your.package)",
         ...waiting.map(r => `Review ${r.stars}★ by ${r.author}: “${r.text.slice(0, 120)}” — reply draft: “${r.draft}”`),
         ...(ctx.mail_apps || []).slice(0, 3).map(m => "Email (from Secretary): " + m.subject)];
       const sub = deptSub(id, a.name, checks, info, "dash:apps");
-      sub.actions = [...APP_STAGES.filter(x => x !== st.stage).map(x => ({label: "Stage → " + APP_STAGE_WORDS[x], path: "/api/apps/update", body: {app: id, stage: x}})),
-        ...APP_STEPS.filter(([k]) => k !== "privacy" || !a.privacy).map(([k, t]) => ({label: (st.steps?.[k] ? "Undo: " : "Done: ") + t.split(" (")[0].split(":")[0], path: "/api/apps/update", body: {app: id, step: k}})),
-        ...waiting.flatMap(r => [{label: "Post reply to " + r.author, path: "/api/apps/update", body: {app: id, review: r.id, action: "reply"}}, {label: "Skip", path: "/api/apps/update", body: {app: id, review: r.id, action: "skip"}}])];
+      // 10 Dec 2026 (Mark): no Stage/Done/Undo buttons — the stage is read from Google Play; only review replies need a tap
+      sub.actions = [...waiting.flatMap(r => [{label: "Post reply to " + r.author, path: "/api/apps/update", body: {app: id, review: r.id, action: "reply"}}, {label: "Skip", path: "/api/apps/update", body: {app: id, review: r.id, action: "skip"}}])];
       return sub;
     });
   },
