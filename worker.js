@@ -1435,6 +1435,12 @@ async function siteStats(env, host, todayFrom, weekFrom, to) {
     month: rumPageloadEventsAdaptiveGroups(limit:1, filter:${f(new Date(Date.parse(to) - 30 * 864e5).toISOString())}){count sum{visits}}
     pages: rumPageloadEventsAdaptiveGroups(limit:5, filter:${f(todayFrom)}, orderBy:[count_DESC]){count dimensions{requestPath}}
     countries: rumPageloadEventsAdaptiveGroups(limit:3, filter:${f(weekFrom)}, orderBy:[count_DESC]){count dimensions{countryName}}
+    pD: rumPageloadEventsAdaptiveGroups(limit:10, filter:${f(todayFrom)}, orderBy:[count_DESC]){count sum{visits} dimensions{requestPath}}
+    pW: rumPageloadEventsAdaptiveGroups(limit:10, filter:${f(weekFrom)}, orderBy:[count_DESC]){count sum{visits} dimensions{requestPath}}
+    pM: rumPageloadEventsAdaptiveGroups(limit:10, filter:${f(new Date(Date.parse(to) - 30 * 864e5).toISOString())}, orderBy:[count_DESC]){count sum{visits} dimensions{requestPath}}
+    cD: rumPageloadEventsAdaptiveGroups(limit:10, filter:${f(todayFrom)}, orderBy:[sum_visits_DESC]){count sum{visits} dimensions{countryName}}
+    cW: rumPageloadEventsAdaptiveGroups(limit:10, filter:${f(weekFrom)}, orderBy:[sum_visits_DESC]){count sum{visits} dimensions{countryName}}
+    cM: rumPageloadEventsAdaptiveGroups(limit:10, filter:${f(new Date(Date.parse(to) - 30 * 864e5).toISOString())}, orderBy:[sum_visits_DESC]){count sum{visits} dimensions{countryName}}
   }}}`;
   const res = await fetch("https://api.cloudflare.com/client/v4/graphql", {method: "POST", headers: {"Content-Type": "application/json", Authorization: "Bearer " + env.CF_ANALYTICS_TOKEN}, body: JSON.stringify({query})});
   const data = await res.json().catch(() => ({}));
@@ -1443,7 +1449,9 @@ async function siteStats(env, host, todayFrom, weekFrom, to) {
   const one = g => ({visitors: g?.[0]?.sum?.visits || 0, views: g?.[0]?.count || 0});
   return {host, today: one(a.today), week: one(a.week), month: one(a.month),
     topPages: (a.pages || []).map(x => ({path: x.dimensions?.requestPath || "/", views: x.count})),
-    countries: (a.countries || []).map(x => ({country: x.dimensions?.countryName || "?", views: x.count}))};
+    countries: (a.countries || []).map(x => ({country: x.dimensions?.countryName || "?", views: x.count})),
+    // 10 Dec 2026 (Mark): per period, which countries visited and which pages/posts they read
+    by: Object.fromEntries([["day", "D"], ["week", "W"], ["month", "M"]].map(([k, c]) => [k, {pages: (a["p" + c] || []).map(x => ({path: x.dimensions?.requestPath || "/", views: x.count, visitors: x.sum?.visits || 0})), countries: (a["c" + c] || []).map(x => ({country: x.dimensions?.countryName || "?", visitors: x.sum?.visits || 0, views: x.count}))}]))};
 }
 // ---------- your other projects: status checks and GitHub change requests ----------
 // GitHub is optional: add a Cloudflare secret GITHUB_TOKEN (fine-grained, only the repos Max may touch)
@@ -2301,7 +2309,7 @@ function hobbyItem(x) {
   if (x == null) return null;
   if (typeof x === "string") return {text: cleanText(x, 300), fix: ""};
   if (typeof x !== "object") return {text: cleanText(String(x), 300), fix: ""};
-  const text = x.error || x.problem || x.message || x.text || x.title || x.issue || x.description || x.name || x.id || x.check || x.code || JSON.stringify(x);
+  const text = x.what || x.error || x.problem || x.message || x.text || x.title || x.issue || x.description || x.name || x.id || x.check || x.code || JSON.stringify(x);
   return {text: cleanText(typeof text === "string" ? text : JSON.stringify(text), 300), fix: cleanText(String(x.fix || x.solution || x.how_to_fix || x.howToFix || x.remedy || ""), 400)};
 }
 const hobbyLine = (kind, it) => `Hobby Isle ${kind}: ${it.text}` + (it.fix ? `\n     Solution: ${it.fix}` : "");
@@ -2319,7 +2327,10 @@ async function hobbyHealth(env, report, problems, t0) {
   if (!d) { state = "unreachable"; problems.push(`Hobby Isle's health page (${HOBBY_HEALTH}) does not load: ${why}\n     Solution: open the page in your browser; if it is also broken, redeploy Hobby Isle or check its Cloudflare deployment`); }
   else {
     const list = v => (Array.isArray(v) ? v : v ? [v] : []).map(hobbyItem).filter(Boolean);
-    if (d.ok === false) { state = "error"; const items = list(d.problems); if (!items.length) problems.push("Hobby Isle's health page says ok = false" + (d.message ? ": " + cleanText(String(d.message), 200) : "") + " (it listed no problems)");
+    const lv = v => (Array.isArray(v) ? v : []).filter(p => !p || typeof p !== "object" || !p.level || p.level === "error");   // 10 Dec 2026: Hobby Isle's own list marks error / warning
+    const warnsInProblems = (Array.isArray(d.problems) ? d.problems : []).filter(p => p && typeof p === "object" && p.level === "warning");
+    if (warnsInProblems.length) d.warnings = [...(Array.isArray(d.warnings) ? d.warnings : []), ...warnsInProblems];
+    if (d.ok === false) { state = "error"; const items = list(lv(d.problems)); if (!items.length) problems.push("Hobby Isle's health page says ok = false" + (d.message ? ": " + cleanText(String(d.message), 200) : "") + " (it listed no problems)");
       for (const it of items.slice(0, 12)) problems.push(hobbyLine("error", it)); }
     // warnings only count when they show up 3 days in a row
     for (const it of list(d.warnings).slice(0, 20)) { const k = it.text.toLowerCase().slice(0, 160), m = mem[k];
@@ -2327,7 +2338,7 @@ async function hobbyHealth(env, report, problems, t0) {
       if (days >= 3) problems.push(hobbyLine("warning (3+ days in a row)", it)); }
   }
   if (d) await srvSetting(env, "max_srv_hobby_warn", JSON.stringify(now)).catch(() => {});
-  report.hobby = {state, at: t0, warnings: Object.values(now).map(x => ({text: x.text, days: x.days}))};
+  report.hobby = {state, at: t0, warnings: Object.values(now).map(x => ({text: x.text, days: x.days})), errors: d && d.ok === false ? (Array.isArray(d.problems) ? d.problems : []).filter(p => !p || typeof p !== "object" || !p.level || p.level === "error").map(hobbyItem).filter(Boolean).slice(0, 6) : []};
 }
 async function guardRun(env, opts = {}) {
   const t0 = Date.now(), problems = [], report = {at: t0, sites: [], builds: [], max: [], problems, backup: null};
@@ -4016,8 +4027,9 @@ const DEPT_BUILD = {
       if (st.stageErr && !st.playErr) checks.push(dc("Stage read from Google Play", false, st.stageErr + " — showing the last known stage", {soft: true, fix: "Play Console → Users and permissions → Max's service account → give it View app information (and Release to testing tracks, which Play needs to list the tracks) for " + a.name + "."}));
       if (st.playErr) checks.push(dc("Google Play connection", false, st.playErr, {soft: true, fix: /403|permission/i.test(st.playErr) ? "Google Play does not let Max read this app. If " + a.name + " is already in your Play Console: Play Console → Users and permissions → Max's service account → App permissions → Add app → " + a.name + " → tick View app information and Reply to reviews → Apply. If it is not on Play yet, ignore this until you create it there (package " + a.pkg + ")." : /404|not found/i.test(st.playErr) ? "Play has no app with the package " + a.pkg + " — check the package name." : ""}));
       const done = APP_STEPS.filter(([k]) => st.steps?.[k]).length, waiting = (st.reviews || []).filter(r => r.draft && !r.answered);
-      const info = ["Stage: " + APP_STAGE_WORDS[st.stage] + (st.stage === "production" ? "" : " — analytics and revenue start at Production") + (st.stageFrom ? " (from " + st.stageFrom + ")" : ""),
-        "Release checklist: " + done + " of " + APP_STEPS.length + " done", ...APP_STEPS.map(([k, t]) => (st.steps?.[k] ? "✓ " : "○ ") + t + (k === "closed" && st.closedEnd ? " (14 days end " + st.closedEnd + ")" : "")),
+      // 10 Dec 2026 (Mark): once an app is in Production the stage and checklist are done — not shown any more
+      const info = [...(st.stage === "production" ? [] : ["Stage: " + APP_STAGE_WORDS[st.stage] + " — analytics and revenue start at Production" + (st.stageFrom ? " (from " + st.stageFrom + ")" : ""),
+        "Release checklist: " + done + " of " + APP_STEPS.length + " done", ...APP_STEPS.map(([k, t]) => (st.steps?.[k] ? "✓ " : "○ ") + t + (k === "closed" && st.closedEnd ? " (14 days end " + st.closedEnd + ")" : ""))]),
         a.url, a.pkg ? "Google Play: " + (env.PLAY_SERVICE_ACCOUNT ? (st.playAt ? "connected, last read " + dayAgo(st.playAt, now) + " day(s) ago" : "connected, first read tonight") : "not connected — add the secret PLAY_SERVICE_ACCOUNT (a free service account)") : "Google Play package name not known yet — add it to the PLAY_APPS setting (Quick Draft=com.your.package)",
         ...waiting.map(r => `Review ${r.stars}★ by ${r.author}: “${r.text.slice(0, 120)}” — reply draft: “${r.draft}”`),
         ...(ctx.mail_apps || []).slice(0, 3).map(m => "Email (from Secretary): " + m.subject)];
@@ -4034,17 +4046,11 @@ const DEPT_BUILD = {
     const W = ctx.web || {}, now = ctx.now;
     return Object.entries(SITES).map(([id, w]) => {
       const s = (ctx.guard?.sites || []).find(x => (x.url || "").includes(new URL(w.url).host)), h = ctx.guard?.hobby, st = W[id] || {};
-      const checks = [dc("Site online", !s || s.up, s ? (s.up ? "up" : "DOWN") : "not checked yet", {soft: !s}), dc("Health page", !h || h.state === "ok", h ? h.state : "not checked yet", {soft: !h}),
-        dc("Security and SEO score", !s || !Number.isFinite(s.score) || s.score >= 70, Number.isFinite(s?.score) ? s.score + "/100" : "not scored", {soft: true}),
-        dc("Weekly page check ran", !st.at || now - st.at < 9 * 864e5, st.at ? dayAgo(st.at, now) + " day(s) ago" : "first check on Sunday", {soft: true})];
+      const checks = [dc("Site online", !s || s.up, s ? (s.up ? "up" : "DOWN") : "not checked yet", {soft: !s}), dc("Health page", !h || h.state === "ok", h ? (h.errors?.length ? h.errors.map(e => e.text).join(" · ") : h.state) : "not checked yet", {soft: !h, fix: h?.errors?.map(e => e.fix).filter(Boolean).join(" ") || ""}),
+        ...(s?.analytics?.error ? [dc("Visitor numbers", false, s.analytics.error, {soft: true})] : s?.analytics?.notConnected ? [dc("Visitor numbers", false, "not connected", {soft: true, fix: s.analytics.notConnected})] : [])];
       if (st.photo?.some(x => /^Broken picture/.test(x))) checks.push(dc("No broken pictures", false, st.photo.filter(x => /^Broken/.test(x)).length + " broken"));
-      const info = [
-        st.analytics ? `Analytics (7 days): ${st.analytics.pageViews.toLocaleString("en-US")} page views, ${st.analytics.visitors.toLocaleString("en-US")} visitors` : (env.CF_ANALYTICS_TOKEN && env[w.zone] ? "Analytics: first read on Sunday" + (st.analyticsErr ? " (last try failed: " + st.analyticsErr + ")" : "") : "Analytics: add CF_ANALYTICS_TOKEN and " + w.zone + " to Max's server"),
-        st.at ? `Last check: ${st.checked} pages of ${st.pagesTotal || "?"} (8 a week, in turn)` : "",
-        ...(st.seo || []).slice(0, 8).map(x => "SEO worker: " + x), ...(st.photo || []).slice(0, 8).map(x => "Photo manager: " + x), ...(st.ideas || []).map(x => "Content idea: " + x),
-        (h?.warnings || []).length ? h.warnings.length + " warning(s) being watched" : "", "Max only checks and suggests — he never changes the site, its DNS or settings",
-        ...(ctx.mail_websites || []).slice(0, 4).map(m => "Email (from Secretary): " + m.subject)];
-      return deptSub(id, w.name, checks, info, "dash:sites");
+      // 10 Dec 2026 (Mark): a website window shows only visitors, their countries and the pages/posts they read
+      const sub = deptSub(id, w.name, checks, [], "dash:sites"); sub.detail = {kind: "site", analytics: s?.analytics || null, url: w.url}; return sub;
     });
   },
   async advertising(env, ctx) {
@@ -4126,8 +4132,8 @@ function deptSummary(d, s, ctx) {
     if (s.id === "income") return (ctx.fin_invoices || []).length ? ctx.fin_invoices.length + " invoices filed" : "No invoices yet";
     if (s.id === "calendar") return (ctx.dates || []).length + " dates collected" + ((ctx.sec_cal_pending || []).length ? " · " + ctx.sec_cal_pending.length + " wait for your OK" : "");
     if (s.id === "email") return ctx.sec_email_on ? (ctx.sec_mail_log || []).filter(m => now - m.at < 7 * 864e5).length + " emails this week" : "Paused until you say so";
-    if (d === "apps") { const st = (ctx.apps || {})[s.id] || {}; return (APP_STAGE_WORDS[st.stage] || "Building") + " · checklist " + APP_STEPS.filter(([k]) => st.steps?.[k]).length + " of " + APP_STEPS.length; }
-    if (d === "websites") { const site = (ctx.guard?.sites || []).find(x => /hobbyisle/.test(x.url || "")), w = (ctx.web || {})[s.id] || {}; return (site ? (site.up ? "Online" : "DOWN") : "Not checked yet") + (Number.isFinite(site?.score) ? " · score " + site.score + "/100" : "") + ((w.seo || []).length + (w.photo || []).length ? " · " + ((w.seo || []).length + (w.photo || []).length) + " suggestions" : ""); }
+    if (d === "apps") { const st = (ctx.apps || {})[s.id] || {}; if (st.stage === "production") return "Live on Google Play" + (st.inst?.total ? " · " + st.inst.total.toLocaleString("en-US") + " installs" : ""); return (APP_STAGE_WORDS[st.stage] || "Building") + " · checklist " + APP_STEPS.filter(([k]) => st.steps?.[k]).length + " of " + APP_STEPS.length; }
+    if (d === "websites") { const site = (ctx.guard?.sites || []).find(x => /hobbyisle/.test(x.url || "")), an = site?.analytics || {}; return (site ? (site.up ? "Online" : "DOWN") : "Not checked yet") + (an.week ? " · " + (an.week.visitors || 0).toLocaleString("en-US") + " visitors this week" : ""); }
     if (d === "advertising") { const c = ctx.adv?.social?.counts || {}; return (c.pending || 0) + " waiting for your OK · " + (c.scheduled || 0) + " scheduled"; }
     if (s.id === "chiefguard") { const r = Object.values(ctx.chief_register || {}); return r.length ? r.filter(x => x.hard).length + " errors · " + r.filter(x => !x.hard).length + " warnings" : "No open problems"; }
     if (s.id === "brain") { const m = ctx.meter || []; return m.length ? m.filter(x => x.status === "ok" || x.status === "idle").length + " of " + m.length + " AIs working" : "No AI meter yet"; }
@@ -4153,8 +4159,8 @@ function deptStat(d, s, ctx) {
     if (s.id === "income") return [String((ctx.fin_invoices || []).length), "invoices filed"];
     if (s.id === "calendar") return [String((ctx.dates || []).length), (ctx.sec_cal_pending || []).length ? ctx.sec_cal_pending.length + " wait for your OK" : "dates collected"];
     if (s.id === "email") return ctx.sec_email_on ? [String((ctx.sec_mail_log || []).filter(m => now - m.at < 7 * 864e5).length), "emails this week"] : ["Paused", "until you say so"];
-    if (d === "apps") { const st = (ctx.apps || {})[s.id] || {}; return [APP_STAGE_WORDS[st.stage] || "Building", "checklist " + APP_STEPS.filter(([k]) => st.steps?.[k]).length + "/" + APP_STEPS.length]; }
-    if (d === "websites") { const site = (ctx.guard?.sites || []).find(x => /hobbyisle/.test(x.url || "")); return [site ? (site.up ? "Online" : "DOWN") : "—", Number.isFinite(site?.score) ? "score " + site.score + "/100" : "not checked yet"]; }
+    if (d === "apps") { const st = (ctx.apps || {})[s.id] || {}; if (st.stage === "production") return [st.inst?.total ? st.inst.total.toLocaleString("en-US") : "Live", st.inst?.total ? "installs" : "on Google Play"]; return [APP_STAGE_WORDS[st.stage] || "Building", "checklist " + APP_STEPS.filter(([k]) => st.steps?.[k]).length + "/" + APP_STEPS.length]; }
+    if (d === "websites") { const site = (ctx.guard?.sites || []).find(x => /hobbyisle/.test(x.url || "")), an = site?.analytics || {}; return an.week ? [(an.week.visitors || 0).toLocaleString("en-US"), "visitors this week"] : [site ? (site.up ? "Online" : "DOWN") : "—", "visitors not read yet"]; }
     if (d === "advertising") { const c = ctx.adv?.social?.counts || {}; return [String(c.pending || 0), "waiting for your OK"]; }
     if (s.id === "chiefguard") { const r = Object.values(ctx.chief_register || {}); const h = r.filter(x => x.hard).length, w = r.length - h; return [String(h), (h === 1 ? "error" : "errors") + (w ? " · " + w + " warn." : "")]; }
     if (s.id === "brain") { const m = ctx.meter || []; return [m.filter(x => x.status === "ok" || x.status === "idle").length + "/" + m.length, "AIs working"]; }
