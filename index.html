@@ -3393,6 +3393,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   if(has(/\b(export|download|backup|back up)\b.*\b(obsidian|vault)\b/))return {type:'export_vault'};
   // ---- paper trading ----
   if(has(/\b(trading journal|trade journal|journal (of|ng) (trades|trading)|trade (history|log)|trading (history|log))\b/))return {type:'home_dash',details:{name:'journal'}};
+  if(has(/\bsea ?lex\b.*\b(emails?|mails?)\b|\b(emails?|mails?)\b.*\bsea ?lex\b/)&&has(/\b(off|stop|disable|no more|on|enable|start|resume)\b/))return {type:'sealex_emails',details:{on:has(/\b(off|stop|disable|no more)\b/)?'off':'on'}};   // 10 Dec 2026
   if(has(/\b(trading|trade|trades)\b.*\b(emails?|mails?|notifications?)\b|\b(emails?|notifications?)\b.*\btrading\b/)&&has(/\b(off|stop|disable|no more|on|enable|start|resume)\b/))return {type:'trading_emails',details:{on:has(/\b(off|stop|disable|no more)\b/)?'off':'on'}};
   if(has(/\bpaper (trading|trade|trades|account|portfolio)\b|\b(my|your|max'?s?) (trades|trading|portfolio)\b|\btrading (account|update|updates|status|results?)\b|\bwhat did you (buy|sell|trade)\b|\b(orders?) for (tomorrow|the open|monday)\b/)&&!has(/\b(research|note|remind)\b/))return {type:'trading_status',details:{project:has(/\bcrypto|bitcoin|binance\b/)?'crypto':has(/\b(pse|stocks?|col)\b/)?'pse':''}};
   // ---- hands-free & interrupt ----
@@ -7265,6 +7266,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    case 'seo_ideas':return await seoIdeas(a.details||{query:a.query});
    case 'content_draft':return await contentDraft(a.details||{topic:a.query});
    case 'trading_emails':return await tradingEmails(a.details?.on!=='off');
+   case 'sealex_emails':{const on=a.details?.on!=='off',{r,data}=await postJson('/api/sealex/email',{on},15000);if(!r.ok)return data.error||'I couldn’t change that.';return on?'SeaLex emails are on. Every evening I scan all SeaLex sources and email you only the updates issued that day.':'SeaLex emails are off. The updates still show in SeaLex.'}
    case 'hands_free':return handsFree(a.details?.on!=='off');
    case 'barge_setting':jset('max_barge',a.details?.on!=='off');return a.details?.on!=='off'?'Voice interrupt is on — say “stop” or just start talking while I speak.':'Voice interrupt is off. Tap the circle to stop me while I speak.';
    case 'whatsapp_draft':return whatsappDraft(a.details||{text:a.query});

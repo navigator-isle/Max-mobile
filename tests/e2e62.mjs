@@ -1,0 +1,24 @@
+// 10 Dec 2026 (Mark): SeaLex Ports / Country rules and Flag States show their latest updates under the search bar (3, then Show more), then the list.
+import path from "node:path"; import { createRequire } from "node:module";
+const require = createRequire(process.env.PW_REQUIRE || import.meta.url); const { chromium, devices } = require("playwright");
+const [, , pagePath] = process.argv, file = path.join(path.dirname(pagePath), "sealex.html");
+let pass = 0, fail = 0; const ok = (c, l, x = "") => { c ? pass++ : fail++; console.log((c ? "PASS " : "FAIL ") + l + (c ? "" : "  → " + x)); };
+const b = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), args: ["--no-sandbox"] });
+const ctx = await b.newContext({ ...devices["Pixel 7"] }); await ctx.route(/^https?:\/\//, r => r.abort());
+const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
+await p.goto("file://" + file); await p.waitForTimeout(1200);
+await p.evaluate(() => go("ports")); await p.waitForTimeout(300);
+const h = await p.locator(".sh h2").allInnerTexts();
+ok(h[0] === "Latest updates" && await p.locator(".lu").count() === 3, "Ports: Latest updates first, 3 shown", h.join("|"));
+ok(await p.evaluate(() => { const a = document.querySelector(".lu-list").getBoundingClientRect().top, s = document.querySelector("[data-pmode]").getBoundingClientRect().top; return a < s; }), "updates come before the Ports / Country rules list");
+const dates = await p.locator(".lu-top i").allInnerTexts();
+ok(dates.map(d => Date.parse(d.replace(/^(\d{4})$/, "1 Jan $1"))).every((t, i, a) => !i || a[i - 1] >= t), "newest first", dates.join(" | "));
+await p.click("[data-lumore]"); await p.waitForTimeout(200);
+ok(await p.locator(".lu").count() > 3, "Show more adds more updates");
+await p.locator(".lu").first().click(); await p.waitForTimeout(300);
+ok(await p.evaluate(() => !!openCode), "tapping an update opens that port or country");
+await p.evaluate(() => go("regions")); await p.waitForTimeout(300);
+ok((await p.locator(".sh h2").allInnerTexts())[0] === "Latest updates" && /Panama|Liberia|Marshall|Singapore/.test(await p.locator(".lu").first().innerText()), "Flag States: latest flag news first");
+await p.fill("input[type=search], .search input", "Panama").catch(() => {}); await p.waitForTimeout(300);
+ok(!errs.length, "no page errors", errs.join(" | "));
+await b.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
