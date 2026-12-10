@@ -140,6 +140,8 @@ const LESSONS = [
     title: "SeaLex scanned each source only once a week", cause: "The SeaLex research team ran one desk a day, so each source (IMO, flag/PSC, industry, USA) was read only weekly and nothing was emailed (Mark, 10 Dec 2026).", fix: "Every desk now runs every evening at 10 pm Manila, and one email lists only the updates issued that day, grouped IMO / Ports & country rules / Flag States. If Gmail fails, the same updates are tried again the next evening.", you: "Say “turn off SeaLex emails” to stop them.", prevent: "Daily-news jobs scan every source daily; email only what is new since the last sent email."},
   {id: "email-one-system", kind: "code", match: /secretary.*email|email.*secretary|who sends (the )?emails?/i,
     title: "Emails: the Secretary is the only sender", cause: "SeaLex was set to email Mark by itself, next to the Secretary's own outbox (Mark, 10 Dec 2026: “one system only — the Secretary always manages the email”).", fix: "Every department hands its email to the Secretary (secretarySend / gmailSend): one pause switch, one outbox for anything unusual, one Sent list in Secretary › Email showing which department each email was for.", you: "See Secretary › Email for what was sent.", prevent: "New email features must call secretarySend, never Gmail directly."},
+  {id: "apps-play-403", kind: "setup", match: /play.*403|caller does not have permission|quick draft.*(error|permission)/i,
+    title: "Quick Draft: Google Play said 403 (no permission)", cause: "Max's Google Play service account had access to Passage Planner only, so Play refused to show Quick Draft (10 Dec 2026).", fix: "Mark added Quick Draft to the service account in Play Console (Users and permissions → App permissions → View app information + Reply to reviews). Max now shows these steps under What to do whenever Play answers 403.", you: "Nothing more — it clears at the next night's check.", prevent: "When a new app is added to Max, give the service account access to it in Play Console the same day."},
   {id: "social-saturday-only", kind: "code", match: /not creat|no new post|other posts/i,
     title: "No new Facebook posts after rejects", cause: "Max drafted posts only on Saturdays, so after Mark rejected posts or a draft failed, nothing new came for days (9 Dec 2026).", fix: "Max now keeps 3 posts ready (waiting or scheduled ahead): he refills at 4, 6 and 8 pm every day, right after a reject, and when Mark taps 'Make posts now'; the window shows the last drafting result and why a post was not possible.", you: "", prevent: "A queue that people consume must be refilled whenever it runs low, not on a fixed weekday."},
   {id: "social-duplicates", kind: "code", match: /same post|similar post|duplicate/i,
@@ -316,7 +318,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-10e";
+const WORKER_VERSION = "max-worker-2026-12-10f";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3595,12 +3597,14 @@ const MARK_TODOS = [
 // Max ticks Mark's setup jobs himself once he can see they are done (5 Dec 2026)
 const MARK_TODO_DONE = [[/MAXSOCIAL_URL and MAXSOCIAL_TOKEN/, e => e.MAXSOCIAL_URL && e.MAXSOCIAL_TOKEN], [/Max-Social: make a new token/, e => e.MAXSOCIAL_TOKEN && e.__socialOk],
   [/PLAY_SERVICE_ACCOUNT secret/, e => e.PLAY_SERVICE_ACCOUNT], [/Quick Draft's package name/, e => /com\.markjun\.quickdraft/.test(String(e.PLAY_APPS || "")) || APPS.quickdraft.pkg],
-  [/CF_ANALYTICS_TOKEN/, e => e.CF_ANALYTICS_TOKEN && e.HOBBY_ZONE_ID], [/FB_PAGE_ID and FB_PAGE_TOKEN/, e => e.FB_PAGE_ID && e.FB_PAGE_TOKEN]];
+  [/CF_ANALYTICS_TOKEN/, e => e.CF_ANALYTICS_TOKEN && e.HOBBY_ZONE_ID], [/FB_PAGE_ID and FB_PAGE_TOKEN/, e => e.FB_PAGE_ID && e.FB_PAGE_TOKEN],
+  [/Passage Planner: start the closed test/, e => e.__passageProd]];   // 10 Dec 2026: Passage Planner is in Production
 async function markTodosTick(env) {
   const db = env.MAX_MEMORY, notes = await listNotes(db), n = notes.find(x => !x.deleted && x.title === "To-do list" && /^To-?do/i.test(x.category || ""));
   if (!n) return "no list";
   let socialOk = false; if (env.MAXSOCIAL_URL && env.MAXSOCIAL_TOKEN) { try { const r = await socialFetch(env, "/api/status"); socialOk = r.ok; } catch {} }
-  const e = {...env, __socialOk: socialOk}; let body = String(n.body || ""), done = 0;
+  let prod = false; try { prod = (await appsState(env)).passage?.stage === "production"; } catch {}
+  const e = {...env, __socialOk: socialOk, __passageProd: prod}; let body = String(n.body || ""), done = 0;
   body = body.replace(/<p>☐ ([^<]*)<\/p>/g, (m, t) => { const hit = MARK_TODO_DONE.find(([re]) => re.test(t)); if (hit && hit[1](e)) { done++; return `<p>☑ ${t}</p>`; } return m; });
   if (done) await db.prepare("UPDATE max_notes SET body = ?, updated_at = ? WHERE id = ?").bind(body, Date.now(), n.id).run();
   return done + " ticked";
