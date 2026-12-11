@@ -92,6 +92,7 @@ run "SeaLex daily scan and email of today's updates (server)" tests/test-worker6
 run "Phone: SeaLex latest updates in Ports and Flag States" tests/e2e62.mjs "$PWD/index.html"
 run "App installs and revenue from Play reports; app to-dos removed (server)" tests/test-worker63.mjs "$TMP/worker.mjs"
 run "System: Guard errors, one AI working now, last backup, analyst report (server)" tests/test-worker64.mjs "$TMP/worker.mjs"
+run "Calendar: finished or past events leave the waiting list every hour (server)" tests/test-worker65.mjs "$TMP/worker.mjs"
 run "Phone: System dropdowns and pages; smaller home tiles" tests/e2e64.mjs "$PWD/index.html" "$TMP/worker.mjs"
 run "Advertising department (server)" tests/test-worker53.mjs "$TMP/worker.mjs"
 run "Websites department and Mark's to-dos (server)" tests/test-worker52.mjs "$TMP/worker.mjs"

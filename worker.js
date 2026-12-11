@@ -142,6 +142,8 @@ const LESSONS = [
     title: "Emails: the Secretary is the only sender", cause: "SeaLex was set to email Mark by itself, next to the Secretary's own outbox (Mark, 10 Dec 2026: “one system only — the Secretary always manages the email”).", fix: "Every department hands its email to the Secretary (secretarySend / gmailSend): one pause switch, one outbox for anything unusual, one Sent list in Secretary › Email showing which department each email was for.", you: "See Secretary › Email for what was sent.", prevent: "New email features must call secretarySend, never Gmail directly."},
   {id: "apps-play-403", kind: "setup", match: /play.*403|caller does not have permission|quick draft.*(error|permission)/i,
     title: "Quick Draft: Google Play said 403 (no permission)", cause: "Max's Google Play service account had access to Passage Planner only, so Play refused to show Quick Draft (10 Dec 2026).", fix: "Mark added Quick Draft to the service account in Play Console (Users and permissions → App permissions → View app information + Reply to reviews). Max now shows these steps under What to do whenever Play answers 403.", you: "Nothing more — it clears at the next night's check.", prevent: "When a new app is added to Max, give the service account access to it in Play Console the same day."},
+  {id: "calendar-stale-waiting", kind: "code", match: /waiting for your ok|calendar.*(already done|old|stale)/i,
+    title: "Calendar: finished and past events still waited for Mark's OK", cause: "The Date collector kept every date a department ever sent: a ticked or removed to-do, an app already in production, or a date already past stayed in 'Waiting for your OK'; it only refreshed once a day, and the list showed as long cut-off buttons (11 Dec 2026).", fix: "Every hour (no AI) Max collects the dates again, drops ticked or removed to-dos, closed-test dates of apps no longer in closed test, and past dates, and clears them from the waiting list. The Calendar window lists each event with its date, full text, where it came from and small ✓ Add / ✕ Skip buttons.", you: "", prevent: "A list that waits for approval must be re-checked against its source; when the source's job is done, the request goes away by itself."},
   {id: "hobby-not-rebuilt", kind: "code", match: /hobby ?isle.*(health|rebuil|error)|health page.*error/i,
     title: "Hobby Isle: health page said error (site not rebuilt for 12 days)", cause: "Hobby Isle's nightly GitHub rebuild stopped running on 7 Nov 2026, so the live site was last built on 28 Nov; Max only showed the word 'error' because he did not read the 'what' field of the site's report (10 Dec 2026).", fix: "Claude rebuilt the site; Max now starts the rebuild himself every day at 5 pm Manila (GitHub Actions), shows the site's real error text with its fix, and counts the site's warnings as warnings.", you: "If 'Daily rebuild' shows in Websites, add GITHUB_TOKEN (Actions: Read and write) and MAX_GITHUB_REPOS.", prevent: "Read every field a health report sends; never rely on another service's schedule alone — check it ran."},
   {id: "social-saturday-only", kind: "code", match: /not creat|no new post|other posts/i,
@@ -320,7 +322,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-11c";
+const WORKER_VERSION = "max-worker-2026-12-11d";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3812,11 +3814,19 @@ async function secMail(env, now) {
   return `${msgs.filter(Boolean).length} new emails, ${routed} routed, ${dates} dates found`;
 }
 // Calendar: put collected dates in Google Calendar (all-day, marked [Max]) and warn once about clashes in the next 7 days
+// 11 Dec 2026 (Mark): an event waiting for his OK leaves by itself once its date is past or its job is finished (gone from the Date collector)
+async function secCalPrune(env, now = Date.now()) {
+  const dates = await setting(env, "dept_dates", []), today = new Date(now).toISOString().slice(0, 10), live = new Set(dates.map(d => d.date + "|" + d.text.toLowerCase()));
+  const pend0 = await setting(env, "sec_cal_pending", []), pend = pend0.filter(x => x.date >= today && live.has(x.key));
+  if (pend.length !== pend0.length) await srvSetting(env, "sec_cal_pending", JSON.stringify(pend));
+  return pend;
+}
 async function secCalendar(env, now) {
+  await secCalPrune(env, now);
   const row = await googleRow(env); if (!row || !/calendar/.test(String(row.scopes || ""))) return "Calendar not linked";
   const dates = await setting(env, "dept_dates", []), made = await setting(env, "sec_cal_made", {}), today = new Date(now).toISOString().slice(0, 10), year = new Date(now + 365 * 864e5).toISOString().slice(0, 10);
   // 3 Dec 2026 (Mark): every event is proposed first; it goes into Google Calendar only after he approves it in the Secretary window
-  const pend = await setting(env, "sec_cal_pending", []), pk = new Set(pend.map(x => x.key)); let added = 0;
+  const pend = await secCalPrune(env, now), pk = new Set(pend.map(x => x.key)); let added = 0;
   for (const d of dates) { const k = d.date + "|" + d.text.toLowerCase(); if (made[k] || pk.has(k) || d.date < today || d.date > year) continue;
     pend.push({key: k, date: d.date, text: d.text, from: d.from}); pk.add(k); added++; }
   if (added) { await srvSetting(env, "sec_cal_pending", JSON.stringify(pend.slice(-40))); await logAct(env, {dept: "schedule", kind: "calendar approval", text: `Secretary: ${added} event${added === 1 ? "" : "s"} wait for your approval before going into the Calendar`, detail: pend.slice(-added).map(x => x.date + " " + x.text).join("; ").slice(0, 280), source: "secretary"}).catch(() => {}); }
@@ -3837,6 +3847,12 @@ async function finInvoices(env) {
   for (const g of got) { const p = g.payload || {}, amt = /(?:₱|PHP|P)\s?([\d,]+(?:\.\d\d)?)/i.exec(p.subject + " " + p.snippet), due = secDeadlines(p.subject + ". " + p.snippet)[0] || "";
     list.unshift({at: p.at || g.at, from: p.from, subject: p.subject, amount: amt ? Number(amt[1].replace(/,/g, "")) : null, due}); }
   await srvSetting(env, "fin_invoices", JSON.stringify(list.slice(0, 300))); return got.length;
+}
+// 11 Dec 2026 (Mark): every hour (no AI) — collect dates again and drop events waiting for his OK that are past or already done
+async function secCalSync(env, now = Date.now()) {
+  if (!env.MAX_MEMORY) return "no database";
+  try { const ctx = {notes: (await listNotes(env.MAX_MEMORY)).filter(n => !n.deleted)}; await deptDates(env, ctx); } catch {}
+  return await secCalendar(env, now);
 }
 async function secDaily(env, now = Date.now()) {
   const out = [];
@@ -3979,9 +3995,9 @@ const DEPT_BUILD = {
     if (!ctx.sec_email_on) { email.light = "grey"; email.later = true; email.problems = []; email.info.unshift("Paused: Max does not read or hold your email until you say so"); email.actions = []; }
     const cal = deptSub("calendar", "Calendar and reminders", [dc("Google connected", !!g, g ? "linked as " + (g.email || "owner") : "not linked — ⚙ Settings → Connect Google"), dc("Calendar permission", !g || /calendar/.test(scopes), /calendar/.test(scopes) ? "yes" : "missing", {soft: true}), dc("No clashes this week", !clashes.length, clashes.length ? clashes.slice(0, 3).map(c => c.a + " / " + c.b).join("; ") : "none", {soft: true}), ran],
         ["Date collector: " + dates.length + " date" + (dates.length === 1 ? "" : "s") + " from other departments; each new event waits for your OK before it goes into Google Calendar", ...pendC.map(x => "Waiting for your OK: " + x.date + " — " + x.text), ...soon.map(x => x.date + " — " + x.text + " (" + x.from + ")")], "");
-    if (pendC.length) cal.checks.push(dc("Events waiting for your OK", false, pendC.length + " waiting", {soft: true}));
+    // 11 Dec 2026 (Mark): the waiting events are listed in the Calendar window itself (✓ / ✕), not repeated in Needs your attention
     { const t = deptSub("calendar", cal.name, cal.checks, cal.info, ""); cal.light = t.light; cal.problems = t.problems; }
-    cal.actions = pendC.slice(0, 8).flatMap(x => [{label: "Add " + x.date + ": " + x.text.slice(0, 30), path: "/api/secretary/calendar", body: {key: x.key, action: "add"}}, {label: "Skip", path: "/api/secretary/calendar", body: {key: x.key, action: "skip"}}]);
+    cal.detail = {pending: pendC.filter(x => x.date >= new Date(ctx.now).toISOString().slice(0, 10)).slice(0, 20)};   // 11 Dec 2026: shown as a list with ✓ Add / ✕ Skip in the Calendar window (no long buttons)
     return [cal,
       email,
       deptSub("music", "Music", [], ["Later: phone music, YouTube, Spotify"], "", true)];
@@ -4230,8 +4246,12 @@ async function deptDates(env, ctx) {
   const notes = ctx.notes || [], todo = notes.find(n => n.title === "To-do list" && /^To-?do/i.test(n.category || ""));
   if (todo) for (const m of libPlain(todo.body).matchAll(/☐\s*([^☐☑]*?)\s*\(due (\d{4}-\d\d-\d\d)\)/g)) await dispatch(env, "library", "secretary", "date", {date: m[2], text: cleanText(m[1], 120)});
   const got = await dispatchTake(env, "secretary", "date", 200), have = await setting(env, "dept_dates", []), today = new Date().toISOString().slice(0, 10);
-  const map = new Map(have.filter(x => x.date >= today).map(x => [x.date + "|" + x.text.toLowerCase(), x]));
-  for (const g of got) if (g.payload?.date && g.payload?.text) map.set(g.payload.date + "|" + g.payload.text.toLowerCase(), {date: g.payload.date, text: g.payload.text, from: g.from_dept});
+  // 11 Dec 2026 (Mark): a date whose job is finished goes away — a to-do ticked or removed, an app no longer in closed testing
+  const open = new Set(todo ? [...libPlain(todo.body).matchAll(/☐\s*([^☐☑]*?)\s*\(due (\d{4}-\d\d-\d\d)\)/g)].map(m => m[2] + "|" + cleanText(m[1], 120).toLowerCase()) : []);
+  const apps = await setting(env, "apps_state", {}), appLive = t => Object.entries(APPS || {}).some(([k, a]) => t.toLowerCase().startsWith(String(a.name || "").toLowerCase() + ":") && (apps[k]?.stage || "") !== "closed");
+  const keep = x => x.date >= today && !(x.from === "library" && todo && !open.has(x.date + "|" + x.text.toLowerCase())) && !(x.from === "apps" && appLive(x.text));
+  const map = new Map(have.filter(keep).map(x => [x.date + "|" + x.text.toLowerCase(), x]));
+  for (const g of got) if (g.payload?.date && g.payload?.text) { const x = {date: g.payload.date, text: g.payload.text, from: g.from_dept}; if (keep(x)) map.set(x.date + "|" + x.text.toLowerCase(), x); }
   const list = [...map.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 200);
   await srvSetting(env, "dept_dates", JSON.stringify(list)); ctx.dates = list; return list.length;
 }
@@ -6905,7 +6925,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {secCalSync, secCalPrune, deptDates, sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -6917,6 +6937,7 @@ export default {
     ctx.waitUntil(agentsCatchup(env, 4, event && event.scheduledTime).then(r => { if (r) console.log("catch-up:", r); }).catch(e => console.log("catch-up failed:", e.message)));
     ctx.waitUntil(agentsCron(env, event && event.scheduledTime).then(r => { if (r !== "nothing due") console.log("agents:", r); }).catch(e => console.log("agents failed:", e.message)));
     ctx.waitUntil(guardDaily(env, event && event.scheduledTime).then(r => { if (r !== "not now") console.log("guard:", r); }).catch(async e => { console.log("guard failed:", e.message); await logAct(env, {dept: "guard", kind: "guard check", text: "The daily guard check failed", detail: e.message, ok: false, source: "schedule"}); }));
+    if (event && event.cron === "45 * * * *") ctx.waitUntil(secCalSync(env, event.scheduledTime).then(r => console.log("calendar sync:", r)).catch(e => console.log("calendar sync failed:", e.message)));
     ctx.waitUntil(backgroundStep(env, event && event.scheduledTime).then(r => console.log("background:", r)).catch(e => console.log("background failed:", e.message))); },
   async fetch(request, env) {
     const url = new URL(request.url);

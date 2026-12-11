@@ -17,6 +17,10 @@ let down = false, calls = 0, depts = null; const calls2 = [];
   const rk = depts.depts.find(d => d.id === "finance").subs.find(x => x.id === "fund").parts.find(x => x.id === "risk");   // 8 Dec 2026: books by category
   rk.detail.since = "2026-12-08"; rk.detail.books = [{ id: "trend", cat: "Crypto", name: "Hourly trend (BTC + SOL)", php: 101200, pct: 1.2, trades: 2, wins: 1, holds: [] }, { id: "rot", cat: "Crypto", name: "Rotation (top 3 of 10 coins)", php: 96500, pct: -3.5, trades: 0, wins: 0, holds: ["ETH"], pos: [{ coin: "ETH", entry: 3100, now: 2990, php: 96500, pct: -3.55 }] },
     { id: "pm", cat: "PSE", name: "PSE momentum (1 stock)", php: 104000, pct: 4, trades: 0, wins: 0, holds: ["ICT"], ccy: "PHP", pos: [{ coin: "ICT", qty: 126.2, entry: 790, now: 822.5, php: 104000, pct: 2.8, sell: "sell below ₱671" }] }, { id: "hgold", cat: "Commodities", name: "Hold gold", php: 100800, pct: 0.8, trades: 0, wins: 0, holds: ["GOLD"], pos: [{ coin: "GOLD", entry: 4200, now: 4234, php: 100800, pct: 0.8 }] }]; }
+{ const cal = depts.depts.find(d => d.id === "secretary").subs.find(x => x.id === "calendar"), t = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);   // 11 Dec 2026: events waiting for his OK
+  cal.detail = { pending: [{ key: t + "|a", date: t, text: "Passage Planner: 14 days of closed testing done — apply for production", from: "apps" }, { key: t + "|b", date: t, text: "Renew the bridge chart folio", from: "library" }] };
+}
+let calPost = [];
 const sP = http.createServer(async (q, r) => { const u = q.url.split("?")[0];
   if (q.method === "OPTIONS") return J(r, {});
   if (u === "/health") return J(r, { ok: true, version: "max-worker-2026-12-06b", google: "linked", database: "bound" });
@@ -27,6 +31,7 @@ const sP = http.createServer(async (q, r) => { const u = q.url.split("?")[0];
     for (let k = 0; k < 14; k++) for (const [t, n, d] of R) { const x = new Date(now.getTime() + k * 864e5), w = x.getDay(); if (d === "wd" && (w === 0 || w === 6)) continue; if (d === "we" && w > 0 && w < 6) continue; const [h, m] = t.split(":"); x.setHours(+h, +m); ev.push({ id: n.replace(/\W/g, "") + k, series: n.replace(/\W/g, "") + d, title: "⏰ " + n, start: x.toISOString(), reminders: [0], recurring: true }); }
     const d1 = new Date(now.getTime() + 5 * 864e5); d1.setHours(14, 0); ev.push({ id: "dentist1", series: "", title: "Dentist", start: d1.toISOString(), reminders: [60] });
     return J(r, { events: ev }); }
+  if (u === "/api/secretary/calendar") { const ch = []; for await (const c of q) ch.push(c); calPost.push(JSON.parse(Buffer.concat(ch).toString())); return J(r, { ok: true }); }
   if (u.startsWith("/api/")) return J(r, {});
   const f = { "/sw.js": "sw.js", "/sealex.html": "sealex.html" }[u] || "index.html"; r.writeHead(200, { "Content-Type": f.endsWith(".js") ? "text/javascript" : "text/html" }); r.end(fs.readFileSync(path.join(dir, f))); });
 await new Promise(r => sP.listen(8056, r));
@@ -39,13 +44,18 @@ const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push
 await p.goto(B + "/"); await p.waitForTimeout(5500); p.on("dialog", d => d.accept());
 await p.click('#deptL [data-dept="secretary"], #deptR [data-dept="secretary"]'); await p.waitForTimeout(500);
 await p.locator("#deptHeadIcons button", { hasText: "Calendar" }).click(); await p.waitForTimeout(1500);
-const rows = await p.locator(".cal-row").allInnerTexts();
+const pend = await p.locator(".cal-pend").allInnerTexts();
+ok(pend.length === 2 && /Passage Planner: 14 days of closed testing done — apply for production/.test(pend[0]) && /from Apps/.test(pend[0]) && /from To-do/.test(pend[1]) && await p.locator(".cal-pend .cal-ok").count() === 2 && await p.locator(".cal-pend .cal-skip").count() === 2 && !(await p.locator(".dept-actions").count()), "events waiting for OK: full text, where it came from, small ✓ / ✕ (no long Add/Done buttons)", JSON.stringify(pend));
+await p.screenshot({ path: process.env.SHOT_DIR + "/cal-pending.png" });
+await p.locator(".cal-pend .cal-skip").first().click(); await p.waitForTimeout(800);
+ok(calPost.length === 1 && calPost[0].action === "skip" && calPost[0].key.endsWith("|a") && await p.locator(".cal-pend").count() === 1 && /Waiting for your OK · 1/.test(await p.textContent("#deptBody")), "✕ skips it and the row goes away at once", JSON.stringify(calPost));
+const rows = await p.locator(".cal-row:not(.cal-pend)").allInnerTexts();
 ok(rows.length >= 9 && rows.length < 20, "each reminder shows once, not once per day", rows.length);
 ok(/6:30 AM\s*Wake up\s*every day/.test(rows[0]) && rows.some(r => /Marco go to school\s*Mon–Fri/.test(r)) && rows.some(r => /Cleaning, drink water\s*Sat–Sun/.test(r)), "time, title and how it repeats", rows.slice(0, 3).join(" | "));
 ok(/Dentist/.test(rows[rows.length - 1]) && !/Calendar events|Tasks ·/.test(await p.textContent("#deptBody")), "one-time reminders after the daily ones; no event or task lists");
-ok(await p.locator(".cal-row .cal-ed").count() === rows.length && await p.locator(".cal-row .cal-del").count() === rows.length, "small edit and delete buttons on every line");
+ok(await p.locator(".cal-row:not(.cal-pend) .cal-ed").count() === rows.length && await p.locator(".cal-row:not(.cal-pend) .cal-del").count() === rows.length, "small edit and delete buttons on every line");
 ok(await p.evaluate(() => Math.abs(innerHeight - document.querySelector("#calAdd").getBoundingClientRect().bottom) < 40), "Add reminder / alarm fixed at the bottom");
-await p.locator(".cal-row").first().locator(".cal-ed").click(); await p.waitForTimeout(200);
+await p.locator(".cal-row:not(.cal-pend)").first().locator(".cal-ed").click(); await p.waitForTimeout(200);
 ok(await p.inputValue("#calTitle") === "Wake up" && await p.inputValue("#calTime") === "06:30" && await p.inputValue("#calDays") === "daily", "edit opens with the reminder filled in");
 await p.fill("#calTime", "06:15"); await p.click("#calSave"); await p.waitForTimeout(800);
 const patch = calls2.find(c => c[0] === "PATCH"), pb = patch && JSON.parse(patch[2]);
