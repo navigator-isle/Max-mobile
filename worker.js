@@ -4037,7 +4037,7 @@ const DEPT_BUILD = {
     const ph = ctx.pxhealth, weak = ph ? Object.entries(ph.kinds || {}).filter(([, v]) => (v.ok || []).length < 2) : [];
     const pxChk = dc("Price sources: 2 or more working for each kind", !weak.length, ph ? (weak.length ? weak.map(([k, v]) => k + ": only " + ((v.ok || []).join(", ") || "none") + " working").join("; ") : "all kinds OK (" + ph.day + ")") : "first check today", {soft: true, fix: "Max still prices with the one that works; tell Claude which kind so a new backup source can be added"});
     const fund = deptSub("fund", "Virtual Fund", [pxChk, ...parts.flatMap(x => x.checks.map(c => ({...c, name: x.name + ": " + c.name})))],
-      [ctx.live ? `Prices: checked ${new Date(ctx.live.at + 8 * 3600e3).toISOString().slice(11, 16)} — every hour, each from 3 or more sources` : "Prices: the hourly check starts within the hour",
+      [ctx.live ? `Hourly prices: checked ${new Date(ctx.live.at + 8 * 3600e3).toISOString().slice(11, 16)}, each from 3 or more sources` : "Hourly prices: the first check starts within the hour",
        `Whole fund: ₱${Math.round(fundNow).toLocaleString("en-US")} of ₱${fundStart.toLocaleString("en-US")} virtual`,
        `Moderate trade: ₱${Math.round(ctx.ptot?.total ?? PAPER_START).toLocaleString("en-US")} of ₱${PAPER_START.toLocaleString("en-US")} (6 desks)`,
        `Risk trade: ₱${Math.round(ctx.scalp?.total ?? RISK_START).toLocaleString("en-US")} of ₱${RISK_START.toLocaleString("en-US")} (10 books)`,
@@ -4046,7 +4046,7 @@ const DEPT_BUILD = {
     return [
       fund,
       deptSub("investments", "Investments (rates)", [dc("Researcher checked rates in the last 2 days", !g?.checked || (now - Date.parse(g.checked)) < 3 * 864e5, g?.checked ? "last " + g.checked : "not yet", {soft: true})],
-        [ctx.ratew?.at ? `Rates: checked ${new Date(ctx.ratew.at + 8 * 3600e3).toISOString().slice(11, 16)} — ${ctx.ratew.ok} of ${ctx.ratew.checked} confirmed on their pages (every hour)` + (Object.keys(ctx.ratew.suspects || {}).length ? "; may have changed: " + Object.values(ctx.ratew.suspects).flat().slice(0, 3).join(", ") : "") : "Rates: the hourly check starts within the hour", ...rates.slice(0, 40)], "dash:guide"),
+        [ctx.ratew?.at ? `Hourly rates: checked ${new Date(ctx.ratew.at + 8 * 3600e3).toISOString().slice(11, 16)} — ${ctx.ratew.ok} of ${ctx.ratew.checked} confirmed on their pages (every hour)` + (Object.keys(ctx.ratew.suspects || {}).length ? "; may have changed: " + Object.values(ctx.ratew.suspects).flat().slice(0, 3).join(", ") : "") : "Hourly rates: the first check starts within the hour", ...rates.slice(0, 40)], "dash:guide"),
       Object.assign(deptSub("income", "Income and Expenses", [dc("Invoices readable", !!ctx.fin_invoices, ctx.fin_invoices ? (ctx.fin_invoices.length + " filed") : "no")],
         [(ctx.fin_invoices || []).length ? (ctx.fin_invoices || []).length + " invoices filed by the Secretary" : "Invoices from your email will appear here", ...(ctx.fin_invoices || []).slice(0, 6).map(v => (v.due ? "due " + v.due + " · " : "") + v.from + ": " + v.subject + (v.amount ? " · ₱" + v.amount.toLocaleString("en-US") : "")), "Income from apps and affiliates: after they earn"], ""), {detail: {kind: "income", invoices: (ctx.fin_invoices || []).slice(0, 100)}})];
   },

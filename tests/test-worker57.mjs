@@ -27,6 +27,6 @@ ok(r.errors.some(e => /^funds: .*quota/.test(e)) && !r.updated.includes("funds")
 const okDay = await db.prepare("SELECT value FROM max_settings WHERE key = 'guide_ok_day'").first();
 ok(!okDay, "not all lists fresh → no 'done for today' stamp, so 4, 6 and 8 pm retry");
 const src = (await import("node:fs")).readFileSync(process.argv[2], "utf8");
-ok(/\[1, 8, 10, 12\]\.includes\(hour\)/.test(src) && /retried 4, 6, 8 pm/.test(src) && /rates-stuck-gemini/.test(src), "retry hours 9 am + 4/6/8 pm Manila, shown in the Update schedule, lesson saved");
+ok(/\[18, 21, 1\]\.includes\(hour\)/.test(src) && /retried 5 and 9 am/.test(src) && /rates-stuck-gemini/.test(src), "11 Dec 2026: rates research once a day at 2 am Manila, retried 5 and 9 am only if not fresh; shown in the Update schedule; lesson kept");
 ok(/"Open errors in departments"/.test(src) && !/dc\("No open errors in any department", !reg/.test(src), "Chief Guard: 'Open errors in departments — 3 open' instead of 'No open errors — 3 error(s)'");
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
