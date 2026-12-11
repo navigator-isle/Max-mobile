@@ -4122,17 +4122,34 @@ const DEPT_BUILD = {
         dc(reg.some(r => r.hard) ? "Open errors in departments" : "No open errors in any department", !reg.some(r => r.hard), reg.some(r => r.hard) ? reg.filter(r => r.hard).length + " open — listed in the register below" : "none", {soft: true}),
         ...freshRows(ctx).map(r => dc(r.name, r.ok, ageText(r) + " (limit " + (r.max < 1 ? Math.round(r.max * 24) + " h" : r.max + " days") + ")" + (r.ok ? "" : r.heal ? " — the Repair job refreshes it at 12 pm" : " — " + r.owner + " must run"), {soft: r.soft || r.max < 1}))],
         [reg.length ? reg.length + " open problem(s) in the register:" : "Register: no open problems", ...reg.sort((a, b) => b.hard - a.hard || b.days - a.days).slice(0, 12).map(r => (r.hard ? "ERROR " : "warning ") + r.text + " (" + r.days + " day" + (r.days === 1 ? "" : "s") + ")"),
-         "Errors are reported at once, warnings after 3 days in a row; emails only when email is switched back on", "Lessons: each fix is saved in Max's lessons so it does not happen again"], ""), {detail: {kind: "fresh", rows: freshRows(ctx), log: (ctx.fresh_log || []).slice(-5).reverse()}}),
-      deptSub("brain", "Brain system", [dc("At least one AI working", !meter.length || meter.some(m => m.status === "ok" || m.status === "idle"), meter.map(m => m.label + ": " + m.status).join(", ") || "no meter"), dc("No AI failing", !failing.length, failing.map(m => m.label).join(", ") || "none", {soft: true})],
+         "Errors are reported at once, warnings after 3 days in a row; emails only when email is switched back on", "Lessons: each fix is saved in Max's lessons so it does not happen again"], ""), {detail: {kind: "fresh", rows: freshRows(ctx), log: (ctx.fresh_log || []).slice(-5).reverse(), errors: sysErrors(ctx), job: SYS_JOBS.chiefguard}}),
+      Object.assign(deptSub("brain", "Brain system", [dc("At least one AI working", !meter.length || meter.some(m => m.status === "ok" || m.status === "idle"), meter.map(m => m.label + ": " + m.status).join(", ") || "no meter"), dc("No AI failing", !failing.length, failing.map(m => m.label).join(", ") || "none", {soft: true})],
         [resting.length ? "Resting: " + resting.map(m => m.label).join(", ") : "", "Budget: notes first, trading second, everything else small",
-         "Department AI today: " + Object.entries(AI_BUDGET).map(([k, cap]) => k + " " + ((U.day === new Date(now).toISOString().slice(0, 10) && U.used?.[k]) || 0) + "/" + cap).join(", ")], "brain"),
-      deptSub("backup", "Backup", [dc("Notes readable for backup", !!ctx.notes, ctx.notes ? ctx.notes.length + " notes" : "no"), dc("No big drop in notes or memories", !lc?.drop, lc?.drop ? "notes or memories fell 20% or more — restore from Cloudflare's database copy or your last Download all" : "steady")],
+         "Department AI today: " + Object.entries(AI_BUDGET).map(([k, cap]) => k + " " + ((U.day === new Date(now).toISOString().slice(0, 10) && U.used?.[k]) || 0) + "/" + cap).join(", ")], ""), {detail: {kind: "brain", ais: sysBrains(meter, now), job: SYS_JOBS.brain}}),
+      Object.assign(deptSub("backup", "Backup", [dc("Notes readable for backup", !!ctx.notes, ctx.notes ? ctx.notes.length + " notes" : "no"), dc("No big drop in notes or memories", !lc?.drop, lc?.drop ? "notes or memories fell 20% or more — restore from Cloudflare's database copy or your last Download all" : "steady")],
         [lc ? `Last count: ${lc.notes} notes, ${lc.memories} memories, ${lc.settings} settings (${new Date(lc.at).toISOString().slice(0, 10)})` : "First count tonight", ...(B.history || []).slice(1, 4).map(h => `${new Date(h.at).toISOString().slice(0, 10)}: ${h.notes} notes, ${h.memories} memories`),
-         "Cloudflare keeps copies of Max's database (Time Travel)", "Download everything: ⚙ Settings → Download all", "No backup email (your rule)"], ""),
-      deptSub("chiefanalyst", "Chief Analyst", [dc("Digest written in the last 2 days", !ctx.digestAt || now - ctx.digestAt < 2 * 864e5, ctx.digestAt ? dayAgo(ctx.digestAt, now) + " day(s) ago" : "first one tonight", {soft: true}), dc("Message board flowing", (ctx.board || 0) < 200, (ctx.board || 0) + " waiting", {soft: true})],
-        ["Chain: each sub-department Analyst → department (Lead Analyst) → Chief Analyst → Max", "Writes the note “Max departments digest” every day, and the Library Lead Analyst writes the “Library brief”; Max studies both as part of his brain"], "")];
+         "Cloudflare keeps copies of Max's database (Time Travel)", "Download everything: ⚙ Settings → Download all", "No backup email (your rule)"], ""), {detail: {kind: "backup", last: lc ? {at: lc.at, notes: lc.notes, memories: lc.memories, settings: lc.settings, drop: !!lc.drop} : null, history: (B.history || []).slice(0, 6).map(h => ({at: h.at, notes: h.notes, memories: h.memories, settings: h.settings})), job: SYS_JOBS.backup}}),
+      Object.assign(deptSub("chiefanalyst", "Chief Analyst", [dc("Digest written in the last 2 days", !ctx.digestAt || now - ctx.digestAt < 2 * 864e5, ctx.digestAt ? dayAgo(ctx.digestAt, now) + " day(s) ago" : "first one tonight", {soft: true}), dc("Message board flowing", (ctx.board || 0) < 200, (ctx.board || 0) + " waiting", {soft: true})],
+        ["Chain: each sub-department Analyst → department (Lead Analyst) → Chief Analyst → Max", "Writes the note “Max departments digest” every day, and the Library Lead Analyst writes the “Library brief”; Max studies both as part of his brain"], ""), {detail: {kind: "analyst", at: ctx.digestAt || 0, job: SYS_JOBS.chiefanalyst}})];
   }
 };
+// 11 Dec 2026 (Mark): System — each dropdown shows its job; Guard lists every error, Brain every AI and what it is doing now,
+// Backup the last backup, the Chief Analyst his report (made on the phone from every department's status).
+const SYS_JOBS = {
+  chiefguard: "Checks every department every day for errors and information that is too old. Errors show at once, warnings after 3 days in a row. Each fix is saved in Max's lessons.",
+  brain: "Runs the free AIs that answer Max. Gemini is the main brain; when it rests (quota) or fails, the next AI takes over. Studying notes comes first, trading second.",
+  backup: "Counts notes, memories and settings every night and warns if 20% or more disappear. Cloudflare keeps a copy of Max's whole database for 30 days (Time Travel); Settings → Export all saves a file to your phone.",
+  chiefanalyst: "Reads every department's Analyst every morning (7 am) and writes one report for Max to study: what each department holds and what needs a fix."};
+function sysErrors(ctx) {
+  const reg = Object.values(ctx.chief_register || {}).map(r => ({level: r.hard ? "error" : "warning", text: r.text, days: r.days || 0}));
+  const old = freshRows(ctx).filter(r => !r.ok).map(r => ({level: r.soft || r.max < 1 ? "warning" : "error", text: r.name + (r.at ? " — " + Math.round((ctx.now - r.at) / 864e5) + " days old" : " — never ran"), days: r.at ? Math.round((ctx.now - r.at) / 864e5) : 0, fix: r.heal ? "The Repair job refreshes it at 12 pm" : r.owner + " must run", never: !r.at}));
+  const seen = new Set(reg.map(r => r.text.toLowerCase()));
+  return reg.concat(old.filter(o => ![...seen].some(t => t.includes(o.text.replace(/ — .*$/, "").toLowerCase())))).sort((a, b) => (a.level === "error" ? 0 : 1) - (b.level === "error" ? 0 : 1) || b.days - a.days);
+}
+function sysBrains(meter, now) {
+  const recent = meter.filter(m => m.status === "ok" && m.lastOk && now - m.lastOk < 3 * 3600e3).sort((a, b) => b.lastOk - a.lastOk)[0];
+  return meter.map(m => ({label: m.label, state: m === recent ? "working" : m.status === "resting" ? "resting" : m.status === "failing" ? "failing" : m.status === "ok" ? "ready" : "standby", restMin: m.restMin || 0, ok: m.ok || 0, fail: m.fail || 0, lastOk: m.lastOk || 0, lastErr: m.status === "failing" ? String(m.lastErr || "").slice(0, 120) : ""}));
+}
 // one short line per sub-department for the "At a glance" list (3 Dec 2026: Mark wants a clear, short presentation)
 function deptSummary(d, s, ctx) {
   const peso = v => "₱" + Math.round(v).toLocaleString("en-US"), pct = v => (v >= 0 ? "+" : "") + v.toFixed(1) + "%", now = ctx.now;
@@ -4152,10 +4169,10 @@ function deptSummary(d, s, ctx) {
     if (d === "apps") { const st = (ctx.apps || {})[s.id] || {}; if (st.stage === "production") return "Live on Google Play" + (st.inst?.total ? " · " + st.inst.total.toLocaleString("en-US") + " installs" : ""); return (APP_STAGE_WORDS[st.stage] || "Building") + " · checklist " + APP_STEPS.filter(([k]) => st.steps?.[k]).length + " of " + APP_STEPS.length; }
     if (d === "websites") { const site = (ctx.guard?.sites || []).find(x => /hobbyisle/.test(x.url || "")), an = site?.analytics || {}; return (site ? (site.up ? "Online" : "DOWN") : "Not checked yet") + (an.week ? " · " + (an.week.visitors || 0).toLocaleString("en-US") + " visitors this week" : ""); }
     if (d === "advertising") return s.summary || "";   // 11 Dec 2026: set by the Ads department (approved / not yet approved / being created)
-    if (s.id === "chiefguard") { const r = Object.values(ctx.chief_register || {}); return r.length ? r.filter(x => x.hard).length + " errors · " + r.filter(x => !x.hard).length + " warnings" : "No open problems"; }
-    if (s.id === "brain") { const m = ctx.meter || []; return m.length ? m.filter(x => x.status === "ok" || x.status === "idle").length + " of " + m.length + " AIs working" : "No AI meter yet"; }
-    if (s.id === "backup") { const l = ctx.backup_state?.lastCheck; return l ? l.notes + " notes · " + l.memories + " memories counted" : "First count tonight"; }
-    if (s.id === "chiefanalyst") return ctx.digestAt ? "Digest written " + dayAgo(ctx.digestAt, now) + " day(s) ago" : "First digest tonight";
+    if (s.id === "chiefguard") { const e = sysErrors(ctx), n = e.filter(x => x.level === "error").length, w = e.length - n; return e.length ? n + " error" + (n === 1 ? "" : "s") + " · " + w + " warning" + (w === 1 ? "" : "s") : "No errors"; }
+    if (s.id === "brain") { const b = sysBrains(ctx.meter || [], now), w = b.find(x => x.state === "working"); return b.length ? (w ? "Working now: " + w.label.replace(/ \(.*\)$/, "") : "All on standby") + " · " + b.filter(x => x.state === "resting").length + " resting" : "No AI meter yet"; }
+    if (s.id === "backup") { const l = ctx.backup_state?.lastCheck; return l ? "Last backup check " + new Date(l.at).toISOString().slice(0, 10) : "First check tonight"; }
+    if (s.id === "chiefanalyst") return ctx.digestAt ? "Report written " + (dayAgo(ctx.digestAt, now) ? dayAgo(ctx.digestAt, now) + " day(s) ago" : "today") : "First report tonight";
     if (d === "sealex") { const r = (ctx.sx || {})[s.id]; return r ? r.added + " new · ran " + dayAgo(r.at, now) + " day(s) ago" : "Waits for its weekly run"; }
   } catch {}
   return "";

@@ -737,6 +737,7 @@ body.fmt-on #editorScreen .rich-editor{padding-bottom:55vh}
 .shop-link{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:8px;min-height:44px;border-radius:12px;background:#10273b;border:1px solid #2c5a7a;color:#9fe0ff;text-decoration:none;font-weight:600}
 .shop-card.best .shop-link{background:#173f33;border-color:#2f9f6b;color:#baf7d6}
 .shop-h{margin:14px 2px 6px;font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:#7f96ad}
+
 </style>
 <style>
 /* ---- departments (3 Dec 2026, Mark; redesigned the same night): a labelled icon per department on each side of home ---- */
@@ -953,6 +954,24 @@ body.vault-mode .lib-sticky{background:#1e1f2e;box-shadow:0 0 0 100vmax #1e1f2e}
 .lib-sr .search-box input{font-size:.9rem}
 
 .dept-actions .pill{min-height:40px}
+/* 11 Dec 2026 (Mark): System lists */
+.sys-list{display:flex;flex-direction:column}
+.sys-err,.sys-rep{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:.84rem;line-height:1.35}
+.sys-err:last-child,.sys-rep:last-child,.sys-ai:last-child{border-bottom:0}
+.sys-err small,.sys-rep small,.sys-ai small{display:block;color:#8fa6bd;font-size:.74rem;margin-top:2px}
+.sys-tag{font-size:.62rem;text-transform:uppercase;letter-spacing:.06em;padding:2px 6px;border-radius:6px;margin-top:1px}
+.sys-err.error .sys-tag{background:rgba(255,99,120,.16);color:#ff8a9a}.sys-err.warning .sys-tag{background:rgba(255,190,80,.14);color:#ffc768}
+.sys-ai{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:.84rem}.sys-ai small{grid-column:1/-1}
+.sys-rep .dept-dot{position:static;margin-top:6px;width:8px;height:8px}
+.sys-job{margin:8px 0 0;font-size:.74rem;color:#8fa6bd;line-height:1.4}.sys-job b{color:#bfe6ff;font-weight:600;margin-right:4px}
+.ov-rich .sys-job{padding:0 12px 4px}
+/* 11 Dec 2026 (Mark): smaller department tiles so the status line under the orb is never covered */
+.dept-rail{gap:8px}
+.dept-rail button{width:54px;height:54px;border-radius:16px;gap:3px}
+.dept-rail button .dept-svg{width:20px;height:20px}
+.dept-rail button span.dept-lbl{font-size:.44rem;letter-spacing:.04em;max-width:50px}
+.dept-rail button .dept-dot{top:5px;right:5px;width:6px;height:6px}
+body.on-home .home-status{max-width:calc(100vw - 140px);margin:0 auto;text-align:center;line-height:1.35;letter-spacing:.08em;font-size:.72rem}
 </style>
 <script>if(/\.github\.io$/.test(location.hostname))document.getElementById('movedNote').hidden=false;</script>
 <script>
@@ -6567,7 +6586,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  function deptGlance(list,body,openFn,title){
   body.append(deptEl('div','dept-sec',title||'At a glance'));const box=deptEl('div','dept-box');
   for(const s of list){const r=deptEl('div','dept-ov');r.style.cursor='pointer';r.onclick=()=>openFn(s);r.append(deptIc(s.id,'ic'));const tx=deptEl('div','tx'),b=deptEl('b');b.append(deptEl('span',null,s.name));tx.append(b);
-   const lines=[s.summary||(s.later?'Later':s.info[0]||'')].concat(s.problems.length?['⚠ '+s.problems.length+(s.problems.length>1?' things':' thing')+' to look at — listed above']:[]);/* 8 Dec 2026 (Mark): no repeating the Needs-attention text */for(const l of lines.filter(Boolean).slice(0,2)){const q=deptEl('p');q.innerHTML=pctHtml(plainLine(l));tx.append(q)}r.append(tx);box.append(r)}
+   const lines=[s.summary||(s.later?'Later':s.info[0]||'')].concat(s.problems.length&&s.id!=='chiefguard'?['⚠ '+s.problems.length+(s.problems.length>1?' things':' thing')+' to look at — listed above']:[]);/* 8 Dec 2026 (Mark): no repeating the Needs-attention text */for(const l of lines.filter(Boolean).slice(0,2)){const q=deptEl('p');q.innerHTML=pctHtml(plainLine(l));tx.append(q)}r.append(tx);box.append(r)}
   body.append(box)}
  // 10 Dec 2026 (Mark): "At a glance" is now "Overview"; each sub-department is a dropdown with its overview (not a new window)
  const deptOvOpen=new Set();
@@ -6577,7 +6596,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   body.append(h,m);if(!list.length)return;const box=deptEl('div','dept-box');
   for(const s of list){const r=deptEl('div','dept-ov drop'+(deptOvOpen.has(s.id)?' open':''));r.style.cursor='pointer';r.setAttribute('role','button');r.setAttribute('aria-expanded',deptOvOpen.has(s.id));r.append(deptIc(s.id,'ic'));
    const tx=deptEl('div','tx'),b=deptEl('b');b.append(deptEl('span',null,s.name));tx.append(b);
-   const lines=[s.summary||(s.later?'Later':s.info[0]||'')].concat(s.problems.length?['⚠ '+s.problems.length+(s.problems.length>1?' things':' thing')+' to look at — listed above']:[]);for(const l of lines.filter(Boolean).slice(0,2)){const q=deptEl('p');q.innerHTML=pctHtml(plainLine(l));tx.append(q)}
+   const lines=[s.summary||(s.later?'Later':s.info[0]||'')].concat(s.problems.length&&s.id!=='chiefguard'?['⚠ '+s.problems.length+(s.problems.length>1?' things':' thing')+' to look at — listed above']:[]);for(const l of lines.filter(Boolean).slice(0,2)){const q=deptEl('p');q.innerHTML=pctHtml(plainLine(l));tx.append(q)}
    r.append(tx);
    const more=deptEl('div','dept-ov-more');more.hidden=!deptOvOpen.has(s.id);
    // 10 Dec 2026 (Mark): no repeated lines — a line naming a part, or the same amount as the summary, is shown once
@@ -6593,7 +6612,20 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    box.append(r,more)}
   body.append(box)}
  // 10 Dec 2026 (Mark): an entry that has its own Overview table (Moderate, Risk, Investment trade) shows that same table in its dropdown
+ // 11 Dec 2026 (Mark): System — dropdown = the key thing + the job; page = the full breakdown
+ const SYS_ST={working:['Working now','up'],ready:['Functioning','up'],standby:['Standby','muted'],resting:['Resting','warn'],failing:['Failing','down']};
+ function sysWhen(t){return t?new Date(t).toLocaleDateString([], {day:'numeric',month:'short',year:'numeric'}):'—'}
+ function sysAgo(t){if(!t)return 'never';const m=Math.round((Date.now()-t)/6e4);return m<60?Math.max(1,m)+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'}
+ function sysErrRows(E,full){return E.length?'<div class="sys-list">'+E.map(e=>'<div class="sys-err '+e.level+'"><span class="sys-tag">'+(e.level==='error'?'Error':'Warning')+'</span><div><b>'+dcE(e.text)+'</b>'+(full?'<small>'+(e.never?'Never ran':e.days?'For '+e.days+' day'+(e.days===1?'':'s'):'Today')+(e.fix?' · '+dcE(e.fix):'')+'</small>':'')+'</div></div>').join('')+'</div>':'<p class="dept-note"><span class="ok">✓ No errors</span></p>'}
+ function sysBrainRows(A,full){return A.length?'<div class="sys-list">'+A.map(a=>{const st=SYS_ST[a.state]||['—','muted'];return '<div class="sys-ai"><b>'+dcE(a.label)+'</b><span class="'+st[1]+'">'+st[0]+(a.state==='resting'&&a.restMin?' · back in '+a.restMin+' min':'')+'</span>'+(full?'<small>'+a.ok+' answers · '+a.fail+' failed today · last answer '+sysAgo(a.lastOk)+(a.lastErr?' · '+dcE(a.lastErr):'')+'</small>':'')+'</div>'}).join('')+'</div>':'<p class="dept-note">No AI meter yet.</p>'}
+ function sysReport(){const D=(deptData&&deptData.depts)||[];return '<div class="sys-list">'+D.filter(d=>d.id!=='system').map(d=>{const n=(d.problems||[]).length,subs=(d.subs||[]).filter(x=>!x.later);return '<div class="sys-rep"><span class="dept-dot l-'+(d.light==='red'?'red':d.light==='amber'?'amber':'green')+'"></span><div><b>'+dcE(d.name)+'</b><small>'+subs.length+' part'+(subs.length===1?'':'s')+' · '+(n?n+' thing'+(n===1?'':'s')+' to fix':'all fine')+'</small></div></div>'}).join('')+'</div>'}
+ function sysJob(t){return t?'<p class="sys-job"><b>Job</b> '+dcE(t)+'</p>':''}
  function deptRich(s){
+  {const D=s.detail||{};
+   if(s.id==='chiefguard')return async()=>dcSec('Errors',sysErrRows(D.errors||[],false))+sysJob(D.job);
+   if(D.kind==='brain')return async()=>dcSec('AI brains',sysBrainRows(D.ais||[],false))+sysJob(D.job);
+   if(D.kind==='backup')return async()=>dcSec('Last backup','<div class="dc-kv"><span>Date</span><b>'+(D.last?sysWhen(D.last.at):'First check tonight')+'</b></div>')+sysJob(D.job);
+   if(D.kind==='analyst')return async()=>dcSec('Analyst report · '+(D.at?sysWhen(D.at):'first one tonight'),sysReport())+sysJob(D.job);}
   if(s.id==='moderate')return async()=>{let d;try{d=await loadPaper()}catch(e){d=JSON.parse(localStorage.getItem('max_cache_paper')||'null');if(!d)throw e}return Array.isArray(d.cats)?pvOverview(d):paperHtml(d)};
   if(s.id==='risk')return async()=>riskOverview(s.detail||{});
   if((s.detail||{}).kind==='site')return async()=>{setTimeout(()=>{const w=[...document.querySelectorAll('.ov-rich')].find(x=>x.querySelector('[data-svp]'));if(w)siteWire(w,s.detail.analytics)},0);return siteVisitorsHtml(s.detail.analytics)};
@@ -6654,10 +6686,11 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   }else{
    const bad=sub.checks.filter(c=>!c.ok),row=(parent?parent.parts:sub.parts&&sub.parts.length?sub.parts:subs),leaf=!(sub.parts||[]).length;
    deptIconRow(row,$('deptHeadIcons'),sub.id,s=>{if(row===subs){go(s)}else{deptSubOpen=s.id;deptRender()}});
-   if(leaf&&!/^(allaboutsea|gundamisle)$/.test(sub.id))deptSearchBar(body,rest,items,menu,'Search '+meta[1],libSearch);   // 11 Dec 2026: page windows show only attention + this week's posts
+   if(leaf&&!/^(allaboutsea|gundamisle|chiefguard|brain|backup|chiefanalyst)$/.test(sub.id))deptSearchBar(body,rest,items,menu,'Search '+meta[1],libSearch);   // 11 Dec 2026: page windows show only attention + this week's posts
    if(leaf){
     // 4 Dec 2026, Mark: a sub-department window shows its full content straight away (no summary, no At a glance, no Open button)
-    if(bad.length||(sub.actions||[]).length){rest.append(deptEl('div','dept-sec','Needs your attention'));if(bad.length)rest.append(deptAttn(bad.map(c=>sub.name+': '+c.name+' — '+c.detail),[sub],null));deptActions(sub.actions||[],rest)}
+    const sb=sub.id==='chiefguard'?[]:bad;   // 11 Dec 2026: the Guard page itself is the list of errors
+    if(sb.length||(sub.actions||[]).length){rest.append(deptEl('div','dept-sec','Needs your attention'));if(sb.length)rest.append(deptAttn(sb.map(c=>sub.name+': '+c.name+' — '+c.detail),[sub],null));deptActions(sub.actions||[],rest)}
     const box=deptEl('div','dept-content');box.id='deptContent';rest.append(box);
     if(deptGuardOpen)deptGuardList([sub],rest);
     body.append(rest);deptContent(meta[0],sub,box);return;
@@ -6859,10 +6892,10 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
    if(sub.id==='gundamisle')return dcSocial(sub,box,'gundam');
    if(dep==='apps')return dcStatus('apps',sub,box);
    if(dep==='websites')return dcStatus('sites',sub,box);
-   if(sub.id==='chiefguard'){const D=sub.detail||{},R=D.rows||[],age=r=>!r.at?(r.waiting?'first run soon':'never ran'):r.age<1?Math.max(1,Math.round(r.age*24))+' h':Math.round(r.age)+' d';
-    box.innerHTML=dcSec('Update schedule · '+R.filter(r=>!r.ok&&!r.soft).length+' too old','<table class="pv-tbl dc-fresh"><thead><tr><th>Information</th><th>Updated</th><th>Age</th></tr></thead><tbody>'+R.map(r=>'<tr><td><b>'+dcE(r.name)+'</b><br><span class="muted small">'+dcE(r.owner)+' · '+dcE(r.src||'')+'</span></td><td class="small">'+dcE(r.every)+'</td><td class="'+(r.ok?'up':r.soft?'muted':'down')+'">'+age(r)+(r.ok?'':' ⚠')+'<br><span class="muted small">max '+(r.max<1?Math.round(r.max*24)+' h':r.max+' d')+'</span></td></tr>').join('')+'</tbody></table><p class="dept-note">Too old → the Repair job refreshes rates, inflation/BSP and SeaLex by itself at 12 pm; the rest goes to the Chief Guard register.</p>')+
-     ((D.log||[]).length?dcSec('Repair job',(D.log||[]).map(l=>'<div class="dc-kv"><span>'+dcE(new Date(l.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</span><b>'+dcE((l.did||[]).join('; ')||'everything fresh')+'</b></div>').join('')):'')+
-     dcSec('Register',dcInfo(sub));return}
+   if(sub.id==='chiefguard'){const E=(sub.detail||{}).errors||[],n=E.filter(e=>e.level==='error').length;box.innerHTML=dcSec('All errors · '+n+' error'+(n===1?'':'s')+', '+(E.length-n)+' warning'+(E.length-n===1?'':'s'),sysErrRows(E,true));return}
+   if((sub.detail||{}).kind==='brain'){const A=sub.detail.ais||[];box.innerHTML=dcSec('AI brains · '+A.length,sysBrainRows(A,true));return}
+   if((sub.detail||{}).kind==='backup'){const D=sub.detail,L=D.last;box.innerHTML=dcSec('Last backup',L?'<div class="dc-kv"><span>Date</span><b>'+sysWhen(L.at)+'</b></div><div class="dc-kv"><span>Notes</span><b>'+L.notes+'</b></div><div class="dc-kv"><span>Memories</span><b>'+L.memories+'</b></div><div class="dc-kv"><span>Settings</span><b>'+L.settings+'</b></div><div class="dc-kv"><span>Saved in</span><b>Cloudflare database copy (30 days)</b></div>'+(L.drop?'<p class="dept-note"><span class="warn">⚠ Notes or memories fell 20% or more — restore from Cloudflare’s copy.</span></p>':''):'<p class="dept-note">First check tonight.</p>')+((D.history||[]).length>1?dcSec('Earlier backups',D.history.slice(1).map(h=>'<div class="dc-kv"><span>'+sysWhen(h.at)+'</span><b>'+h.notes+' notes · '+h.memories+' memories</b></div>').join('')):'');return}
+   if((sub.detail||{}).kind==='analyst'){box.innerHTML=dcSec('Analyst report · '+(sub.detail.at?sysWhen(sub.detail.at):'first one tonight'),sysReport());return}
    if(dep==='sealex'){const U=(sub.detail||{}).updates||[];box.innerHTML=dcSec('Latest from this desk · '+U.length,U.length?'<div class="dc-list">'+U.map(u=>'<div class="dc-ev"><span class="dc-t">'+dcE(u.date)+'</span><div><b>'+dcE(u.title)+'</b>'+(u.lead?'<small>'+dcE(u.lead.slice(0,220))+'</small>':'')+(u.src&&/^https:\/\//.test(u.src[1]||'')?'<small><a href="'+dcE(u.src[1])+'" target="_blank" rel="noopener">'+dcE(u.src[0])+(u.official?' (official)':'')+'</a></small>':'')+'</div></div>').join('')+'</div>':'<p class="dept-note">Nothing found yet.</p>')+dcSec('Desk',dcInfo(sub));return}
    box.innerHTML=dcSec('',dcInfo(sub));
   }catch(e){dcFail(box,e)}}
