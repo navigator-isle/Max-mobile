@@ -55,6 +55,7 @@ ok(/old version/.test(err), "an old Max-Social (no pages) is reported, not mixed
   const env2 = { ...env, AI: { run: async () => ({ response: JSON.stringify({ post: { title: "RG RX-78-2 Gundam Ver. 2.0", source_line: "Source: Hobby Isle RG list", caption: "The new RX-78-2. #Gunpla",
     data: { series: "Mobile Suit Gundam", specs: [{ label: "Grade", value: "RG" }, { label: "Released", value: "Aug 2024" }, { label: "Type", value: "Regular" }], highlights: ["Remade for 2024"] },
     facts: [{ text: "released", must_appear: ["Aug 2024"] }] } }) }) } };
-  const n0 = posted.length, r = await T.gundamMakeOne(env2, "kitcard", { url: H + "/gundam/real-grade-list/", name: "Real Grade list", text: full, full }, []);
-  const b = posted[n0]; ok(r.id && b && b.facts.some(f => f.must_appear.some(m => /RX-78-2 Gundam Ver\. 2\.0/.test(m))), "numbers inside the kit name (RX-78-2, Ver. 2.0) are covered by the name written on Hobby Isle — the post is not refused", JSON.stringify(r) + JSON.stringify(b?.facts)); }
+  const n0 = posted.length, r = await T.gundamMakeOne(env2, "keyfacts", { url: H + "/gundam/real-grade-list/", name: "Real Grade list", text: full, full }, []);
+  const b = posted[n0]; ok(r.id && b && b.facts.some(f => f.must_appear.some(m => /RX-78-2 Gundam Ver\. 2\.0/.test(m))), "numbers inside the kit name (RX-78-2, Ver. 2.0) are covered by the name written on Hobby Isle — the post is not refused", JSON.stringify(r) + JSON.stringify(b?.facts));
+  ok(b && b.template === "kitcard", "Gundam Isle posts are always the Featured kit card, even if an old post of another type is remade", b && b.template); }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -328,7 +328,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-11h";
+const WORKER_VERSION = "max-worker-2026-12-11i";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -4845,6 +4845,7 @@ async function socialPages(env, note) {
   return out;
 }
 async function socialMakeOne(env, template, note) {
+  template = "didyouknow";   // 11 Dec 2026 (Mark): All About Sea posts are only "Did you know?"
   let feedback = ""; const pages = await socialPages(env, note), P = pages.filter(x => x.primary), O = pages.filter(x => !x.primary);
   if (!P.length || !O.length) return {skipped: "source pages could not be opened (" + (P.length ? "no second website" : "no IMO/ILO page") + ")"};
   const norm = t => String(t || "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").toLowerCase();
@@ -4878,7 +4879,7 @@ async function socialFill(env, when, force) {
   const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null") || {};
   const need = Math.max(0, SOCIAL_TEMPLATES.length - active.length); if (!need) return {ids: [], skipped: [], stock: active.length};
   const today = new Date(when || Date.now()).toISOString().slice(0, 10);
-  if (!force && week.triesDay === today && (week.tries || 0) >= 3) return {ids: [], skipped: ["3 tries today already"], stock: active.length};
+  if (!force && week.triesDay === today && (week.tries || 0) >= 8) return {ids: [], skipped: ["8 tries today already — again tomorrow (or tap Remake)"], stock: active.length};
   const have = active.map(p => week.tpl?.[p.id]).filter(Boolean), tpls = SOCIAL_TEMPLATES.filter(t => !have.includes(t)).concat(SOCIAL_TEMPLATES).slice(0, need);
   const w = await socialPrepare(env, when, tpls); w.stock = active.length + w.ids.length; return w;
 }
@@ -4890,7 +4891,7 @@ async function socialPrepare(env, when, tpls) {
   const taken = await socialTakenTopics(env);
   const usedNow = [], need = tpls || SOCIAL_TEMPLATES;
   for (const t of need) {
-    for (let k = 0; k < 3; k++) {   // a note the AI cannot source → try the next topic (up to 3 notes per post)
+    for (let k = 0; k < 4; k++) {   // a note whose facts the pages do not confirm → the next topic (up to 4 notes per post; the next hour tries again)
       const note = await socialPickNote(env, usedNow, taken); if (!note) { week.skipped.push(t + ": no maritime note on a new topic"); break; }
       usedNow.push(note.id);
       try { const r = await socialMakeOne(env, t, note);
@@ -4972,6 +4973,7 @@ kitcard: {"series":"Mobile Suit Gundam (1979)","specs":[{"label":"Grade","value"
 function gundamNumbers(post) { const texts = [post.title], walk = (v, k) => { if (k === "key" && /^\d$/.test(String(v).trim())) return; if (typeof v === "string") texts.push(v); else if (Array.isArray(v)) v.forEach(x => walk(x)); else if (v && typeof v === "object") Object.entries(v).forEach(([kk, x]) => walk(x, kk)); }; walk(post.data || {});
   const set = new Set(); for (const t of texts) for (const m of String(t || "").matchAll(/\d+(?:[.,]\d+)*%?/g)) set.add(m[0]); return [...set]; }
 async function gundamMakeOne(env, template, src, avoid) {
+  template = "kitcard";   // 11 Dec 2026 (Mark): Gundam Isle posts are only "Featured kit"
   let feedback = ""; const full = gNorm(src.full), extra = {};
   for (let i = 0; i < 3; i++) {
     const prompt = `Template: ${template}\nPage: ${src.name}\nPage link: ${src.url}\nDo not repeat: ${avoid.slice(-20).join("; ") || "none"}\nPage text:\n${src.text}` + (feedback ? `\n\nYour previous post was refused. Fix these problems and answer again:\n${feedback}` : "");
@@ -5015,13 +5017,13 @@ async function gundamFill(env, when, force) {
   const need = Math.max(0, 3 - active.length); if (!need) return {...week, made: [], skipped: [], stock: active.length};
   const today = new Date(when || Date.now()).toISOString().slice(0, 10);
   if (week.triesDay !== today) { week.triesDay = today; week.tries = 0; }
-  if (!force && (week.tries || 0) >= 3) return {...week, made: [], skipped: ["3 tries today already"], stock: active.length};
+  if (!force && (week.tries || 0) >= 8) return {...week, made: [], skipped: ["8 tries today already — again tomorrow (or tap Remake)"], stock: active.length};
   week.tries = (week.tries || 0) + 1; week.date = today; week.made = []; week.skipped = []; await srvSetting(env, "max_srv_gundam_week", JSON.stringify(week));
   const have = active.map(p => p.template), tpls = GUNDAM_TEMPLATES.filter(t => !have.includes(t)).concat(GUNDAM_TEMPLATES).slice(0, need);
   const avoid = mine.filter(p => p.created_at > nowS - 60 * 86400 || active.includes(p)).map(p => String(p.title || "")), skip = new Set(active.map(p => week.src[p.id]).filter(Boolean));
   const used = JSON.parse((await srvSetting(env, "max_srv_gundam_used").catch(() => null)) || "[]");
   for (const t of tpls) {
-    for (let k = 0; k < 3; k++) {   // a page part with nothing good → the next page (up to 3 per post)
+    for (let k = 0; k < 4; k++) {   // a kit whose facts do not check → the next page (up to 4 per post; the next hour tries again)
       let src; try { src = await gundamPick(env, skip); } catch (e) { week.skipped.push(t + ": " + cleanText(String(e.message || e), 100)); break; }
       if (!src) { week.skipped.push(t + ": no Hobby Isle Gundam page left to use"); break; }
       used.push({u: src.url, part: src.part, at: Date.now()});
@@ -5040,17 +5042,11 @@ async function socialCron(env, when) {
   if (!env.MAX_MEMORY || !socialCfg(env)) return "not set up";
   const d = new Date(when || Date.now()), today = d.toISOString().slice(0, 10), h = d.getUTCHours(), out = [];
   const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");
-  // 11 Dec 2026: drafting once a night (3 am Manila), 6 am only if posts are still missing; Remake drafts at once.
-  // A post day within the next 2 days with no post → Max drafts at once, any hour (a post must never miss its day).
-  const urgent = async page => { try { const days = page === "gundam" ? [2, 4, 6] : [1, 3, 5], nowMs = d.getTime(); let slots = 0;
-      for (let k = 0; k < 3; k++) { const t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + k, 12); if (t > nowMs && t - nowMs < 48 * 3600e3 && days.includes(new Date(t).getUTCDay())) slots++; }
-      if (!slots) return false; const l = await socialApi(env, "/api/posts?page=" + page), nowS = nowMs / 1000;
-      const act = (l.j?.posts || []).filter(p => (p.page || "sea") === page && (["pending", "held", "verifying"].includes(p.status) || (p.status === "scheduled" && (p.slot_utc || 0) > nowS && (p.slot_utc || 0) < nowS + 48 * 3600)));
-      return act.length < slots; } catch { return false; } };
-  if (![19, 22].includes(h) && await urgent("sea")) { try { const w = await socialFill(env, when); out.push("post day close — prepared " + w.ids.length + " (ready: " + w.stock + ")"); } catch (e) { out.push("fill failed: " + String(e.message || e).slice(0, 80)); } }
-  if (![19, 22].includes(h) && await urgent("gundam")) { try { const g = await gundamFill(env, when); out.push("Gundam Isle post day close — prepared " + g.made.length); } catch (e) { out.push("Gundam Isle fill failed: " + String(e.message || e).slice(0, 80)); } }
-  if ([19, 22].includes(h)) { try { const w = await socialFill(env, when); out.push("prepared " + w.ids.length + " (ready: " + w.stock + ")"); } catch (e) { out.push("fill failed: " + String(e.message || e).slice(0, 80)); }
-    try { const g = await gundamFill(env, when); out.push("Gundam Isle prepared " + g.made.length + " (ready: " + g.stock + ")"); } catch (e) { out.push("Gundam Isle fill failed: " + String(e.message || e).slice(0, 80)); } }
+  // 11 Dec 2026 (Mark: "when the facts don't agree with the sources Max does not create a post and does not try again"): every hour,
+  // for each page, if fewer than 3 posts are ready Max tries again (other notes / other kits; up to 8 runs a day per page). Reject or
+  // Remake in the app starts a new post at once. With 3 ready, a run costs no AI (only one look at the queue).
+  try { const w = await socialFill(env, when); if (w.ids.length || w.skipped?.length) out.push("All About Sea prepared " + w.ids.length + " (ready: " + w.stock + ")"); else out.push("All About Sea ready: " + w.stock); } catch (e) { out.push("fill failed: " + String(e.message || e).slice(0, 80)); }
+  try { const g = await gundamFill(env, when); out.push("Gundam Isle prepared " + g.made.length + " (ready: " + g.stock + ")"); } catch (e) { out.push("Gundam Isle fill failed: " + String(e.message || e).slice(0, 80)); }
   out.push(await socialFollow(env).catch(e => "follow failed: " + e.message));
   return out.join(", ");
 }
@@ -5067,7 +5063,7 @@ async function agentsCron(env, when) {
   if (hour === 2) await once("sealexteam", async () => { try { return await sxRecheck(env); } catch (e) { return "recheck failed"; } });   // SeaLex: re-check older items
   if (hour === 14) await once("sealexdaily", () => sxDaily(env, d.getTime()));   // 10 Dec 2026: every SeaLex desk every evening (10 pm Manila) + email of today's new updates
   if (hour === 4) await once("freshness", () => freshRepair(env, d.getTime()));
-  if ([19, 22].includes(hour) || hour % 3 === 0) await once("social", () => socialCron(env, d.getTime()));   // Facebook posts: drafting (Sat 4/6/8 pm Manila; first batch at the next of those hours) + held-post follow-up   // Information schedule: repair stale information (12 pm Manila)
+  await once("social", () => socialCron(env, d.getTime()));   // 11 Dec 2026: every hour — posts missing → Max tries again   // Facebook posts: drafting (Sat 4/6/8 pm Manila; first batch at the next of those hours) + held-post follow-up   // Information schedule: repair stale information (12 pm Manila)
   // 9 am Manila; 8 Dec 2026: retried at 4, 6 and 8 pm (Gemini's free quota resets at 4 pm Manila) until every list is fresh — funds and dividends had stayed at 9 Nov for a month because Gemini was out of quota every morning
   // 11 Dec 2026 (Mark): rates research once a day at 2 am Manila (finds new products); 5 am and 9 am only if a list is still not fresh
   if ([18, 21, 1].includes(hour) && (hour === 18 || (await srvSetting(env, "guide_ok_day")) !== pD(d.getTime() + 8 * 3600e3))) await once("investguide", async () => { const r = await refreshGuide(env); return "guide: " + (r.updated.join(",") || "no change") + (r.errors?.length ? " — " + r.errors.join("; ") : ""); });
