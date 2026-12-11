@@ -28,7 +28,7 @@ const tue10 = Date.parse("2026-12-08T10:45:00Z"), tue5 = Date.parse("2026-12-08T
 let out = await T.socialCron(env, tue5); ok(!/prepared/.test(out), "not before 4 pm Manila (Gemini resets at 4 pm)", out);
 out = await T.socialCron(env, tue10); let wk = JSON.parse(await T.srvSetting(env, "max_srv_social_week"));
 ok(/prepared 3/.test(out) && wk.ids.length === 3, "first batch: 3 posts sent to the review page at once (any weekday)", out + JSON.stringify(wk));
-ok(posted.length === 4 && posted[0].auth === "Bearer tok" && posted.map(p => p.b.template).join() === "keyfacts,keyfacts,checklist,timeline", "a refused layout is fixed and resent; key facts, checklist, timeline", posted.map(p => p.b.template).join());
+ok(posted.length === 4 && posted[0].auth === "Bearer tok" && posted.map(p => p.b.template).join() === "didyouknow,didyouknow,didyouknow,didyouknow", "a refused layout is fixed and resent; all 3 posts are “Did you know?” (11 Dec 2026, Mark)", posted.map(p => p.b.template).join());
 ok(posted.every(p => !/Pasta/.test(JSON.stringify(p))), "only IMO/ILO maritime notes are used");
 const mem = sqlite.prepare("SELECT text FROM max_memories").all().filter(m => /Max-Social held/.test(m.text));
 ok(mem.length === 1 && /Cause: Fact 1/.test(mem[0].text) && /Nothing was posted/.test(mem[0].text), "held post: cause + fix saved in Max's memory", JSON.stringify(mem));

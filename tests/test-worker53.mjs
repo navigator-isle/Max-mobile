@@ -32,8 +32,8 @@ const q = A.comments.find(c => c.id === "c1"), sp = A.comments.find(c => c.id ==
 ok(q.question && /fishing vessels are excluded/.test(q.draft) && sp.spam && !sp.draft, "comments: the question gets a draft answer, the spam is flagged", JSON.stringify(A.comments));
 ok(calls.fb.length === 0, "nothing is answered or hidden by itself");
 const st = await T.deptStatus(env), adv = st.depts.find(d => d.id === "advertising").subs[0];
-ok(adv.info.some(x => /2 post\(s\) wait for your approval/.test(x)) && adv.info.some(x => /2 slot\(s\) free this week/.test(x) && /MARPOL 73-78/.test(x) && /COLREG 1972/.test(x) && !/SOLAS/.test(x)), "window: posts waiting, free slots and ideas from Research not yet posted", JSON.stringify(adv.info.slice(0, 2)));
-ok(adv.checks.some(c => /No posts held/.test(c.name) && !c.ok), "a held post is flagged by the Guard");
+ok(adv.info.some(x => /^Approved: MLC 2006 at a glance — /.test(x)) && adv.info.includes("Not yet approved: 3") && /1 approved · 3 not yet approved/.test(adv.summary || ""), "11 Dec 2026 (Mark): the window shows only this week's posts — approved titles with dates, and how many wait", JSON.stringify([adv.summary, adv.info.slice(0, 3)]));
+ok(!adv.checks.some(c => /^(Posts approved|No posts held)/.test(c.name)), "no repeated post-count checks in Needs your attention (the posts themselves show Approve / Remake)", JSON.stringify(adv.checks.map(c => c.name)));
 const call = async body => (await W.fetch(new Request("https://w.example/api/advertising/comment", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://app.example", "X-Max-Pass": "pw" }, body: JSON.stringify(body) }), env)).json();
 await call({ id: "c1", action: "reply" }); await call({ id: "c2", action: "hide" });
 ok(calls.fb.length === 2 && /c1\/comments/.test(calls.fb[0][0]) && /fishing/.test(decodeURIComponent(calls.fb[0][1].replace(/\+/g, " "))) && /is_hidden=true/.test(calls.fb[1][1]), "after Mark's OK: the answer is posted and the spam hidden", JSON.stringify(calls.fb));
