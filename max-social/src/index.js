@@ -4,7 +4,7 @@ import { WIDTHS } from '../public/widths.js';
 const measure = tableMeasure(WIDTHS);
 const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
 const now = () => Math.floor(Date.now() / 1000);
-export const MAX_SOCIAL_VERSION = 'max-social-2026-12-11a';
+export const MAX_SOCIAL_VERSION = 'max-social-2026-12-11b';
 const MAX_PAGE_BYTES = 450_000;
 const MIN_LEAD = 11 * 60; // Facebook minimum for scheduled posts is 10 min
 const SLOT_WEEKDAY = { keyfacts: 1, checklist: 3, timeline: 5, didyouknow: 5 }; // UTC weekday; 20:00 PH = 12:00 UTC
@@ -12,7 +12,7 @@ const SLOT_WEEKDAY = { keyfacts: 1, checklist: 3, timeline: 5, didyouknow: 5 }; 
 // Each post belongs to one page; every page has its own Page ID, token, days and source rules.
 const GUNDAM_PAGE_ID = '101056871517232';
 export function pageCfg(env, page = 'sea') {
-  if (page === 'gundam') return { key: 'gundam', name: 'Gundam Isle', id: env.FB_PAGE_ID_GUNDAM || GUNDAM_PAGE_ID, token: env.FB_PAGE_TOKEN_GUNDAM, tokenName: 'FB_PAGE_TOKEN_GUNDAM', days: [2, 4, 6], primaries: ['hobbyisle.com'], minHosts: 1, maxBytes: 3_000_000 };
+  if (page === 'gundam') return { key: 'gundam', name: 'Gundam Isle', id: env.FB_PAGE_ID_GUNDAM || GUNDAM_PAGE_ID, token: env.FB_PAGE_TOKEN_GUNDAM, tokenName: 'FB_PAGE_TOKEN_GUNDAM', days: [2, 4, 6], primaries: ['hobbyisle.com', ...GUNDAM_TRUSTED], minHosts: 1, maxBytes: 3_000_000, mustLink: 'hobbyisle.com' };
   // 11 Dec 2026 (Mark): All About Sea posts are all "Did you know?" now — Mon / Wed / Fri 8 pm, whatever the template
   return { key: 'sea', name: 'All About Sea', id: env.FB_PAGE_ID, token: env.FB_PAGE_TOKEN, tokenName: 'FB_PAGE_TOKEN', days: [1, 3, 5], primaries: primaries(env), minHosts: 2, maxBytes: MAX_PAGE_BYTES };
 }
@@ -39,6 +39,8 @@ function authed(req, env) {
   return d === 0;
 }
 
+// 11 Dec 2026 (Mark): Gundam facts are checked on Hobby Isle and other reliable Gunpla sites (Bandai's own sites first)
+export const GUNDAM_TRUSTED = ['bandai-hobby.net', 'gundam.info', 'bandai.co.jp', 'p-bandai.jp', 'bandainamco.co.jp', 'gundam-official.com', 'scalemates.com', 'game.watch.impress.co.jp', 'hobby.dengeki.com', 'hobbylink.tv'];
 // ---------- validation ----------
 export function validateContent(env, c) {
   const errors = [];
@@ -52,6 +54,7 @@ export function validateContent(env, c) {
     if (c.caption.length > 1500) errors.push('caption is longer than 1500 characters');
     if (/navigator-isle\.github\.io/i.test(c.caption)) errors.push('caption must not contain navigator-isle.github.io');
     if (/play\.google\.com\/apps\/internaltest/i.test(c.caption)) errors.push('caption must not contain the Play internal-test link');
+    if (pg.mustLink && !c.caption.toLowerCase().includes(pg.mustLink)) errors.push(`caption must link to ${pg.mustLink}`);
   }
   if (!errors.length) {
     const lay = buildLayout(c, measure);

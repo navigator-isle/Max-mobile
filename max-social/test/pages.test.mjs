@@ -18,7 +18,7 @@ globalThis.fetch = async (u, o = {}) => { const url = String(u);
   if (url.startsWith('https://graph.facebook.com/')) { const f = o.body instanceof FormData ? Object.fromEntries([...o.body.entries()].filter(([k]) => k !== 'source')) : {}; fbCalls.push({ url, f });
     return new Response(JSON.stringify(url.includes('/photos') ? { id: 'ph1' } : url.includes('/feed') ? { id: 'pg_1' } : { id: 'x' })); }
   return new Response('no', { status: 404 }); };
-const { default: W, pageCfg, nextSlot } = await import('../src/index.js');
+const { default: W, pageCfg, nextSlot, validateContent } = await import('../src/index.js');
 const env = { DB: new D1(sqlite), ADMIN_TOKEN: 'secret', FB_PAGE_ID: '868186559708635', FB_PAGE_TOKEN: 'seaTok', PRIMARY_DOMAINS: 'imo.org,ilo.org', ASSETS: { fetch: async () => new Response('asset') } };
 const call = (path, method = 'GET', body, e = env) => W.fetch(new Request('https://max-social' + path, { method, headers: { authorization: 'Bearer secret', ...(typeof body === 'string' ? { 'content-type': 'application/json' } : {}) }, body }), e).then(async (r) => ({ s: r.status, j: await r.json() }));
 
@@ -30,9 +30,10 @@ const G = { page: 'gundam', template: 'didyouknow', title: 'Perfect Grade', sour
 let r = await call('/api/posts');
 ok(r.s === 200 && r.j.posts.length === 1 && r.j.posts[0].page === 'sea', 'old database: page column added by itself, old posts belong to All About Sea', JSON.stringify(r.j));
 r = await call('/api/posts', 'POST', JSON.stringify({ ...G, caption: 'No link here #Gunpla' }));
-ok(r.s === 400 && r.j.errors.some((e) => /hobbyisle\.com/.test(e)), 'Gundam Isle caption without the Hobby Isle link is refused', JSON.stringify(r.j));
+ok(r.s === 400 && r.j.errors.some((e) => /caption must link to hobbyisle\.com/.test(e)), 'Gundam Isle caption without the Hobby Isle link is refused', JSON.stringify(r.j));
 r = await call('/api/posts', 'POST', JSON.stringify({ ...G, facts: [{ ...G.facts[0], sources: ['https://example.com/pg'] }, G.facts[1]] }));
-ok(r.s === 400 && r.j.errors.some((e) => /primary source \(hobbyisle\.com\)/.test(e)), 'Gundam Isle facts must come from hobbyisle.com', JSON.stringify(r.j));
+ok(r.s === 400 && r.j.errors.some((e) => /primary source \(hobbyisle\.com, bandai-hobby\.net/.test(e)), 'Gundam Isle facts must come from hobbyisle.com or a reliable Gunpla site (not any website)', JSON.stringify(r.j));
+ok(!validateContent(env, { ...G, facts: [{ ...G.facts[0], sources: ['https://www.scalemates.com/kits/x'] }, G.facts[1]] }).length, 'a fact from a reliable Gunpla site (Scalemates) is allowed');
 r = await call('/api/posts', 'POST', JSON.stringify(G));
 ok(r.s === 200 && r.j.ok, 'Gundam Isle post with 1 Hobby Isle source per fact is accepted (one website is enough: it is our own page)', JSON.stringify(r.j));
 const id = r.j.id;

@@ -320,7 +320,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-11a";
+const WORKER_VERSION = "max-worker-2026-12-11b";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -4829,7 +4829,10 @@ async function socialRedo(env) {
 // Same flow as All About Sea: Max keeps 3 posts ready, Mark approves each one, Max-Social schedules it (Tue/Thu/Sat 8 pm Manila).
 // Every fact must be written on the hobbyisle.com page the post links to; Max checks that before sending, Max-Social checks it again.
 const GUNDAM_SITE = "https://hobbyisle.com";
-const GUNDAM_TEMPLATES = ["keyfacts", "keyfacts", "keyfacts"];   // 11 Dec 2026 (Mark): every Gundam Isle post features ONE Gunpla kit
+const GUNDAM_TEMPLATES = ["kitcard", "kitcard", "kitcard"];   // 11 Dec 2026 (Mark): every Gundam Isle post is a "Featured kit" card for ONE Gunpla kit
+// Reliable sites a Gundam fact may also be checked on (Max opens the page and finds the words; Max-Social checks again). Same list as Max-Social.
+const GUNDAM_TRUSTED = ["bandai-hobby.net", "gundam.info", "bandai.co.jp", "p-bandai.jp", "bandainamco.co.jp", "gundam-official.com", "scalemates.com", "game.watch.impress.co.jp", "hobby.dengeki.com", "hobbylink.tv"];
+const gTrusted = u => { try { const h = new URL(u).hostname.replace(/^www\./, ""); return /^https:/.test(u) && GUNDAM_TRUSTED.some(t => h === t || h.endsWith("." + t)); } catch { return false; } };
 async function gundamGet(path) { try { const r = await fetch(/^https:/.test(path) ? path : GUNDAM_SITE + path, {headers: {"User-Agent": "Mozilla/5.0 (compatible; MaxBot/1.0)", Accept: "text/html,application/xml"}, signal: AbortSignal.timeout(20000)}); return r.ok ? await r.text() : ""; } catch { return ""; } }
 async function gundamSources() {
   const out = [], txt = (await gundamGet("/feed.xml")) + "\n" + (await gundamGet("/sitemap.xml"));
@@ -4854,30 +4857,34 @@ async function gundamPick(env, skip) {
 const GUNDAM_SYSTEM = `You prepare one Facebook infographic post for the page "Gundam Isle" (Gunpla model kits). Every post comes from one page of the website Hobby Isle, and links to it. Use ONLY facts written in the page text you are given.
 Reply with {"post": {...}} or, if the text has nothing good for a post, {"skip": "short reason"}.
 Post JSON: {"template","title","source_line","caption","data","facts"}.
-- 11 Dec 2026 (Mark): FEATURE ONE GUNPLA KIT from the text: its name, grade and scale, when it was released, which anime / series it comes from, and its size or parts count if written. Never repeat a kit listed under "Do not repeat".
-- title: max about 26 characters. source_line: "Source: Hobby Isle" plus a short page name, max about 40 characters.
-- caption: friendly plain English for Gunpla fans, max 600 characters, 2 or 3 hashtags (#Gunpla #Gundam ...), and its LAST line is "See all <grade name> Gunpla >> " followed by the page link you are given (e.g. "See all RG Gunpla >> https://hobbyisle.com/gundam/real-grade-list/"). No prices, stock or "on sale" claims unless written in the text. No made-up opinions of other people.
-- facts: one entry per claim shown in the picture: {"text": the claim, "must_appear": [words/numbers COPIED EXACTLY from the page text, e.g. "Perfect Grade" or "1/60"], "sources": [the page link]}.
-- EVERY number and date shown in the picture (title included) must be inside some must_appear string, written exactly as in the page text.
-- Short lines: each text line max about 32 characters (title and big values shorter). Never invent a kit, a date or a number.
-Templates and data shapes:
-keyfacts (featured kit): {"cols":{"a":{"label":"Grade","value":"RG","sub":["1/144 scale"]},"b":{"label":"Released","value":"Dec 2020","sub":["Japan"]}},"blocks":[{"label":"From the anime","lines":["Mobile Suit Gundam SEED"]},{"label":"Size","lines":["about 13 cm tall"]}],"list":{"label":"Good to know","items":["max 4 short items"]}}  (title = the kit's name)
-didyouknow (3 to 9 rows): {"rows":[{"key":"1","text":"one short fact"}]}  — key is 1-3 characters (1, 2, 3 or PG, RG...)
-timeline (3 to 6 items, oldest first): {"items":[{"year":"1998","head":"First PG kit","sub":"short line"}]}`;
+- 11 Dec 2026 (Mark): FEATURE ONE GUNPLA KIT from the text, with as much verified information as possible, short but concise. Never repeat a kit listed under "Do not repeat".
+- title: the kit's full name (e.g. "RG RX-78-2 Gundam"), max about 26 characters. source_line: "Source: Hobby Isle" plus any other site you used, max about 44 characters.
+- caption: friendly plain English for Gunpla fans, 2 or 3 short sentences, max 600 characters, 2 or 3 hashtags (#Gunpla #Gundam ...), and its LAST line is "See all <grade> Gunpla >> " followed by the page link you are given (e.g. "See all RG Gunpla >> https://hobbyisle.com/gundam/real-grade-list/"). No stock or "on sale" claims. No made-up opinions of other people.
+- facts: one entry per claim shown in the picture or caption: {"text": the claim, "must_appear": [words/numbers COPIED EXACTLY from a source page, e.g. "Aug 2024" or "1/144"], "sources": [page links]}. The Hobby Isle page link you are given is always checked. You may also add a page link from these reliable sites ONLY if you are sure of its exact address: ${GUNDAM_TRUSTED.join(", ")}. Max opens every link and refuses any fact whose must_appear words are not written there.
+- EVERY number and date shown (title included) must be inside some must_appear string, written exactly as on the source page (e.g. if the page says "Aug 2024", show "Aug 2024").
+- Never invent a kit, a date, a price or a number. Leave out anything you cannot copy from a source.
+Template and data shape:
+kitcard: {"series":"Mobile Suit Gundam (1979)","specs":[{"label":"Grade","value":"RG"},{"label":"Scale","value":"1/144"},{"label":"Released","value":"Aug 2024"},{"label":"Type","value":"Regular"}],"highlights":["one short line"]}
+  - series = the anime / story the kit comes from (max about 38 characters). specs: 3 to 6, label max 12 characters, value max 12 characters (e.g. Grade, Scale, Released, Model, Type, Line, Height, Parts). highlights: 1 to 4 short lines (max about 34 characters) — what is special about the kit.`;
 function gundamNumbers(post) { const texts = [post.title], walk = (v, k) => { if (k === "key" && /^\d$/.test(String(v).trim())) return; if (typeof v === "string") texts.push(v); else if (Array.isArray(v)) v.forEach(x => walk(x)); else if (v && typeof v === "object") Object.entries(v).forEach(([kk, x]) => walk(x, kk)); }; walk(post.data || {});
   const set = new Set(); for (const t of texts) for (const m of String(t || "").matchAll(/\d+(?:[.,]\d+)*%?/g)) set.add(m[0]); return [...set]; }
 async function gundamMakeOne(env, template, src, avoid) {
-  let feedback = ""; const full = gNorm(src.full);
+  let feedback = ""; const full = gNorm(src.full), extra = {};
   for (let i = 0; i < 3; i++) {
     const prompt = `Template: ${template}\nPage: ${src.name}\nPage link: ${src.url}\nDo not repeat: ${avoid.slice(-20).join("; ") || "none"}\nPage text:\n${src.text}` + (feedback ? `\n\nYour previous post was refused. Fix these problems and answer again:\n${feedback}` : "");
     const r = await brainAsk(env, GUNDAM_SYSTEM, prompt, 3000); if (r.error) throw new Error(r.error);
     const d = r.data; if (d && d.skip) return {skipped: cleanText(String(d.skip), 120)};
     const post = d && d.post; if (!post || typeof post !== "object") { feedback = "answer was not a post object"; continue; }
     post.page = "gundam"; post.template = template; post.facts = Array.isArray(post.facts) ? post.facts : [];
-    post.facts.forEach(f => { if (f && typeof f === "object") f.sources = [src.url]; });
+    const errs = [];
+    for (const [i, f] of post.facts.entries()) { if (!f || typeof f !== "object") continue;
+      const must = (f.must_appear || []).map(String).filter(Boolean), ok = [], has = t => must.length && must.every(m => t.includes(gNorm(m)));
+      if (has(full)) ok.push(src.url);
+      for (const u of (Array.isArray(f.sources) ? f.sources : []).map(String).filter(u => u !== src.url && gTrusted(u)).slice(0, 2)) { if (!(u in extra)) extra[u] = gNorm(gundamText(await gundamGet(u))); if (extra[u] && has(extra[u])) ok.push(u); }
+      if (!ok.length) errs.push(`fact ${i + 1} ("${cleanText(String(f.text || ""), 50)}"): ${must.map(m => '"' + m + '"').join(", ")} not found on Hobby Isle or a reliable site — copy the words exactly or remove the fact`);
+      f.sources = ok; }
     post.caption = String(post.caption || "").trim(); if (!post.caption.includes(src.url)) { const g = (src.name.match(/\b(PG|MG|RG|HG|SD|EG|Perfect Grade|Master Grade|Real Grade|High Grade|Entry Grade|Ver\.?\s?Ka)\b/i) || [])[1]; post.caption += "\n\nSee all " + (g ? g + " " : "") + "Gunpla >> " + src.url; }
-    const errs = [], cov = post.facts.flatMap(f => (f.must_appear || []).map(String));
-    for (const m of cov) if (!full.includes(gNorm(m))) errs.push(`"${m}" is not written on the page — copy the words exactly`);
+    const cov = post.facts.flatMap(f => (f.must_appear || []).map(String));
     for (const n of gundamNumbers(post)) if (!cov.some(m => m.includes(n))) errs.push(`the number ${n} is shown but is in no must_appear`);
     if (avoid.some(t => t.toLowerCase() === String(post.title || "").toLowerCase())) errs.push("this title was already used — pick another subject");
     if (errs.length) { feedback = errs.slice(0, 8).join("\n"); continue; }

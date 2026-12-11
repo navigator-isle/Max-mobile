@@ -1,4 +1,4 @@
-// max-social/public/layout.js
+// public/layout.js
 var W = 380;
 var MAX_H = 475;
 var MIN_H = 380;
@@ -10,7 +10,7 @@ var THEMES = {
   gundam: { brand: "Gundam Isle", C: { bg: "#12161F", teal: "#F5C518", white: "#FFFFFF", muted: "#B9C3D3", amber: "#E5484D" }, logo: "vfin", crewLine: false }
 };
 var themeOf = (c) => THEMES[c && c.page || "sea"] || THEMES.sea;
-var TAGS = { keyfacts: "Key facts", checklist: "Checklist", timeline: "Timeline", didyouknow: "Did you know?" };
+var TAGS = { keyfacts: "Key facts", checklist: "Checklist", timeline: "Timeline", didyouknow: "Did you know?", kitcard: "Featured kit" };
 var TEMPLATES = Object.keys(TAGS);
 var LOGO = [
   { d: "M512 302 L512 790", stroke: "#FFFFFF" },
@@ -60,8 +60,15 @@ function buildLayout(content, measure2) {
   T(24, 34, TAGS[c.template], 13, 500, C2.teal);
   T(24, 66, c.title, 22, 500, C2.white);
   fit(c.title, 22, 500, 332, "title");
-  lastH = hline(86);
   let y = 86;
+  if (c.template === "kitcard") {
+    if (isStr(d.series)) {
+      T(24, 88, d.series, 14, 400, C2.muted);
+      fit(d.series, 14, 400, 332, "series");
+      y = 102;
+    } else errors.push("kitcard needs series (the anime it comes from)");
+  }
+  lastH = hline(y);
   if (c.template === "keyfacts") {
     if (!d.cols && !d.blocks && !d.list) errors.push("keyfacts needs cols, blocks or list");
     if (d.cols) {
@@ -174,6 +181,31 @@ function buildLayout(content, measure2) {
     });
     y = y0 + 58 * Math.max(n - 1, 0) + (lastSub ? 18 : 0) + 26;
     lastH = hline(y);
+  } else if (c.template === "kitcard") {
+    const specs = d.specs || [], hi = d.highlights || [];
+    if (specs.length < 3 || specs.length > 6) errors.push("kitcard needs 3 to 6 specs");
+    if (hi.length < 1 || hi.length > 4) errors.push("kitcard needs 1 to 4 highlights");
+    specs.forEach((sp, i) => {
+      if (!isStr(sp.label) || !isStr(sp.value)) {
+        errors.push(`specs[${i}] needs label and value`);
+        return;
+      }
+      const x = 24 + i % 3 * 112, yy = y + 22 + Math.floor(i / 3) * 48;
+      T(x, yy, sp.label, 12, 500, C2.teal);
+      fit(sp.label, 12, 500, 104, `specs[${i}].label`);
+      T(x, yy + 22, sp.value, 16, 500, C2.white);
+      fit(sp.value, 16, 500, 104, `specs[${i}].value`);
+    });
+    y = y + 22 + 48 * Math.ceil(Math.max(specs.length, 1) / 3) - 12;
+    lastH = hline(y);
+    T(24, y + 20, "Highlights", 13, 500, C2.teal);
+    hi.forEach((h, i) => {
+      P(`M30 ${y + 36 + 21 * i} a3 3 0 1 0 -6 0 a3 3 0 1 0 6 0`, { fill: C2.amber });
+      T(38, y + 41 + 21 * i, h, 15, 500, C2.white);
+      fit(h, 15, 500, 318, `highlights[${i}]`);
+    });
+    y = y + 41 + 21 * Math.max(hi.length - 1, 0) + 16;
+    lastH = hline(y);
   } else if (c.template === "didyouknow") {
     const rows = d.rows || [];
     if (rows.length < 3 || rows.length > 9) errors.push("didyouknow needs 3 to 9 rows");
@@ -237,20 +269,20 @@ function numberTokens(content) {
   return [...set];
 }
 
-// max-social/public/widths.js
+// public/widths.js
 var WIDTHS = { "400": { "32": 281, "33": 288, "34": 466, "35": 633, "36": 642, "37": 982, "38": 644, "39": 300, "40": 365, "41": 365, "42": 501, "43": 662, "44": 288, "45": 460, "46": 288, "47": 360, "48": 631, "49": 407, "50": 610, "51": 618, "52": 646, "53": 593, "54": 620, "55": 566, "56": 619, "57": 620, "58": 288, "59": 302, "60": 662, "61": 662, "62": 662, "63": 511, "64": 966, "65": 690, "66": 654, "67": 730, "68": 722, "69": 601, "70": 590, "71": 746, "72": 743, "73": 269, "74": 571, "75": 672, "76": 565, "77": 903, "78": 753, "79": 765, "80": 639, "81": 765, "82": 644, "83": 642, "84": 646, "85": 744, "86": 690, "87": 985, "88": 682, "89": 679, "90": 629, "91": 365, "92": 360, "93": 365, "94": 471, "95": 456, "96": 323, "97": 562, "98": 612, "99": 571, "100": 612, "101": 583, "102": 370, "103": 613, "104": 591, "105": 242, "106": 242, "107": 549, "108": 242, "109": 876, "110": 591, "111": 600, "112": 612, "113": 612, "114": 376, "115": 528, "116": 327, "117": 591, "118": 562, "119": 818, "120": 546, "121": 562, "122": 552, "123": 426, "124": 333, "125": 426, "126": 662, "176": 456, "177": 662, "178": 442, "179": 446, "183": 288, "215": 662, "233": 583, "8211": 500, "8212": 1e3, "8216": 261, "8217": 261, "8220": 440, "8221": 440, "8226": 563, "8230": 864, "8594": 954, "8804": 662, "8805": 662 }, "500": { "32": 267, "33": 304, "34": 494, "35": 639, "36": 646, "37": 993, "38": 653, "39": 313, "40": 369, "41": 369, "42": 521, "43": 667, "44": 303, "45": 462, "46": 303, "47": 370, "48": 646, "49": 415, "50": 616, "51": 627, "52": 656, "53": 603, "54": 630, "55": 571, "56": 629, "57": 630, "58": 303, "59": 315, "60": 667, "61": 667, "62": 667, "63": 527, "64": 982, "65": 709, "66": 657, "67": 733, "68": 722, "69": 603, "70": 589, "71": 748, "72": 745, "73": 272, "74": 575, "75": 688, "76": 565, "77": 913, "78": 756, "79": 767, "80": 642, "81": 769, "82": 648, "83": 646, "84": 653, "85": 740, "86": 709, "87": 1003, "88": 701, "89": 696, "90": 641, "91": 369, "92": 370, "93": 369, "94": 477, "95": 463, "96": 337, "97": 568, "98": 618, "99": 577, "100": 618, "101": 587, "102": 379, "103": 620, "104": 602, "105": 252, "106": 252, "107": 559, "108": 252, "109": 888, "110": 602, "111": 604, "112": 618, "113": 618, "114": 387, "115": 539, "116": 340, "117": 602, "118": 575, "119": 829, "120": 557, "121": 575, "122": 559, "123": 440, "124": 346, "125": 440, "126": 667, "176": 457, "177": 667, "178": 448, "179": 455, "183": 303, "215": 667, "233": 587, "8211": 500, "8212": 1e3, "8216": 277, "8217": 277, "8220": 474, "8221": 471, "8226": 533, "8230": 910, "8594": 954, "8804": 667, "8805": 667 } };
 
-// max-social/src/index.js
+// src/index.js
 var measure = tableMeasure(WIDTHS);
 var J = (o, status2 = 200) => new Response(JSON.stringify(o), { status: status2, headers: { "content-type": "application/json" } });
 var now = () => Math.floor(Date.now() / 1e3);
-var MAX_SOCIAL_VERSION = "max-social-2026-12-11a";
+var MAX_SOCIAL_VERSION = "max-social-2026-12-11b";
 var MAX_PAGE_BYTES = 45e4;
 var MIN_LEAD = 11 * 60;
 var SLOT_WEEKDAY = { keyfacts: 1, checklist: 3, timeline: 5, didyouknow: 5 };
 var GUNDAM_PAGE_ID = "101056871517232";
 function pageCfg(env, page = "sea") {
-  if (page === "gundam") return { key: "gundam", name: "Gundam Isle", id: env.FB_PAGE_ID_GUNDAM || GUNDAM_PAGE_ID, token: env.FB_PAGE_TOKEN_GUNDAM, tokenName: "FB_PAGE_TOKEN_GUNDAM", days: [2, 4, 6], primaries: ["hobbyisle.com"], minHosts: 1, maxBytes: 3e6 };
+  if (page === "gundam") return { key: "gundam", name: "Gundam Isle", id: env.FB_PAGE_ID_GUNDAM || GUNDAM_PAGE_ID, token: env.FB_PAGE_TOKEN_GUNDAM, tokenName: "FB_PAGE_TOKEN_GUNDAM", days: [2, 4, 6], primaries: ["hobbyisle.com", ...GUNDAM_TRUSTED], minHosts: 1, maxBytes: 3e6, mustLink: "hobbyisle.com" };
   return { key: "sea", name: "All About Sea", id: env.FB_PAGE_ID, token: env.FB_PAGE_TOKEN, tokenName: "FB_PAGE_TOKEN", days: [1, 3, 5], primaries: primaries(env), minHosts: 2, maxBytes: MAX_PAGE_BYTES };
 }
 var pageOfContent = (c) => c && c.page || "sea";
@@ -281,6 +313,7 @@ function authed(req, env) {
   for (let i = 0; i < t.length; i++) d |= t.charCodeAt(i) ^ env.ADMIN_TOKEN.charCodeAt(i);
   return d === 0;
 }
+var GUNDAM_TRUSTED = ["bandai-hobby.net", "gundam.info", "bandai.co.jp", "p-bandai.jp", "bandainamco.co.jp", "gundam-official.com", "scalemates.com", "game.watch.impress.co.jp", "hobby.dengeki.com", "hobbylink.tv"];
 function validateContent(env, c) {
   const errors = [];
   if (!c || typeof c !== "object") return ["body must be a JSON object"];
@@ -296,6 +329,7 @@ function validateContent(env, c) {
     if (c.caption.length > 1500) errors.push("caption is longer than 1500 characters");
     if (/navigator-isle\.github\.io/i.test(c.caption)) errors.push("caption must not contain navigator-isle.github.io");
     if (/play\.google\.com\/apps\/internaltest/i.test(c.caption)) errors.push("caption must not contain the Play internal-test link");
+    if (pg.mustLink && !c.caption.toLowerCase().includes(pg.mustLink)) errors.push(`caption must link to ${pg.mustLink}`);
   }
   if (!errors.length) {
     const lay = buildLayout(c, measure);
@@ -623,6 +657,7 @@ var src_default = {
   }
 };
 export {
+  GUNDAM_TRUSTED,
   MAX_SOCIAL_VERSION,
   src_default as default,
   fbSchedule,
