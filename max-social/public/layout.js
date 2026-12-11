@@ -13,7 +13,7 @@ export const THEMES = {
   gundam: { brand: 'Gundam Isle', C: { bg: '#12161F', teal: '#F5C518', white: '#FFFFFF', muted: '#B9C3D3', amber: '#E5484D' }, logo: 'vfin', crewLine: false },
 };
 export const themeOf = (c) => THEMES[(c && c.page) || 'sea'] || THEMES.sea;
-export const TAGS = { keyfacts: 'Key facts', checklist: 'Checklist', timeline: 'Timeline', didyouknow: 'Did you know?' };
+export const TAGS = { keyfacts: 'Key facts', checklist: 'Checklist', timeline: 'Timeline', didyouknow: 'Did you know?', kitcard: 'Featured kit' };   // kitcard: 11 Dec 2026, Gundam Isle
 export const TEMPLATES = Object.keys(TAGS);
 
 const LOGO = [
@@ -65,8 +65,11 @@ export function buildLayout(content, measure) {
   T(24, 34, TAGS[c.template], 13, 500, C.teal);
   T(24, 66, c.title, 22, 500, C.white);
   fit(c.title, 22, 500, 332, 'title');
-  lastH = hline(86);
   let y = 86;
+  if (c.template === 'kitcard') {   // the kit's series under its name
+    if (isStr(d.series)) { T(24, 88, d.series, 14, 400, C.muted); fit(d.series, 14, 400, 332, 'series'); y = 102; } else errors.push('kitcard needs series (the anime it comes from)');
+  }
+  lastH = hline(y);
 
   if (c.template === 'keyfacts') {
     if (!d.cols && !d.blocks && !d.list) errors.push('keyfacts needs cols, blocks or list');
@@ -152,6 +155,26 @@ export function buildLayout(content, measure) {
       if (lastSub) { T(120, yi + 18, it.sub, 14, 400, C.muted); fit(it.sub, 14, 400, 236, `items[${i}].sub`); }
     });
     y = y0 + 58 * Math.max(n - 1, 0) + (lastSub ? 18 : 0) + 26;
+    lastH = hline(y);
+  } else if (c.template === 'kitcard') {
+    // 11 Dec 2026 (Mark): one featured Gunpla kit — a spec grid (3 per row) and short highlights
+    const specs = d.specs || [], hi = d.highlights || [];
+    if (specs.length < 3 || specs.length > 6) errors.push('kitcard needs 3 to 6 specs');
+    if (hi.length < 1 || hi.length > 4) errors.push('kitcard needs 1 to 4 highlights');
+    specs.forEach((sp, i) => {
+      if (!isStr(sp.label) || !isStr(sp.value)) { errors.push(`specs[${i}] needs label and value`); return; }
+      const x = 24 + (i % 3) * 112, yy = y + 22 + Math.floor(i / 3) * 48;
+      T(x, yy, sp.label, 12, 500, C.teal); fit(sp.label, 12, 500, 104, `specs[${i}].label`);
+      T(x, yy + 22, sp.value, 16, 500, C.white); fit(sp.value, 16, 500, 104, `specs[${i}].value`);
+    });
+    y = y + 22 + 48 * Math.ceil(Math.max(specs.length, 1) / 3) - 12;
+    lastH = hline(y);
+    T(24, y + 20, 'Highlights', 13, 500, C.teal);
+    hi.forEach((h, i) => {
+      P(`M30 ${y + 36 + 21 * i} a3 3 0 1 0 -6 0 a3 3 0 1 0 6 0`, { fill: C.amber });
+      T(38, y + 41 + 21 * i, h, 15, 500, C.white); fit(h, 15, 500, 318, `highlights[${i}]`);
+    });
+    y = y + 41 + 21 * Math.max(hi.length - 1, 0) + 16;
     lastH = hline(y);
   } else if (c.template === 'didyouknow') {
     const rows = d.rows || [];
