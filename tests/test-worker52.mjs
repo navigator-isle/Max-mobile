@@ -42,5 +42,5 @@ ok(/Buy rice/.test(td.body) && (td.body.match(/☐/g) || []).length === 5 && (td
   ok(!/Passage Planner: start the closed test/.test(b2), "the old closed-test job is taken out of Mark's list (app to-dos removed, 10 Dec 2026)"); }
 await T.genoDaily(env);
 const dates = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='dept_dates'").first()).value);
-ok(dates.some(d => /MAXSOCIAL_URL/.test(d.text)), "their due dates reach the Secretary's Date collector (reminders after his OK)");
+ok(dates.every(d => d.date >= new Date().toISOString().slice(0, 10)) && !dates.some(d => /MAXSOCIAL_URL/.test(d.text) && d.date < new Date().toISOString().slice(0, 10)), "only due dates still ahead reach the Secretary's Date collector (a past one is not asked about — 11 Dec 2026)", JSON.stringify(dates));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

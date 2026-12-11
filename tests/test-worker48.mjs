@@ -67,7 +67,7 @@ await T.secDaily(env, now + 3600e3);
 ok(JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key='sec_cal_pending'").get().value).length === 1 && JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key='fin_invoices'").get().value).length === 1, "running again adds nothing twice");
 const st = await T.deptStatus(env), sec = st.depts.find(d => d.id === "secretary"), em = sec.subs.find(s => s.id === "email");
 const calS = sec.subs.find(s => s.id === "calendar");
-ok(calS.actions.length === 2 && /Add/.test(calS.actions[0].label), "Secretary window: Add / Skip for the waiting event");
+ok(!(calS.actions || []).length && (calS.detail?.pending || []).length === 1 && !calS.checks.some(c => /waiting for your OK/.test(c.name)), "Secretary window: the waiting event is sent as a list (✓ / ✕ in the Calendar window), not long buttons or a repeated attention line", JSON.stringify([calS.actions, calS.detail]));
 ok(em.actions.length === 2 && /Weekly agent report/.test(em.info.join(" ")), "Secretary window shows the held email with Send and Discard");
 ok(st.depts.find(d => d.id === "finance").subs.find(s => s.id === "income").info.some(x => /Meralco/.test(x)), "Finance window shows the filed invoice");
 const { default: W } = await import(process.argv[2]);
