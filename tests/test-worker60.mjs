@@ -50,4 +50,11 @@ ok(w.made.length === 1 && !posted.slice(0, 3).some(p => p.facts[0].sources[0] ==
 ok(posted[3].facts[0].sources[0] === H + "/gundam/master-grade-list/", "the new post uses the page not used yet", posted[3].facts[0].sources[0]);
 oldSocial = true; let err = ""; try { await T.gundamFill(env, Date.now(), true); } catch (e) { err = e.message; }
 ok(/old version/.test(err), "an old Max-Social (no pages) is reported, not mixed with All About Sea posts", err);
+// 11 Dec 2026 (Mark's screenshot: "the number 78 is shown but is in no must_appear"): numbers in the kit's own name are covered by the name
+{ oldSocial = false; const full = "RG RX-78-2 Gundam Ver. 2.0 Regular Aug 2024 Mobile Suit Gundam (1979) " + "Notes for collectors. ".repeat(30);
+  const env2 = { ...env, AI: { run: async () => ({ response: JSON.stringify({ post: { title: "RG RX-78-2 Gundam Ver. 2.0", source_line: "Source: Hobby Isle RG list", caption: "The new RX-78-2. #Gunpla",
+    data: { series: "Mobile Suit Gundam", specs: [{ label: "Grade", value: "RG" }, { label: "Released", value: "Aug 2024" }, { label: "Type", value: "Regular" }], highlights: ["Remade for 2024"] },
+    facts: [{ text: "released", must_appear: ["Aug 2024"] }] } }) }) } };
+  const n0 = posted.length, r = await T.gundamMakeOne(env2, "kitcard", { url: H + "/gundam/real-grade-list/", name: "Real Grade list", text: full, full }, []);
+  const b = posted[n0]; ok(r.id && b && b.facts.some(f => f.must_appear.some(m => /RX-78-2 Gundam Ver\. 2\.0/.test(m))), "numbers inside the kit name (RX-78-2, Ver. 2.0) are covered by the name written on Hobby Isle — the post is not refused", JSON.stringify(r) + JSON.stringify(b?.facts)); }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

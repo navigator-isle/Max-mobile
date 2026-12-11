@@ -142,6 +142,8 @@ const LESSONS = [
     title: "Emails: the Secretary is the only sender", cause: "SeaLex was set to email Mark by itself, next to the Secretary's own outbox (Mark, 10 Dec 2026: “one system only — the Secretary always manages the email”).", fix: "Every department hands its email to the Secretary (secretarySend / gmailSend): one pause switch, one outbox for anything unusual, one Sent list in Secretary › Email showing which department each email was for.", you: "See Secretary › Email for what was sent.", prevent: "New email features must call secretarySend, never Gmail directly."},
   {id: "apps-play-403", kind: "setup", match: /play.*403|caller does not have permission|quick draft.*(error|permission)/i,
     title: "Quick Draft: Google Play said 403 (no permission)", cause: "Max's Google Play service account had access to Passage Planner only, so Play refused to show Quick Draft (10 Dec 2026).", fix: "Mark added Quick Draft to the service account in Play Console (Users and permissions → App permissions → View app information + Reply to reviews). Max now shows these steps under What to do whenever Play answers 403.", you: "Nothing more — it clears at the next night's check.", prevent: "When a new app is added to Max, give the service account access to it in Play Console the same day."},
+  {id: "gundam-name-numbers", kind: "code", match: /number \d+.*no must_appear|must_appear/i,
+    title: "Gundam Isle post refused: \"the number 78 is shown but is in no must_appear\"", cause: "Max's number check treated the numbers inside a kit's own name (RX-78-2, Ver. 2.0) like dates or prices, and the AI had not copied the name into its facts, so all 3 tries were refused (11 Dec 2026).", fix: "When a kit's name or model is written on the Hobby Isle page, Max adds it as a checked fact himself, so its numbers are covered; other numbers (dates, prices, scales) are still checked one by one.", you: "", prevent: "Numbers that are part of a name are checked by finding the whole name on the source page."},
   {id: "sea-posts-slow", kind: "code", match: /no sure source|post.*(slow|not creat|creating)/i,
     title: "All About Sea posts slow to create (\"no sure source\")", cause: "The AI had to name the IMO/ILO source pages from memory and often gave up ('no sure source'); it also picked news notes (IMO Council, tanker strikes) that are not 'Did you know?' material; and after 11 Dec drafting ran only at 3 am, so a post day could pass empty (11 Dec 2026).", fix: "Max now opens the source pages himself (the convention's IMO/ILO page from the note's links or his list, plus its Wikipedia page), gives their text to the AI and checks every fact on both pages before sending; only convention and code notes are used; when a post day is within 2 days and has no post, Max drafts at once, any hour.", you: "", prevent: "Give the AI the real source text instead of asking it to remember addresses; a schedule saving AI must never let a deadline pass."},
   {id: "dropdown-pct-colour", kind: "code", match: /colou?r.*(gain|loss|red|green)|no colou?r/i,
@@ -326,7 +328,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-11g";
+const WORKER_VERSION = "max-worker-2026-12-11h";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -4985,6 +4987,13 @@ async function gundamMakeOne(env, template, src, avoid) {
       if (!ok.length) errs.push(`fact ${i + 1} ("${cleanText(String(f.text || ""), 50)}"): ${must.map(m => '"' + m + '"').join(", ")} not found on Hobby Isle or a reliable site — copy the words exactly or remove the fact`);
       f.sources = ok; }
     post.caption = String(post.caption || "").trim(); if (!post.caption.includes(src.url)) { const g = (src.name.match(/\b(PG|MG|RG|HG|SD|EG|Perfect Grade|Master Grade|Real Grade|High Grade|Entry Grade|Ver\.?\s?Ka)\b/i) || [])[1]; post.caption += "\n\nSee all " + (g ? g + " " : "") + "Gunpla >> " + src.url; }
+    // 11 Dec 2026 (Mark: "the number 78 is shown but is in no must_appear"): numbers inside a kit's own name or model (RX-78-2, Ver. 2.0)
+    // are covered by the name itself when that name is written on the Hobby Isle page — Max adds that fact himself instead of refusing.
+    { const covd = () => post.facts.flatMap(f => (f.must_appear || []).map(String)), shown = [post.title, post.data?.series, ...(post.data?.specs || []).map(x => x && x.value), ...(post.data?.highlights || [])].filter(x => typeof x === "string" && /\d/.test(x));
+      const auto = []; for (const t of shown) { const nums = String(t).match(/\d+(?:[.,]\d+)*%?/g) || [], c0 = covd(); if (nums.every(n => c0.some(m => m.includes(n)))) continue;
+        const cand = [t, t.replace(/^(PG|MG|RG|HG|SD|EG|RE\/100|MGSD|FM)\s+/i, ""), ...(t.match(/[A-Z]{1,4}-\d[\w-]*(?:\s+Ver\.?\s*[\d.]+)?/g) || [])].map(x => x.trim()).filter(x => x.length > 2);
+        const hit = cand.find(x => full.includes(gNorm(x))); if (hit) auto.push(hit); }
+      if (auto.length) post.facts.push({text: "Kit name and model as written on Hobby Isle", must_appear: [...new Set(auto)], sources: [src.url]}); }
     const cov = post.facts.flatMap(f => (f.must_appear || []).map(String));
     for (const n of gundamNumbers(post)) if (!cov.some(m => m.includes(n))) errs.push(`the number ${n} is shown but is in no must_appear`);
     if (avoid.some(t => t.toLowerCase() === String(post.title || "").toLowerCase())) errs.push("this title was already used — pick another subject");
