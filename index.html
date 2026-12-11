@@ -6613,7 +6613,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   body.append(box)}
  // 10 Dec 2026 (Mark): an entry that has its own Overview table (Moderate, Risk, Investment trade) shows that same table in its dropdown
  // 11 Dec 2026 (Mark): System — dropdown = the key thing + the job; page = the full breakdown
- const SYS_ST={working:['Working now','up'],ready:['Functioning','up'],standby:['Standby','muted'],resting:['Resting','warn'],failing:['Failing','down']};
+ const SYS_ST={working:['Working now','up'],standby:['Standby','muted'],resting:['Resting','warn'],failing:['Failing','down']};
  function sysWhen(t){return t?new Date(t).toLocaleDateString([], {day:'numeric',month:'short',year:'numeric'}):'—'}
  function sysAgo(t){if(!t)return 'never';const m=Math.round((Date.now()-t)/6e4);return m<60?Math.max(1,m)+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'}
  function sysErrRows(E,full){return E.length?'<div class="sys-list">'+E.map(e=>'<div class="sys-err '+e.level+'"><span class="sys-tag">'+(e.level==='error'?'Error':'Warning')+'</span><div><b>'+dcE(e.text)+'</b>'+(full?'<small>'+(e.never?'Never ran':e.days?'For '+e.days+' day'+(e.days===1?'':'s'):'Today')+(e.fix?' · '+dcE(e.fix):'')+'</small>':'')+'</div></div>').join('')+'</div>':'<p class="dept-note"><span class="ok">✓ No errors</span></p>'}
