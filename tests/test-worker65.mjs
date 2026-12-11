@@ -25,6 +25,6 @@ await set("sec_cal_pending", [{ key: day(2) + "|email: tell claude when max make
 const left = await T.secCalPrune(env);
 ok(left.length === D.length && left.every(x => D.some(d => k(d) === x.key)), "waiting-for-OK list keeps only events still open and not past", JSON.stringify(left.map(x => x.text)));
 await set("sec_cal_pending", [{ key: "x|old", date: day(-1), text: "old" }]);
-const ps = []; await W.scheduled({ cron: "45 * * * *", scheduledTime: Date.now() }, env, { waitUntil: x => ps.push(x) }); await Promise.allSettled(ps);
+const ps = []; await W.scheduled({ cron: "*/10 * * * *", scheduledTime: Date.parse(new Date().toISOString().slice(0, 13) + ":30:00Z") }, env, { waitUntil: x => ps.push(x) }); await Promise.allSettled(ps);
 ok(JSON.parse(await T.srvSetting(env, "sec_cal_pending")).length === 0, "the hourly run cleans the list (even with Google Calendar not linked)");
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

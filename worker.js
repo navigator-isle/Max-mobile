@@ -142,6 +142,8 @@ const LESSONS = [
     title: "Emails: the Secretary is the only sender", cause: "SeaLex was set to email Mark by itself, next to the Secretary's own outbox (Mark, 10 Dec 2026: “one system only — the Secretary always manages the email”).", fix: "Every department hands its email to the Secretary (secretarySend / gmailSend): one pause switch, one outbox for anything unusual, one Sent list in Secretary › Email showing which department each email was for.", you: "See Secretary › Email for what was sent.", prevent: "New email features must call secretarySend, never Gmail directly."},
   {id: "apps-play-403", kind: "setup", match: /play.*403|caller does not have permission|quick draft.*(error|permission)/i,
     title: "Quick Draft: Google Play said 403 (no permission)", cause: "Max's Google Play service account had access to Passage Planner only, so Play refused to show Quick Draft (10 Dec 2026).", fix: "Mark added Quick Draft to the service account in Play Console (Users and permissions → App permissions → View app information + Reply to reviews). Max now shows these steps under What to do whenever Play answers 403.", you: "Nothing more — it clears at the next night's check.", prevent: "When a new app is added to Max, give the service account access to it in Play Console the same day."},
+  {id: "dropdown-pct-colour", kind: "code", match: /colou?r.*(gain|loss|red|green)|no colou?r/i,
+    title: "Finance dropdown: −2.2% and −0.6% showed white", cause: "The rule that makes dropdown values white (last item in the row) also matched the small red/green part inside the value, and it was stronger (11 Dec 2026).", fix: "Gains and losses inside dropdown values now always use green and red.", you: "", prevent: "When colouring part of a text, check that no broader style on the same row overrides it."},
   {id: "calendar-stale-waiting", kind: "code", match: /waiting for your ok|calendar.*(already done|old|stale)/i,
     title: "Calendar: finished and past events still waited for Mark's OK", cause: "The Date collector kept every date a department ever sent: a ticked or removed to-do, an app already in production, or a date already past stayed in 'Waiting for your OK'; it only refreshed once a day, and the list showed as long cut-off buttons (11 Dec 2026).", fix: "Every hour (no AI) Max collects the dates again, drops ticked or removed to-dos, closed-test dates of apps no longer in closed test, and past dates, and clears them from the waiting list. The Calendar window lists each event with its date, full text, where it came from and small ✓ Add / ✕ Skip buttons.", you: "", prevent: "A list that waits for approval must be re-checked against its source; when the source's job is done, the request goes away by itself."},
   {id: "hobby-not-rebuilt", kind: "code", match: /hobby ?isle.*(health|rebuil|error)|health page.*error/i,
@@ -322,7 +324,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-11d";
+const WORKER_VERSION = "max-worker-2026-12-11e";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3940,14 +3942,16 @@ async function deptCtx(env) {
   await tryi("web_rebuild", async () => await setting(env, "web_rebuild", {}));
   await tryi("adv", async () => await setting(env, "adv_state", {}));
   for (const k of ["chief_register", "ai_budget", "backup_state"]) await tryi(k, async () => await setting(env, k, {}));
-  await tryi("scalp", async () => scalpView(await setting(env, "max_scalp", null)));
+  await tryi("ratew", async () => await setting(env, "max_rate_watch", null));
+  await tryi("live", async () => { const L = await setting(env, "max_live_px", null); return L && Date.now() - (L.at || 0) < 6 * 3600e3 ? L : null; });   // 11 Dec 2026: hourly prices (older than 6 h → not used)
+  await tryi("scalp", async () => scalpView(scalpLive(await setting(env, "max_scalp", null), ctx.live)));
   await tryi("sx_updates", async () => await setting(env, "sx_updates", []));
   await tryi("sec_cal_pending", async () => await setting(env, "sec_cal_pending", []));
   await tryi("sec_email_on", async () => (await srvSetting(env, "sec_email_on")) === "1");
   await tryi("sec_senders", async () => await setting(env, "sec_senders", {}));
   await tryi("sec_last", async () => Number(await srvSetting(env, "sec_last_run")) || 0);
   await tryi("paper", async () => await paperLoad(env));
-  await tryi("ptot", async () => ctx.paper ? paperTotals(ctx.paper) : null);
+  await tryi("ptot", async () => ctx.paper ? paperTotals(ctx.paper, ctx.live || {}) : null);
   await tryi("invest", async () => await investView(env));
   await tryi("meter", async () => (await aiMeter(env)).list || []);
   await tryi("dates", async () => await setting(env, "dept_dates", []));
@@ -4020,7 +4024,7 @@ const DEPT_BUILD = {
     const parts = [moderate, risk, vinvest], fundStart = PAPER_START + RISK_START + Object.keys(VBOOK).length * 100000;
     const fundNow = (ctx.ptot?.total ?? PAPER_START) + (ctx.scalp?.total ?? RISK_START) + (V?.total ?? Object.keys(VBOOK).length * 100000);
     const fund = deptSub("fund", "Virtual Fund", parts.flatMap(x => x.checks.map(c => ({...c, name: x.name + ": " + c.name}))),
-      ["Fund Manager runs all three parts; the Analyst improves them; the Researcher reports trades and changes through the Secretary",
+      [ctx.live ? `Prices: checked ${new Date(ctx.live.at + 8 * 3600e3).toISOString().slice(11, 16)} — every hour, each from 3 or more sources` : "Prices: the hourly check starts within the hour",
        `Whole fund: ₱${Math.round(fundNow).toLocaleString("en-US")} of ₱${fundStart.toLocaleString("en-US")} virtual`,
        `Moderate trade: ₱${Math.round(ctx.ptot?.total ?? PAPER_START).toLocaleString("en-US")} of ₱${PAPER_START.toLocaleString("en-US")} (6 desks)`,
        `Risk trade: ₱${Math.round(ctx.scalp?.total ?? RISK_START).toLocaleString("en-US")} of ₱${RISK_START.toLocaleString("en-US")} (10 books)`,
@@ -4029,7 +4033,7 @@ const DEPT_BUILD = {
     return [
       fund,
       deptSub("investments", "Investments (rates)", [dc("Researcher checked rates in the last 2 days", !g?.checked || (now - Date.parse(g.checked)) < 3 * 864e5, g?.checked ? "last " + g.checked : "not yet", {soft: true})],
-        ["Every rate goes to Library › Research (Investments folders) and the Checker watches big jumps", ...rates.slice(0, 40)], "dash:guide"),
+        [ctx.ratew?.at ? `Rates: checked ${new Date(ctx.ratew.at + 8 * 3600e3).toISOString().slice(11, 16)} — ${ctx.ratew.ok} of ${ctx.ratew.checked} confirmed on their pages (every hour)` + (Object.keys(ctx.ratew.suspects || {}).length ? "; may have changed: " + Object.values(ctx.ratew.suspects).flat().slice(0, 3).join(", ") : "") : "Rates: the hourly check starts within the hour", ...rates.slice(0, 40)], "dash:guide"),
       Object.assign(deptSub("income", "Income and Expenses", [dc("Invoices readable", !!ctx.fin_invoices, ctx.fin_invoices ? (ctx.fin_invoices.length + " filed") : "no")],
         [(ctx.fin_invoices || []).length ? (ctx.fin_invoices || []).length + " invoices filed by the Secretary" : "Invoices from your email will appear here", ...(ctx.fin_invoices || []).slice(0, 6).map(v => (v.due ? "due " + v.due + " · " : "") + v.from + ": " + v.subject + (v.amount ? " · ₱" + v.amount.toLocaleString("en-US") : "")), "Income from apps and affiliates: after they earn"], ""), {detail: {kind: "income", invoices: (ctx.fin_invoices || []).slice(0, 100)}})];
   },
@@ -6116,10 +6120,80 @@ async function pseScanStep(env, S, ctx, today) {
   return `scan: ${sc.phase}${sc.phase === "prices" ? " " + sc.i + "/" + sc.cands.length : ""}, ${ctx.n} requests`;
 }
 // ---- totals, emails ----
-function paperTotals(S, live = {}) {
+
+// ---------- 11 Dec 2026 (Mark): hourly price check, no AI ----------
+// Every hour Max prices everything the Virtual Fund holds (Moderate and Risk trade), each kind from 3 or more sources in a row —
+// if one fails the next answers. The prices are kept apart ("max_live_px") so the trading jobs are never overwritten; the
+// windows and the department values use them. Investment trade counts interest only when it is credited, so it has no price.
+const tvScan = async (market, tickers, cols) => { const r = await fetch("https://scanner.tradingview.com/" + market + "/scan", {method: "POST", headers: {"Content-Type": "application/json", "User-Agent": UA}, body: JSON.stringify({symbols: {tickers}, columns: cols}), signal: AbortSignal.timeout(15000)});
+  if (!r.ok) throw new Error("TradingView answered " + r.status); return (await r.json())?.data || []; };
+function liveWanted(P, R) {
+  const W = {crypto: new Set(), pse: new Set(), us: new Set(), fx: new Set()}, B = P?.books || {};
+  for (const x of B.crypto_swing?.positions || []) W.crypto.add(x.sym);
+  if ((B.btc_trend?.qty || 0) > 0) W.crypto.add("BTC"); if ((B.gold_trend?.qty || 0) > 0) W.crypto.add("PAXG");
+  for (const x of B.pse_dividend?.positions || []) W.pse.add(x.sym);
+  for (const s of Object.keys(B.us_etf?.w || {})) if (s !== "CASH") W.us.add(s);
+  for (const s of Object.keys(B.fx_carry?.w || {})) if (s !== "CASH") W.fx.add(s);
+  if (R) { for (const C of Object.values(R.coins || {})) if (C.pos) W.crypto.add(C.coin); if (R.hodl) W.crypto.add("BTC"); for (const c of Object.keys(R.rot?.hold || {})) W.crypto.add(c);
+    if ((R.gtr?.qty || 0) > 0) W.crypto.add("PAXG"); for (const b of [R.pm, R.pb]) for (const c of Object.keys(b?.hold || {})) W.pse.add(c);
+    for (const b of [R.ur, R.uo, R.ub, R.ud]) for (const c of Object.keys(b?.hold || {})) W.us.add(c); }
+  return Object.fromEntries(Object.entries(W).map(([k, v]) => [k, [...v].filter(Boolean).slice(0, 40)]));
+}
+async function livePrices(W) {
+  const L = {at: Date.now(), crypto: {}, pse: {}, us: {}, fx: {}, src: {}, fails: []}, used = k => n => { L.src[k] = L.src[k] ? (L.src[k].includes(n) ? L.src[k] : L.src[k] + " + " + n) : n; };
+  // Crypto: Binance (all at once) → OKX → Coinbase → Kraken → KuCoin → Gate.io, coin by coin
+  if (W.crypto.length) { const u = used("crypto");
+    try { const d = await jget("https://data-api.binance.vision/api/v3/ticker/price?symbols=" + encodeURIComponent(JSON.stringify(W.crypto.map(c => c + "USDT")))); for (const x of Array.isArray(d) ? d : []) if (+x.price > 0) L.crypto[x.symbol.replace(/USDT$/, "")] = +x.price; if (Object.keys(L.crypto).length) u("Binance"); } catch (e) { L.fails.push("Binance: " + cleanText(String(e.message), 50)); }
+    for (const c of W.crypto.filter(c => !L.crypto[c])) { try { const r = await firstOk(c + " price", [["OKX", async () => +(await jget("https://www.okx.com/api/v5/market/ticker?instId=" + c + "-USDT"))?.data?.[0]?.last || null], ["Coinbase", async () => +(await jget("https://api.exchange.coinbase.com/products/" + c + "-USD/ticker")).price || null],
+        ["Kraken", async () => { const d = await jget("https://api.kraken.com/0/public/Ticker?pair=" + (KRAKEN_SYM[c] || c) + "USD"); const k = d.result && Object.keys(d.result)[0]; return k ? +d.result[k].c[0] : null; }], ["KuCoin", async () => +(await jget("https://api.kucoin.com/api/v1/market/orderbook/level1?symbol=" + c + "-USDT"))?.data?.price || null],
+        ["Gate.io", async () => +(await jget("https://api.gateio.ws/api/v4/spot/tickers?currency_pair=" + c + "_USDT"))?.[0]?.last || null]]); L.crypto[c] = r.value; u(r.source); } catch (e) { L.fails.push(c + ": " + cleanText(String(e.message), 80)); } } }
+  // PSE: TradingView (all at once) → PSE Edge → Phisix, stock by stock
+  if (W.pse.length) { const u = used("pse");
+    try { for (const x of await tvScan("philippines", W.pse.map(s => "PSE:" + s), ["close"])) { const sy = String(x.s).split(":")[1]; if (+x.d?.[0] > 0) L.pse[sy] = +x.d[0]; } if (Object.keys(L.pse).length) u("TradingView"); } catch (e) { L.fails.push("TradingView PSE: " + cleanText(String(e.message), 50)); }
+    for (const sy of W.pse.filter(x => !L.pse[x])) { try { const r = await firstOk(sy + " price", [["PSE Edge", async () => (await pseQuote(sy)).price || null], ["Phisix", async () => { const d = await jget("https://phisix-api3.appspot.com/stocks/" + encodeURIComponent(sy) + ".json"); return +d?.stocks?.[0]?.price?.amount || null; }]]); L.pse[sy] = r.value; u(r.source); } catch (e) { L.fails.push(sy + ": " + cleanText(String(e.message), 80)); } } }
+  // US: TradingView (all at once) → Yahoo Finance (all at once) → Stooq, stock by stock
+  if (W.us.length) { const u = used("us");
+    try { for (const x of await tvScan("america", W.us.flatMap(s => ["NASDAQ:" + s, "NYSE:" + s, "AMEX:" + s]), ["close"])) { const sy = String(x.s).split(":")[1]; if (+x.d?.[0] > 0 && !L.us[sy]) L.us[sy] = +x.d[0]; } if (Object.keys(L.us).length) u("TradingView"); } catch (e) { L.fails.push("TradingView US: " + cleanText(String(e.message), 50)); }
+    const miss = W.us.filter(x => !L.us[x]);
+    if (miss.length) { try { const d = await jget("https://query1.finance.yahoo.com/v7/finance/spark?" + new URLSearchParams({symbols: miss.join(","), range: "1d", interval: "1h"})); let n = 0;
+      for (const x of d?.spark?.result || []) { const cl = x.response?.[0]?.indicators?.quote?.[0]?.close || []; for (let i = cl.length - 1; i >= 0; i--) if (cl[i] > 0) { L.us[x.symbol] = +cl[i]; n++; break; } } if (n) u("Yahoo Finance"); } catch (e) { L.fails.push("Yahoo: " + cleanText(String(e.message), 50)); } }
+    for (const sy of W.us.filter(x => !L.us[x])) { try { const r = await fetch("https://stooq.com/q/l/?s=" + sy.toLowerCase() + ".us&f=sd2t2ohlcv&h&e=csv", {headers: {"User-Agent": UA}, signal: AbortSignal.timeout(12000)}); const row = (await r.text()).trim().split("\n")[1]?.split(","), c = +row?.[6];
+        if (c > 0) { L.us[sy] = c; u("Stooq"); } else L.fails.push(sy + ": no source answered"); } catch (e) { L.fails.push(sy + ": " + cleanText(String(e.message), 60)); } } }
+  // Currencies: ECB → ExchangeRate-API → currency-api → FloatRates → mirror (fxRates)
+  if (W.fx.length) { try { const r = await fxRates("USD"); for (const c of W.fx) if (r.rates[c] > 0) L.fx[c] = +r.rates[c]; used("fx")(r.source); } catch (e) { L.fails.push("currencies: " + cleanText(String(e.message), 80)); } }
+  return L;
+}
+async function liveMark(env, now = Date.now()) {
+  if (!env.MAX_MEMORY) return "no database";
+  let P = null; try { P = await paperLoad(env); } catch {}
+  const R = await setting(env, "max_scalp", null), W = liveWanted(P, R), n = Object.values(W).reduce((a, v) => a + v.length, 0);
+  if (!n) return "nothing held";
+  const L = await livePrices(W), got = ["crypto", "pse", "us", "fx"].reduce((a, k) => a + Object.keys(L[k]).length, 0), old = await setting(env, "max_live_px", null);
+  for (const k of ["crypto", "pse", "us", "fx"]) for (const [sy, v] of Object.entries(old?.[k] || {})) if (!L[k][sy] && W[k].includes(sy) && now - (old.at || 0) < 6 * 3600e3) L[k][sy] = v;   // a price that failed this hour keeps the last one (up to 6 h)
+  L.at = now; L.wanted = n; L.got = got; await srvSetting(env, "max_live_px", JSON.stringify(L));
+  return `${got} of ${n} prices (${Object.entries(L.src).map(([k, v]) => k + ": " + v).join("; ")})` + (L.fails.length ? " — " + L.fails.length + " failed" : "");
+}
+// Book value marked to the hourly prices: a book holding shares of its money (w) moves with each price since the last trading step (px)
+function rbMarked(k, B, L) {
+  if (!L || !B || !B.w || !B.px || k === "copy_steady") return B?.value;
+  const now = k === "fx_carry" ? L.fx || {} : L.us || {}; let f = 1;
+  for (const [s, w] of Object.entries(B.w)) { if (s === "CASH" || !B.px[s] || !now[s]) continue; f += w * ((k === "fx_carry" ? B.px[s] / now[s] : now[s] / B.px[s]) - 1); }
+  return B.value * f;
+}
+function scalpLive(S, L) {
+  if (!S || !L || !(L.at > (S.lastRun || 0))) return S;
+  const C = JSON.parse(JSON.stringify(S)), c = L.crypto || {}, ps = L.pse || {}, us = L.us || {};
+  for (const x of Object.values(C.coins || {})) if (x.pos && c[x.coin]) x.lastPx = c[x.coin];
+  if (C.hodl && c.BTC) C.hodl.lastPx = c.BTC; for (const [k, h] of Object.entries(C.rot?.hold || {})) if (c[k]) h.lastPx = c[k];
+  if (C.gtr && C.gtr.qty > 0 && c.PAXG) C.gtr.lastPx = c.PAXG;
+  for (const b of [C.pm, C.pb]) for (const [k, h] of Object.entries(b?.hold || {})) if (ps[k]) h.lastPx = ps[k];
+  for (const b of [C.ur, C.uo, C.ub, C.ud]) for (const [k, h] of Object.entries(b?.hold || {})) if (us[k]) h.lastPx = us[k];
+  C.liveAt = L.at; return C;
+}
+function paperTotals(S, live = S?._live || {}) {
   const parts = Object.entries(PBOOK).map(([k, cfg]) => {
     const B = S.books[k]; let v;
-    if (RB.has(k)) v = B.value;
+    if (RB.has(k)) v = rbMarked(k, B, live) ?? B.value;   // 11 Dec 2026: marked to the hourly prices
     else if (k === "pse_dividend") v = B.cash + B.positions.reduce((t, x) => t + x.shares * ((live.pse || {})[x.sym] || (B.lastPx || {})[x.sym] || x.ep), 0);
     else if (k === "crypto_swing") v = B.cash + B.positions.reduce((t, x) => t + x.qty * ((live.crypto || {})[x.sym] || x.ep), 0);
     else v = B.cash + (B.qty || 0) * ((live.crypto || {})[k === "btc_trend" ? "BTC" : "PAXG"] || (B.positions[0] || {}).ep || 0);
@@ -6270,9 +6344,11 @@ async function paperView(env) {
       for (const x of Array.isArray(d) ? d : []) live.crypto[x.symbol.replace(/USDT$/, "")] = +x.price; } catch (e) { errors.push("Binance: " + e.message); }
       for (const s of cs.filter(s => !(live.crypto[s] > 0)).slice(0, 10)) { try { live.crypto[s] = await cryptoSpotUsd(s); } catch (e) { errors.push(s + ": " + e.message); } } }
     for (const p of S.books.pse_dividend.positions.slice(0, 20)) { try { live.pse[p.sym] = (await pseQuote(p.sym)).price; } catch (e) { try { live.pse[p.sym] = (await pseQuoteBackup(p.sym)).price; } catch (e2) { errors.push(p.sym + ": " + e.message); } } }
+    const Ls = await setting(env, "max_live_px", null).catch(() => null), Lf = Ls && Date.now() - (Ls.at || 0) < 6 * 3600e3 ? Ls : null;   // 11 Dec 2026: hourly prices
+    if (Lf) { for (const k of ["crypto", "pse"]) for (const [sy, v] of Object.entries(Lf[k] || {})) if (!(live[k][sy] > 0)) live[k][sy] = v; live.us = Lf.us || {}; live.fx = Lf.fx || {}; }
     const T = paperTotals(S, live), fx = S.usdphp;
-    const rbPos = (k, B) => Object.entries(B.w || {}).filter(([s]) => s !== "CASH").map(([s, w]) => { const px = (B.px || {})[s], ep = (B.ep || {})[s], inv = k === "fx_carry";
-      const last = inv && px ? 1 / px : px, entry = inv && ep ? 1 / ep : ep, valUsd = Math.abs(w) * B.value;
+    const rbPos = (k, B) => Object.entries(B.w || {}).filter(([s]) => s !== "CASH").map(([s, w]) => { const px = (k === "fx_carry" ? live.fx?.[s] : k === "us_etf" ? live.us?.[s] : 0) || (B.px || {})[s], ep = (B.ep || {})[s], inv = k === "fx_carry";
+      const last = inv && px ? 1 / px : px, entry = inv && ep ? 1 / ep : ep, valUsd = Math.abs(w) * (rbMarked(k, B, live) ?? B.value);
       return {sym: k === "copy_steady" ? s.slice(0, 6) + "…" + s.slice(-4) : s, addr: k === "copy_steady" ? s : undefined, kind: k === "copy_steady" ? "copy" : k === "fx_carry" ? "fx" : "etf", side: w < 0 ? "short" : "long", weightPct: +(w * 100).toFixed(1),
         qty: last ? +(valUsd / last).toPrecision(6) : null, ep: entry ? +(+entry).toPrecision(7) : null, last: last ? +(+last).toPrecision(7) : null,
         chgPct: last && entry ? +(((last / entry - 1) * (w < 0 ? -1 : 1)) * 100).toFixed(2) : k === "copy_steady" && B.tr?.[s]?.start ? +((valUsd / B.tr[s].start - 1) * 100).toFixed(2) : null,
@@ -6682,6 +6758,45 @@ function investTotals(V) {
 async function investView(env) { const V = await setting(env, "max_invest_paper", null); if (!V) return null;
   const ran = V.ranAt || Math.max(0, ...Object.values(V.books || {}).map(b => dayMs(b.last)));
   return {...investTotals(V), opened: V.opened, checked: V.checked, ran, journal: V.journal.slice(-30).reverse()}; }
+
+// ---------- 11 Dec 2026 (Mark): hourly rate check, no AI ----------
+// Every hour Max opens the pages behind each listed rate — the product's own page first, then up to 2 other pages that list it
+// (other items' pages and the sources of the same list) — and looks for the rate. Found on any page → still right. Pages open but the
+// rate is on none of them → it may have changed: Max re-checks that one list with his research AI (at most once a day per list).
+// New products are found by the daily research run. PSE dividend yields are re-read from the PSE scanner every hour.
+const rateNums = it => { const n = Number(it.rateNum); if (!Number.isFinite(n) || n <= 0) return null; const a = String(+n.toFixed(3)).split("."), w = a[0], f = (a[1] || "").replace(/0+$/, "");
+  return new RegExp("(^|[^\\d.])" + w + (f ? "\\.0*" + f.split("").join("") + "0*" : "(\\.0+)?") + "\\s?%"); };
+const rateKey = it => String(it.name || "").replace(/[“”"()]/g, " ").split(/\s+/).filter(w => w.length > 2 && !/^(the|and|for|with|bank|savings|deposit|time|account|regular|online)$/i.test(w))[0] || "";
+async function rateWatch(env, now = Date.now()) {
+  if (!env.MAX_MEMORY) return "no database";
+  const g = await investGuide(env), W = (await setting(env, "max_rate_watch", null)) || {}, day = pD(now), pages = new Map(), out = [], suspects = {};
+  const page = async u => { if (!/^https:\/\//.test(u || "")) return null; if (pages.has(u)) return pages.get(u); if (pages.size >= 18) return null;   // at most 18 pages an hour
+    let t = null; try { const r = await fetch(u, {headers: {"User-Agent": "Mozilla/5.0 (compatible; MaxBot/1.0)", Accept: "text/html"}, signal: AbortSignal.timeout(12000)}); if (r.ok) t = socialPlain(String(await r.text()).replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")).replace(/\s+/g, " "); } catch {}
+    pages.set(u, t); return t; };
+  let checked = 0, ok = 0, unread = 0;
+  for (const c of g.cats.filter(c => !["dividends"].includes(c.key))) {
+    const urls = [...new Set([...c.items.map(i => i.url), ...(c.sources || []).map(x => x.url)].filter(u => /^https:\/\//.test(u || "")))];
+    for (const it of c.items) { const re = rateNums(it), key = rateKey(it).toLowerCase(); if (!re || !key) continue; checked++;
+      const tryUrls = [it.url, ...urls.filter(u => u !== it.url && hostOf2(u) !== hostOf2(it.url)), ...urls.filter(u => u !== it.url && hostOf2(u) === hostOf2(it.url))].filter(Boolean).slice(0, 3);
+      let opened = 0, found = "";
+      for (const u of tryUrls) { const t = await page(u); if (t == null) continue; opened++; const low = t.toLowerCase(); let i = low.indexOf(key), hit = false;
+        while (i >= 0 && !hit) { if (re.test(t.slice(Math.max(0, i - 300), i + 400))) hit = true; i = low.indexOf(key, i + key.length); }
+        if (hit) { found = u; break; } }
+      if (found) { ok++; } else if (!opened) unread++; else (suspects[c.key] = suspects[c.key] || []).push(it.name); } }
+  // PSE dividend yields: straight from the PSE scanner, saved only when a yield moved
+  try { const r = await refreshGuide(env, {only: ["dividends"], noEmail: true, hourly: true}); if (r.updated.length) out.push("dividend yields updated"); } catch (e) { out.push("dividends: " + cleanText(String(e.message || e), 60)); }
+  W.at = now; W.checked = checked; W.ok = ok; W.unread = unread; W.suspects = suspects; W.pages = pages.size; await srvSetting(env, "max_rate_watch", JSON.stringify(W));
+  return `${ok} of ${checked} rates confirmed on ${pages.size} pages` + (unread ? `, ${unread} pages could not be opened` : "") + (Object.keys(suspects).length ? `, may have changed: ${Object.values(suspects).flat().slice(0, 4).join(", ")}` : "") + (out.length ? "; " + out.join("; ") : "");
+}
+// a list whose rate was not found on any page → one research run for that list (once a day each), in its own 10-minute run
+async function rateFix(env, now = Date.now()) {
+  const W = await setting(env, "max_rate_watch", null); if (!W || !W.suspects) return "nothing to re-check";
+  const day = pD(now); W.ai = W.ai || {}; const k = Object.keys(W.suspects).find(x => W.ai[x] !== day); if (!k) return "nothing to re-check";
+  W.ai[k] = day; await srvSetting(env, "max_rate_watch", JSON.stringify(W));
+  const r = await refreshGuide(env, {only: [k]});
+  return k + ": " + (r.updated.length ? "re-checked, list updated" : "re-checked, no change saved") + " (" + W.suspects[k].slice(0, 3).join(", ") + ")";
+}
+const hostOf2 = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 async function refreshGuide(env, opts = {}) {
   const cur = await investGuide(env), out = {...cur, cats: [...cur.cats]}, done = [], errors = [];
   for (const c of out.cats) {
@@ -6690,9 +6805,11 @@ async function refreshGuide(env, opts = {}) {
       try { const P = psePick(await pseTvScan({n: 0, max: 5}), []), items = P.ranked.slice(0, 10).map(x => ({name: `${x.sym} (${cleanText(x.name || x.sym, 60)})`, rate: (x.y * 100).toFixed(1) + "% yield", rateNum: +(x.y * 100).toFixed(2), tax: "10%",
           withdraw: "sell any trading day (cash in 2 days)", safety: "not protected — the price can fall", conditions: `${x.years} years of dividends in a row` + (x.perfY != null ? `; price ${x.perfY >= 0 ? "+" : ""}${(x.perfY * 100).toFixed(0)}% in 12 months` : ""), ends: "", url: `https://www.tradingview.com/symbols/PSE-${x.sym}/`}));
         if (items.length >= 3) { for (const it of items) { const old = c.items.find(o => o.name.split(" ")[0] === it.name.split(" ")[0]); it.change = !old ? "new" : old.rateNum !== it.rateNum ? (it.rateNum > old.rateNum ? "up from " : "down from ") + old.rate : ""; }
+          if (opts.hourly && items.every(it => !it.change) && items.length === c.items.length) continue;   // 11 Dec 2026: hourly check — nothing changed, nothing saved
           out.cats[out.cats.indexOf(c)] = {...c, items, checked: new Date().toISOString().slice(0, 10), sources: [{title: "TradingView PSE scanner (dividend yield, years paid, 12-month price)", url: "https://www.tradingview.com/screener/"}]}; done.push(c.key); continue; }
       } catch (e) { errors.push("dividends: " + cleanText(String(e.message || e), 80)); }
     }
+    if (opts.hourly) continue;   // 11 Dec 2026: the hourly check never asks the AI
     const prev = c.items.map(i => `${i.name}: ${i.rate}`).join("; ");
     const r = await agentAsk(env, "investments", `${GUIDE_ASK[c.key]}.\nToday is ${new Date().toISOString().slice(0, 10)}. Search the web for CURRENT figures from official or reputable Philippine sources (bank and government websites, BSP, PDIC, Bureau of the Treasury, PSE, reputable news). Only legitimate, BSP/SEC/government-registered products; skip anything flagged by the SEC. Last check said: ${prev.slice(0, 1500)}.\nReply ONLY with JSON: {"items": [{"name": "product (institution)", "rate": "rate as stated, short", "rateNum": number (gross % per year, or last-12-month % for funds), "tax": "20%"|"free"|"10%"|"fund", "withdraw": "when the money can be taken out", "safety": "PDIC / government / not protected …", "conditions": "real catches in under 20 words", "ends": "YYYY-MM-DD or empty", "url": "the page the figure came from"}]} with up to 10 items, best first.`, {search: true, temp: 0.1});
     const items = (Array.isArray(r.data?.items) ? r.data.items : []).map(x => ({name: cleanText(String(x.name || ""), 90), rate: cleanText(String(x.rate || ""), 70), rateNum: Number(x.rateNum), tax: GUIDE_TAX[x.tax] ? x.tax : "20%",
@@ -6925,19 +7042,24 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {secCalSync, secCalPrune, deptDates, sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {rateFix, rateWatch, rateNums, rateKey, liveMark, livePrices, liveWanted, rbMarked, scalpLive, secCalSync, secCalPrune, deptDates, sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
     if (env.MAX_MEMORY) ctx.waitUntil(ensureSchema(env.MAX_MEMORY).then(() => seedNotes(env)).then(() => seedTradingNotesV2(env)).catch(e => console.log("seed failed:", e.message)));
     if (env.MAX_MEMORY) ctx.waitUntil(srvSetting(env, "max_srv_last_cron", JSON.stringify({cron: event?.cron || "?", at: new Date().toISOString()})).catch(() => {}));
     // The 10-minute trigger only runs reports he asked for "now" (one agent per run, so each stays within Cloudflare's limits).
+    // 11 Dec 2026 (Mark): hourly jobs without AI, each in its own 10-minute run so no run goes over Cloudflare's 50 outside calls
+    if (event && event.cron && event.cron !== "45 * * * *" && env.MAX_MEMORY) { const mi = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
+      if (mi >= 10 && mi < 20) ctx.waitUntil(liveMark(env, event.scheduledTime).then(r => console.log("prices:", r)).catch(e => console.log("prices failed:", e.message)));
+      if (mi >= 20 && mi < 30) ctx.waitUntil(rateWatch(env, event.scheduledTime).then(r => console.log("rates:", r)).catch(e => console.log("rates failed:", e.message)));
+      if (mi >= 40 && mi < 50) ctx.waitUntil(rateFix(env, event.scheduledTime).then(r => console.log("rate re-check:", r)).catch(e => console.log("rate re-check failed:", e.message)));
+      if (mi >= 30 && mi < 40) ctx.waitUntil(secCalSync(env, event.scheduledTime).then(r => console.log("calendar sync:", r)).catch(e => console.log("calendar sync failed:", e.message))); }
     if (event && event.cron && event.cron !== "45 * * * *" && env.MAX_MEMORY) ctx.waitUntil(scalpStep(env, event.scheduledTime).then(r => console.log("scalp:", r)).catch(e => console.log("scalp failed:", e.message)));   // risk-trade desk every 20 minutes
     if (event && event.cron && event.cron !== "45 * * * *") { if (env.MAX_MEMORY) ctx.waitUntil(brainCron(env, event.scheduledTime).then(r => console.log("brain:", r)).catch(e => console.log("brain failed:", e.message))); ctx.waitUntil(agentsCatchup(env, 1, event.scheduledTime).then(r => { if (r) console.log("catch-up:", r); }).catch(e => console.log("catch-up failed:", e.message))); return; }
     ctx.waitUntil(agentsCatchup(env, 4, event && event.scheduledTime).then(r => { if (r) console.log("catch-up:", r); }).catch(e => console.log("catch-up failed:", e.message)));
     ctx.waitUntil(agentsCron(env, event && event.scheduledTime).then(r => { if (r !== "nothing due") console.log("agents:", r); }).catch(e => console.log("agents failed:", e.message)));
     ctx.waitUntil(guardDaily(env, event && event.scheduledTime).then(r => { if (r !== "not now") console.log("guard:", r); }).catch(async e => { console.log("guard failed:", e.message); await logAct(env, {dept: "guard", kind: "guard check", text: "The daily guard check failed", detail: e.message, ok: false, source: "schedule"}); }));
-    if (event && event.cron === "45 * * * *") ctx.waitUntil(secCalSync(env, event.scheduledTime).then(r => console.log("calendar sync:", r)).catch(e => console.log("calendar sync failed:", e.message)));
     ctx.waitUntil(backgroundStep(env, event && event.scheduledTime).then(r => console.log("background:", r)).catch(e => console.log("background failed:", e.message))); },
   async fetch(request, env) {
     const url = new URL(request.url);
