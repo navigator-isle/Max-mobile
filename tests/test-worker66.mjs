@@ -9,7 +9,7 @@ let pass = 0, fail = 0; const ok = (c, l, x = "") => { c ? pass++ : fail++; cons
 const hits = []; let down = new Set();
 const J = o => new Response(JSON.stringify(o), { headers: { "content-type": "application/json" } });
 globalThis.fetch = async (u, o = {}) => { const url = String(u), host = new URL(url).hostname; hits.push(host); if ([...down].some(d => host.includes(d))) return new Response("down", { status: 503 });
-  if (host === "data-api.binance.vision") return J([{ symbol: "BTCUSDT", price: "100000" }]);   // SOL missing on Binance → next source
+  if (host === "data-api.binance.vision") return url.includes("symbols=") ? J([{ symbol: "BTCUSDT", price: "100000" }]) : J({ symbol: "BTCUSDT", price: "100000" });   // SOL missing on Binance → next source
   if (host === "www.okx.com") return J({ data: [{ last: url.includes("SOL") ? "150" : "0" }] });
   if (host === "api.exchange.coinbase.com") return J({ price: "151" });
   if (host === "scanner.tradingview.com") { const b = JSON.parse(o.body || "{}"), t = b.symbols?.tickers || [];
@@ -43,8 +43,28 @@ ok(R2.coins.SOL.lastPx === 150 && R2.pm.hold.ICT.lastPx === 822.5 && R2.ur.hold.
 await T.srvSetting(env, "max_paper", JSON.stringify({ ...P, books: { ...P.books } }));
 // rate check
 await T.srvSetting(env, "max_invest_guide", JSON.stringify({ checked: "2099-01-01", cats: [{ key: "savings", checked: "2099-01-01", items: [{ name: "Salmon Save", rate: "4.00%", rateNum: 4, url: "https://bank.example/rates" }, { name: "Tonik Solo Stash", rate: "3.25%", rateNum: 3.25, url: "https://bank.example/rates" }], sources: [{ url: "https://news.example/a" }] }] }));
-const rw = await T.rateWatch(env);
+const rw1 = await T.rateWatch(env, Date.now(), { dividends: true });
+ok([...new Set(hits.filter(h => !/binance|okx|coinbase|tradingview|pse\.com|phisix|yahoo|stooq|frankfurter/.test(h)))].length <= 7 && /this run/.test(rw1), "a rate run opens at most 6 web pages (fits the free plan); the next run goes on from there", rw1);
+const rw = await T.rateWatch(env, Date.now() + 1000, { maxPages: 60 });
 const RW = JSON.parse(await T.srvSetting(env, "max_rate_watch"));
 ok(RW.ok >= 1 && RW.suspects.savings?.length === 1 && RW.suspects.savings[0] === "Tonik Solo Stash", "rate check: a rate still on its page is confirmed; one not found on its page or the other source is flagged", rw);
 ok(!hits.some(h => /generativelanguage|groq|openrouter|cerebras|mistral|openai/.test(h)), "the hourly rate check uses no AI", [...new Set(hits)].join(","));
+// the research AI finds the rate unchanged → its page can't show it → checked weekly, not every day
+const { default: Wk } = await import(process.argv[2]);
+await T.srvSetting(env, "max_rate_watch", JSON.stringify({ ...RW, suspects: { savings: ["Tonik Solo Stash"] } }));
+const gs = JSON.parse(await T.srvSetting(env, "max_invest_guide"));
+const fx = await T.rateFix(env);
+const RW2 = JSON.parse(await T.srvSetting(env, "max_rate_watch"));
+ok(RW2.skip["Tonik Solo Stash"] > new Date().toISOString().slice(0, 10) && /checked weekly/.test(fx), "rate unchanged after the AI re-check → skipped for 7 days (no daily AI for it)", fx + " " + JSON.stringify(RW2.skip));
+const again = await T.rateFix(env);
+ok(/nothing to re-check/.test(again), "at most one AI re-check a day per list", again);
+const rw3 = await T.rateWatch(env, Date.now() + 2 * 3600e3, { maxPages: 60 }), RW3 = JSON.parse(await T.srvSetting(env, "max_rate_watch"));
+ok(!(RW3.suspects.savings || []).includes("Tonik Solo Stash") && RW3.skipped >= 1, "the skipped rate is left out of the hourly check this week", rw3);
+// daily source check
+const pr = await T.priceProbe(env), PH = JSON.parse(await T.srvSetting(env, "max_price_health"));
+ok(PH.kinds.crypto.ok.length >= 2 && PH.kinds.pse.bad.includes("PSE Edge") && /crypto/.test(pr), "once a day every price source is tried; one that stopped working is listed", pr);
+ok(/already checked/.test(await T.priceProbe(env)), "the source check runs once a day");
+await T.srvSetting(env, "max_price_health", JSON.stringify({ day: "2026-12-11", kinds: { crypto: { ok: ["Binance", "OKX"], bad: [] }, pse: { ok: ["TradingView"], bad: ["PSE Edge", "Phisix"] } } }));
+const st = await T.deptStatus(env), fu = st.depts.find(d => d.id === "finance").subs.find(x => x.id === "fund"), ck = fu.checks.find(c => /Price sources/.test(c.name));
+ok(ck && !ck.ok && /pse: only TradingView working/.test(ck.detail), "the Guard warns when a kind of price has fewer than 2 working sources", JSON.stringify(ck));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

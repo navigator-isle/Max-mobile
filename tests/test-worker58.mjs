@@ -24,16 +24,16 @@ const env = { MAX_MEMORY: new D1(sqlite), MAXSOCIAL_URL: SOC, MAXSOCIAL_TOKEN: "
 await T.srvSetting(env, "x", "1");
 for (const [i, t, c] of [[1, "SOLAS 1974", "Maritime › IMO › Conventions"], [2, "MLC 2006", "Maritime › ILO › Conventions"], [3, "STCW 1978", "Maritime › IMO › Conventions"], [4, "Pasta", "Food"], [11, "COLREG 1972", "Maritime › IMO › Conventions"], [12, "ISPS Code", "Maritime › IMO › Codes"], [13, "FAL 1965", "Maritime › IMO › Conventions"], [14, "Load Lines 1966", "Maritime › IMO › Conventions"], [15, "BWM 2004", "Maritime › IMO › Conventions"], [16, "IMDG Code", "Maritime › IMO › Codes"]])
   sqlite.prepare("INSERT INTO max_notes (id,title,category,tags,body,analysis,created_at,updated_at,deleted) VALUES (?,?,?,?,?,NULL,1,?,0)").run("n" + i, t, c, "[]", "<p>" + (t + " detail. ").repeat(80) + "</p>", 10 - i);
-const tue10 = Date.parse("2026-12-08T10:45:00Z"), tue5 = Date.parse("2026-12-08T05:45:00Z");
-let out = await T.socialCron(env, tue5); ok(!/prepared/.test(out), "not before 4 pm Manila (Gemini resets at 4 pm)", out);
+const tue10 = Date.parse("2026-12-08T19:45:00Z"), tue5 = Date.parse("2026-12-08T05:45:00Z");
+let out = await T.socialCron(env, Date.parse("2026-12-08T10:45:00Z")); ok(!/prepared/.test(out), "11 Dec 2026: drafting only at 3 am Manila (6 am only if posts are missing) — not in the day", out);
 out = await T.socialCron(env, tue10); let wk = JSON.parse(await T.srvSetting(env, "max_srv_social_week"));
 ok(/prepared 3/.test(out) && wk.ids.length === 3, "first batch: 3 posts sent to the review page at once (any weekday)", out + JSON.stringify(wk));
 ok(posted.length === 4 && posted[0].auth === "Bearer tok" && posted.map(p => p.b.template).join() === "didyouknow,didyouknow,didyouknow,didyouknow", "a refused layout is fixed and resent; all 3 posts are “Did you know?” (11 Dec 2026, Mark)", posted.map(p => p.b.template).join());
 ok(posted.every(p => !/Pasta/.test(JSON.stringify(p))), "only IMO/ILO maritime notes are used");
 const mem = sqlite.prepare("SELECT text FROM max_memories").all().filter(m => /Max-Social held/.test(m.text));
 ok(mem.length === 1 && /Cause: Fact 1/.test(mem[0].text) && /Nothing was posted/.test(mem[0].text), "held post: cause + fix saved in Max's memory", JSON.stringify(mem));
-const before = aiCalls; out = await T.socialCron(env, Date.parse("2026-12-09T10:45:00Z")); ok(aiCalls === before && /prepared 0/.test(out), "3 ready → no new drafts", out);
-out = await T.socialCron(env, Date.parse("2026-12-12T08:45:00Z")); ok(/prepared 0 \(ready: 3\)/.test(out), "3 posts already ready → nothing new (Max keeps 3 ready, any day)", out);
+const before = aiCalls; out = await T.socialCron(env, Date.parse("2026-12-09T19:45:00Z")); ok(aiCalls === before && /prepared 0/.test(out), "3 ready → no new drafts", out);
+out = await T.socialCron(env, Date.parse("2026-12-12T22:45:00Z")); ok(/prepared 0 \(ready: 3\)/.test(out), "3 posts already ready → nothing new (Max keeps 3 ready, any day)", out);
 // reject (or a post going out) → fewer than 3 ready → Max writes a new one at once (9 Dec 2026: drafting was only on Saturdays)
 { posts[1].status = "skipped"; const n0 = posted.length, w = await T.socialFill(env, Date.parse("2026-12-10T03:00:00Z"), true);
   ok(w.made.length === 1 && posted.length === n0 + 1, "one post rejected → one new post written right away, back to 3 ready", JSON.stringify(w)); }

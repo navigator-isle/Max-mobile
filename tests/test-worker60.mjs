@@ -31,9 +31,9 @@ const env = { MAX_MEMORY: new D1(sqlite), MAXSOCIAL_URL: SOC, MAXSOCIAL_TOKEN: "
         { text: "parts", must_appear: ["120 parts"], sources: ["https://www.scalemates.com/kits/x", "https://example.com/wrong"] }] } }) }; } } };
 await T.srvSetting(env, "x", "1");
 ok(JSON.stringify(await T.gundamSources()) === JSON.stringify([H + "/gundam/gunpla-grades-explained/", H + "/gundam/perfect-grade-list/", H + "/gundam/real-grade-list/", H + "/gundam/master-grade-list/"]), "sources: only Hobby Isle Gundam pages (feed first, then sitemap; no images, home or about)");
-const tue10 = Date.parse("2026-12-08T10:45:00Z");
+const tue10 = Date.parse("2026-12-08T19:45:00Z");
 let out = await T.socialCron(env, tue10);
-ok(/Gundam Isle prepared 3 \(ready: 3\)/.test(out), "4–8 pm Manila: Gundam Isle gets 3 posts ready, next to All About Sea", out);
+ok(/Gundam Isle prepared 3 \(ready: 3\)/.test(out), "3 am Manila: Gundam Isle gets 3 posts ready, next to All About Sea", out);
 ok(posted.length === 3 && posted.every(p => p.page === "gundam"), "every post is marked for the Gundam Isle page", JSON.stringify(posted.map(p => p.page)));
 ok(aiCalls === 4, "a number not written on the page is caught by Max and rewritten before sending", String(aiCalls));
 ok(posted.every(p => p.facts[0].sources.join() === p.facts[0].sources[0] && p.facts[0].sources[0].startsWith(H + "/gundam/")), "a fact found on Hobby Isle keeps the Hobby Isle page; a link to an untrusted site is dropped", JSON.stringify(posted[0].facts[0].sources));
@@ -43,7 +43,7 @@ ok(!pageHits.includes("example") && posted.every(p => !JSON.stringify(p.facts).i
 ok(posted.every(p => p.caption.trim().endsWith(p.facts[0].sources[0])), "each caption ends with the link to its Hobby Isle page");
 ok(new Set(posted.map(p => p.facts[0].sources[0])).size === 3, "3 posts come from 3 different Hobby Isle pages", JSON.stringify(posted.map(p => p.facts[0].sources[0])));
 ok(posted.map(p => p.template).join() === "kitcard,kitcard,kitcard", "every Gundam Isle post is a Featured kit card", posted.map(p => p.template).join());
-const before = posted.length; out = await T.socialCron(env, Date.parse("2026-12-09T10:45:00Z"));
+const before = posted.length; out = await T.socialCron(env, Date.parse("2026-12-09T19:45:00Z"));
 ok(posted.length === before && /Gundam Isle prepared 0/.test(out), "3 ready → no new drafts", out);
 posts[0].status = "skipped"; const w = await T.gundamFill(env, Date.now(), true);
 ok(w.made.length === 1 && !posted.slice(0, 3).some(p => p.facts[0].sources[0] === posted[3].facts[0].sources[0] && posts[1].status !== "skipped" && posts[2].status !== "skipped" && p !== posted[0]), "one rejected → one new post at once, not from a page still in use", JSON.stringify(w.skipped));

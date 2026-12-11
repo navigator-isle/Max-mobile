@@ -324,7 +324,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-11e";
+const WORKER_VERSION = "max-worker-2026-12-11f";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -926,8 +926,16 @@ async function brainCron(env, when) {
   const manilaHour = (new Date(when || Date.now()).getUTCHours() + 8) % 24, night = manilaHour < 6;
   if (!(await srvSetting(env, "max_brain_rescan_v2"))) { const db = await brainDb(env); await db.prepare("UPDATE max_brain SET hash = ''").run(); await srvSetting(env, "max_brain_rescan_v2", "done"); }   // Mark: "scan my notes again" (23 Nov 2026: re-study every note that was edited)
   const s = await brainStudy(env, {maxUnits: night ? 8 : 3, ms: night ? 40000 : 22000});
-  let v = 0, e = 0, dr = 0; try { dr = await deepCleanup(env); } catch {} try { v = await brainVerify(env, night ? 2 : 1); } catch {} try { e = await brainExam(env, night ? 2 : 1); } catch {}
-  let imp = ""; if (night || manilaHour === 14) { try { imp = await improveWeekly(env, when); } catch (e) { imp = "improve failed: " + cleanText(String(e.message), 60); } }
+  // 11 Dec 2026 (Mark: AI as little as possible): studying runs only for new or edited notes (above); the checks, self-tests and
+  // improvement review run ONCE a night (from 1 am Manila), and once more later that night only if that run failed.
+  let v = 0, e = 0, dr = 0, imp = "";
+  const today = pD(when || Date.now()), nd = JSON.parse((await srvSetting(env, "max_brain_nightly")) || "{}");
+  if (manilaHour >= 1 && manilaHour < 6 && nd.day !== today && (nd.tries || 0) < 2) {
+    const tries = nd.day === today + "~" ? (nd.tries || 0) + 1 : 1; let okRun = true;
+    try { dr = await deepCleanup(env); } catch {} try { v = await brainVerify(env, 4); } catch { okRun = false; } try { e = await brainExam(env, 4); } catch { okRun = false; }
+    try { imp = await improveWeekly(env, when); } catch (x) { okRun = false; imp = "improve failed: " + cleanText(String(x.message), 60); }
+    await srvSetting(env, "max_brain_nightly", JSON.stringify(okRun || tries >= 2 ? {day: today, tries} : {day: today + "~", tries}));
+  }
   return (imp ? imp + "; " : "") + `studied ${s.studied} (units ${s.units}, left ${s.left})${v ? ", checked " + v + " suspect(s)" : ""}${e ? ", exam " + e : ""}${dr ? ", removed deep-review text from " + dr + " note(s)" : ""}`;
 }
 async function brainStatus(env) {
@@ -3943,6 +3951,8 @@ async function deptCtx(env) {
   await tryi("adv", async () => await setting(env, "adv_state", {}));
   for (const k of ["chief_register", "ai_budget", "backup_state"]) await tryi(k, async () => await setting(env, k, {}));
   await tryi("ratew", async () => await setting(env, "max_rate_watch", null));
+  await tryi("liveAt", async () => (await setting(env, "max_live_px", null))?.at || 0);
+  await tryi("pxhealth", async () => await setting(env, "max_price_health", null));
   await tryi("live", async () => { const L = await setting(env, "max_live_px", null); return L && Date.now() - (L.at || 0) < 6 * 3600e3 ? L : null; });   // 11 Dec 2026: hourly prices (older than 6 h → not used)
   await tryi("scalp", async () => scalpView(scalpLive(await setting(env, "max_scalp", null), ctx.live)));
   await tryi("sx_updates", async () => await setting(env, "sx_updates", []));
@@ -4023,7 +4033,10 @@ const DEPT_BUILD = {
       ["₱100,000 each in " + Object.keys(VBOOK).length + " places, best income only; a gain counts only when it is credited" + (V?.pending ? " (₱" + Math.round(V.pending).toLocaleString("en-US") + " earning, not credited yet)" : "") + ":", ...vb], "dash:guide");
     const parts = [moderate, risk, vinvest], fundStart = PAPER_START + RISK_START + Object.keys(VBOOK).length * 100000;
     const fundNow = (ctx.ptot?.total ?? PAPER_START) + (ctx.scalp?.total ?? RISK_START) + (V?.total ?? Object.keys(VBOOK).length * 100000);
-    const fund = deptSub("fund", "Virtual Fund", parts.flatMap(x => x.checks.map(c => ({...c, name: x.name + ": " + c.name}))),
+    // 11 Dec 2026 (Mark): warn before the last price source fails — each kind of price needs 2 or more working sources (checked daily)
+    const ph = ctx.pxhealth, weak = ph ? Object.entries(ph.kinds || {}).filter(([, v]) => (v.ok || []).length < 2) : [];
+    const pxChk = dc("Price sources: 2 or more working for each kind", !weak.length, ph ? (weak.length ? weak.map(([k, v]) => k + ": only " + ((v.ok || []).join(", ") || "none") + " working").join("; ") : "all kinds OK (" + ph.day + ")") : "first check today", {soft: true, fix: "Max still prices with the one that works; tell Claude which kind so a new backup source can be added"});
+    const fund = deptSub("fund", "Virtual Fund", [pxChk, ...parts.flatMap(x => x.checks.map(c => ({...c, name: x.name + ": " + c.name})))],
       [ctx.live ? `Prices: checked ${new Date(ctx.live.at + 8 * 3600e3).toISOString().slice(11, 16)} — every hour, each from 3 or more sources` : "Prices: the hourly check starts within the hour",
        `Whole fund: ₱${Math.round(fundNow).toLocaleString("en-US")} of ₱${fundStart.toLocaleString("en-US")} virtual`,
        `Moderate trade: ₱${Math.round(ctx.ptot?.total ?? PAPER_START).toLocaleString("en-US")} of ₱${PAPER_START.toLocaleString("en-US")} (6 desks)`,
@@ -4157,7 +4170,7 @@ const DEPT_BUILD = {
 // Backup the last backup, the Chief Analyst his report (made on the phone from every department's status).
 const SYS_JOBS = {
   chiefguard: "Checks every department every day for errors and information that is too old. Errors show at once, warnings after 3 days in a row. Each fix is saved in Max's lessons.",
-  brain: "Runs the free AIs that answer Max. Gemini is the main brain; when it rests (quota) or fails, the next AI takes over. Studying notes comes first, trading second.",
+  brain: "Runs the free AIs that answer Max. Gemini is the main brain; when it rests (quota) or fails, the next AI takes over. AI only when needed: notes are studied when new or edited, checks and self-tests run once a night (1 am), rates research 2 am, Facebook posts 3 am; hourly price and rate checks use no AI.",
   backup: "Counts notes, memories and settings every night and warns if 20% or more disappear. Cloudflare keeps a copy of Max's whole database for 30 days (Time Travel); Settings → Export all saves a file to your phone.",
   chiefanalyst: "Reads every department's Analyst every morning (7 am) and writes one report for Max to study: what each department holds and what needs a fix."};
 function sysErrors(ctx) {
@@ -4269,7 +4282,7 @@ const FRESH = [
   {id: "prices_moderate", name: "Moderate trade prices", owner: "Finance › Fund Manager", every: "every hour", max: 0.5, at: c => c.paper?.lastStep?.at, src: "Exchanges and PSE (5 backup sources each)"},
   {id: "prices_risk", name: "Risk trade prices", owner: "Finance › Fund Manager", every: "every 20 minutes (hourly prices)", max: 0.1, at: c => c.scalp?.lastRun, src: "Binance hourly prices"},
   {id: "vinvest", name: "Investment trade interest", owner: "Finance › Fund Manager", every: "every day", max: 2, at: c => c.invest?.ran, src: "The rates list below"},
-  {id: "rates", name: "Bank, MP2, bond and fund rates", owner: "Finance › Investments researcher", every: "every day, 9 am (retried 4, 6, 8 pm)", max: 3, heal: "rates",
+  {id: "rates", name: "Bank, MP2, bond and fund rates", owner: "Finance › Investments researcher", every: "every day, 2 am (retried 5 and 9 am); checked on their pages every hour", max: 3, heal: "rates",
    at: c => { const g = c.guide; if (!g?.cats) return dayMs(GUIDE_SEED.checked); return Math.min(...GUIDE_SEED.cats.map(sc => dayMs((g.cats.find(x => x.key === sc.key) || sc).checked || g.checked))); }, src: "Bank and government websites, BSP, PDIC, Bureau of the Treasury"},
   {id: "market", name: "Inflation and BSP rate", owner: "Finance › Investments researcher", every: "weekly, and after each PSA release and BSP meeting", max: 10, heal: "market",
    at: c => Math.max(dayMs(c.guide?.market?.checked), dayMs(GUIDE_SEED.market.checked)), src: "psa.gov.ph, bsp.gov.ph and major PH news"},
@@ -4281,6 +4294,8 @@ const FRESH = [
   {id: "websites", name: "Hobby Isle SEO and pictures", owner: "Websites", every: "Sunday", max: 9, at: c => c.web?.hobbyisle?.at, src: "hobbyisle.com pages"},
   {id: "social", name: "Max-Social posts", owner: "Advertising", every: "every day", max: 2, at: c => c.adv?.at, src: "Max-Social", soft: true},
   {id: "backup", name: "Backup count", owner: "System › Backup", every: "every day", max: 2, at: c => c.backup_state?.lastCheck?.at, src: "Max's database"},
+  {id: "livepx", name: "Hourly price check", owner: "Finance › Fund Manager", every: "every hour (no AI)", max: 0.125, at: c => c.liveAt, src: "3 or more sources for each kind of price"},
+  {id: "ratewatch", name: "Hourly rate check", owner: "Finance › Investments researcher", every: "every hour (no AI)", max: 0.125, at: c => c.ratew?.at, src: "the pages behind each rate"},
   {id: "digest", name: "Chief Analyst digest", owner: "System › Chief Analyst", every: "every day, 7 am", max: 2, at: c => c.digestAt, src: "every department"},
 ];
 const FRESH_START = Date.parse("2026-12-05T00:00:00+08:00");   // the schedule started here: a job with no first run yet is "waiting", not late, until its own limit has passed
@@ -4972,7 +4987,8 @@ async function socialCron(env, when) {
   if (!env.MAX_MEMORY || !socialCfg(env)) return "not set up";
   const d = new Date(when || Date.now()), today = d.toISOString().slice(0, 10), h = d.getUTCHours(), out = [];
   const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");
-  if ([8, 10, 12].includes(h)) { try { const w = await socialFill(env, when); out.push("prepared " + w.ids.length + " (ready: " + w.stock + ")"); } catch (e) { out.push("fill failed: " + String(e.message || e).slice(0, 80)); }
+  // 11 Dec 2026: drafting once a night (3 am Manila), 6 am only if posts are still missing; Remake drafts at once
+  if ([19, 22].includes(h)) { try { const w = await socialFill(env, when); out.push("prepared " + w.ids.length + " (ready: " + w.stock + ")"); } catch (e) { out.push("fill failed: " + String(e.message || e).slice(0, 80)); }
     try { const g = await gundamFill(env, when); out.push("Gundam Isle prepared " + g.made.length + " (ready: " + g.stock + ")"); } catch (e) { out.push("Gundam Isle fill failed: " + String(e.message || e).slice(0, 80)); } }
   out.push(await socialFollow(env).catch(e => "follow failed: " + e.message));
   return out.join(", ");
@@ -4990,9 +5006,10 @@ async function agentsCron(env, when) {
   if (hour === 2) await once("sealexteam", async () => { try { return await sxRecheck(env); } catch (e) { return "recheck failed"; } });   // SeaLex: re-check older items
   if (hour === 14) await once("sealexdaily", () => sxDaily(env, d.getTime()));   // 10 Dec 2026: every SeaLex desk every evening (10 pm Manila) + email of today's new updates
   if (hour === 4) await once("freshness", () => freshRepair(env, d.getTime()));
-  if ([8, 10, 12].includes(hour) || hour % 3 === 0) await once("social", () => socialCron(env, d.getTime()));   // Facebook posts: drafting (Sat 4/6/8 pm Manila; first batch at the next of those hours) + held-post follow-up   // Information schedule: repair stale information (12 pm Manila)
+  if ([19, 22].includes(hour) || hour % 3 === 0) await once("social", () => socialCron(env, d.getTime()));   // Facebook posts: drafting (Sat 4/6/8 pm Manila; first batch at the next of those hours) + held-post follow-up   // Information schedule: repair stale information (12 pm Manila)
   // 9 am Manila; 8 Dec 2026: retried at 4, 6 and 8 pm (Gemini's free quota resets at 4 pm Manila) until every list is fresh — funds and dividends had stayed at 9 Nov for a month because Gemini was out of quota every morning
-  if ([1, 8, 10, 12].includes(hour) && (hour === 1 || (await srvSetting(env, "guide_ok_day")) !== pD(d.getTime()))) await once("investguide", async () => { const r = await refreshGuide(env); return "guide: " + (r.updated.join(",") || "no change") + (r.errors?.length ? " — " + r.errors.join("; ") : ""); });
+  // 11 Dec 2026 (Mark): rates research once a day at 2 am Manila (finds new products); 5 am and 9 am only if a list is still not fresh
+  if ([18, 21, 1].includes(hour) && (hour === 18 || (await srvSetting(env, "guide_ok_day")) !== pD(d.getTime() + 8 * 3600e3))) await once("investguide", async () => { const r = await refreshGuide(env); return "guide: " + (r.updated.join(",") || "no change") + (r.errors?.length ? " — " + r.errors.join("; ") : ""); });
   if (hour === 20 && day === 6) await once("tradeideas", () => tradingIdeasJob(env));
   // 22 Nov 2026 (Mark): no weekly reports and no Sunday summary email any more (they also used up the AI quota)
   return out.join("; ") || "nothing due";
@@ -6173,6 +6190,21 @@ async function liveMark(env, now = Date.now()) {
   L.at = now; L.wanted = n; L.got = got; await srvSetting(env, "max_live_px", JSON.stringify(L));
   return `${got} of ${n} prices (${Object.entries(L.src).map(([k, v]) => k + ": " + v).join("; ")})` + (L.fails.length ? " — " + L.fails.length + " failed" : "");
 }
+
+// Once a day every price source is tried with one known item, so a source that stopped working is seen before the last one fails
+async function priceProbe(env, now = Date.now()) {
+  const H = await setting(env, "max_price_health", null), day = pD(now + 8 * 3600e3); if (H && H.day === day) return "already checked today";
+  const kinds = {crypto: [["Binance", async () => +(await jget("https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT")).price], ["OKX", async () => +(await jget("https://www.okx.com/api/v5/market/ticker?instId=BTC-USDT"))?.data?.[0]?.last], ["Coinbase", async () => +(await jget("https://api.exchange.coinbase.com/products/BTC-USD/ticker")).price],
+      ["Kraken", async () => { const d = await jget("https://api.kraken.com/0/public/Ticker?pair=XBTUSD"); const k = d.result && Object.keys(d.result)[0]; return k ? +d.result[k].c[0] : 0; }], ["KuCoin", async () => +(await jget("https://api.kucoin.com/api/v1/market/orderbook/level1?symbol=BTC-USDT"))?.data?.price], ["Gate.io", async () => +(await jget("https://api.gateio.ws/api/v4/spot/tickers?currency_pair=BTC_USDT"))?.[0]?.last]],
+    pse: [["TradingView", async () => +(await tvScan("philippines", ["PSE:ALI"], ["close"]))?.[0]?.d?.[0]], ["PSE Edge", async () => (await pseQuote("ALI")).price], ["Phisix", async () => +(await jget("https://phisix-api3.appspot.com/stocks/ALI.json"))?.stocks?.[0]?.price?.amount]],
+    us: [["TradingView", async () => +(await tvScan("america", ["NASDAQ:AAPL"], ["close"]))?.[0]?.d?.[0]], ["Yahoo Finance", async () => +(await jget("https://query1.finance.yahoo.com/v7/finance/spark?symbols=AAPL&range=1d&interval=1h"))?.spark?.result?.[0]?.response?.[0]?.indicators?.quote?.[0]?.close?.filter(x => x > 0).pop()],
+      ["Stooq", async () => +(await (await fetch("https://stooq.com/q/l/?s=aapl.us&f=sd2t2ohlcv&h&e=csv", {headers: {"User-Agent": UA}})).text()).trim().split("\n")[1]?.split(",")[6]]],
+    currencies: [["ECB (Frankfurter)", async () => +(await jget("https://api.frankfurter.dev/v1/latest?base=USD")).rates?.PHP], ["ExchangeRate-API", async () => +(await jget("https://open.er-api.com/v6/latest/USD")).rates?.PHP], ["currency-api", async () => +(await jget("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json")).usd?.php]]};
+  const out = {day, at: now, kinds: {}};
+  for (const [k, list] of Object.entries(kinds)) { const ok = [], bad = []; for (const [n, f] of list) { try { const v = await f(); (v > 0 ? ok : bad).push(n); } catch { bad.push(n); } } out.kinds[k] = {ok, bad}; }
+  await srvSetting(env, "max_price_health", JSON.stringify(out));
+  return Object.entries(out.kinds).map(([k, v]) => k + " " + v.ok.length + "/" + (v.ok.length + v.bad.length)).join(", ");
+}
 // Book value marked to the hourly prices: a book holding shares of its money (w) moves with each price since the last trading step (px)
 function rbMarked(k, B, L) {
   if (!L || !B || !B.w || !B.px || k === "copy_steady") return B?.value;
@@ -6767,34 +6799,52 @@ async function investView(env) { const V = await setting(env, "max_invest_paper"
 const rateNums = it => { const n = Number(it.rateNum); if (!Number.isFinite(n) || n <= 0) return null; const a = String(+n.toFixed(3)).split("."), w = a[0], f = (a[1] || "").replace(/0+$/, "");
   return new RegExp("(^|[^\\d.])" + w + (f ? "\\.0*" + f.split("").join("") + "0*" : "(\\.0+)?") + "\\s?%"); };
 const rateKey = it => String(it.name || "").replace(/[“”"()]/g, " ").split(/\s+/).filter(w => w.length > 2 && !/^(the|and|for|with|bank|savings|deposit|time|account|regular|online)$/i.test(w))[0] || "";
-async function rateWatch(env, now = Date.now()) {
+async function rateWatch(env, now = Date.now(), opts = {}) {
+  // 11 Dec 2026 (Mark, best setup): small runs that fit the free plan — at most 6 web pages a run (3 runs an hour), only the first
+  // 300 KB of a page; each rate is re-checked about every hour, oldest first. A rate the research AI already found unchanged although
+  // its page cannot show it (page built by scripts, a range, an average) is skipped for 7 days, then checked again.
   if (!env.MAX_MEMORY) return "no database";
-  const g = await investGuide(env), W = (await setting(env, "max_rate_watch", null)) || {}, day = pD(now), pages = new Map(), out = [], suspects = {};
-  const page = async u => { if (!/^https:\/\//.test(u || "")) return null; if (pages.has(u)) return pages.get(u); if (pages.size >= 18) return null;   // at most 18 pages an hour
-    let t = null; try { const r = await fetch(u, {headers: {"User-Agent": "Mozilla/5.0 (compatible; MaxBot/1.0)", Accept: "text/html"}, signal: AbortSignal.timeout(12000)}); if (r.ok) t = socialPlain(String(await r.text()).replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")).replace(/\s+/g, " "); } catch {}
+  const g = await investGuide(env), W = (await setting(env, "max_rate_watch", null)) || {}, day = pD(now), pages = new Map(), out = [], maxPages = opts.maxPages || 6;
+  W.res = W.res || {}; W.skip = W.skip || {};
+  const page = async u => { if (!/^https:\/\//.test(u || "")) return null; if (pages.has(u)) return pages.get(u); if (pages.size >= maxPages) return undefined;
+    let t = null; try { const r = await fetch(u, {headers: {"User-Agent": "Mozilla/5.0 (compatible; MaxBot/1.0)", Accept: "text/html"}, signal: AbortSignal.timeout(12000)});
+      if (r.ok) { let html = ""; if (r.body && r.body.getReader) { const rd = r.body.getReader(), dec = new TextDecoder(); let n = 0; while (n < 300000) { const {done, value} = await rd.read(); if (done) break; n += value.length; html += dec.decode(value, {stream: true}); } try { await rd.cancel(); } catch {} } else html = (await r.text()).slice(0, 300000);
+        t = socialPlain(html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")).replace(/\s+/g, " "); } } catch {}
     pages.set(u, t); return t; };
-  let checked = 0, ok = 0, unread = 0;
-  for (const c of g.cats.filter(c => !["dividends"].includes(c.key))) {
-    const urls = [...new Set([...c.items.map(i => i.url), ...(c.sources || []).map(x => x.url)].filter(u => /^https:\/\//.test(u || "")))];
-    for (const it of c.items) { const re = rateNums(it), key = rateKey(it).toLowerCase(); if (!re || !key) continue; checked++;
-      const tryUrls = [it.url, ...urls.filter(u => u !== it.url && hostOf2(u) !== hostOf2(it.url)), ...urls.filter(u => u !== it.url && hostOf2(u) === hostOf2(it.url))].filter(Boolean).slice(0, 3);
-      let opened = 0, found = "";
-      for (const u of tryUrls) { const t = await page(u); if (t == null) continue; opened++; const low = t.toLowerCase(); let i = low.indexOf(key), hit = false;
-        while (i >= 0 && !hit) { if (re.test(t.slice(Math.max(0, i - 300), i + 400))) hit = true; i = low.indexOf(key, i + key.length); }
-        if (hit) { found = u; break; } }
-      if (found) { ok++; } else if (!opened) unread++; else (suspects[c.key] = suspects[c.key] || []).push(it.name); } }
-  // PSE dividend yields: straight from the PSE scanner, saved only when a yield moved
-  try { const r = await refreshGuide(env, {only: ["dividends"], noEmail: true, hourly: true}); if (r.updated.length) out.push("dividend yields updated"); } catch (e) { out.push("dividends: " + cleanText(String(e.message || e), 60)); }
-  W.at = now; W.checked = checked; W.ok = ok; W.unread = unread; W.suspects = suspects; W.pages = pages.size; await srvSetting(env, "max_rate_watch", JSON.stringify(W));
-  return `${ok} of ${checked} rates confirmed on ${pages.size} pages` + (unread ? `, ${unread} pages could not be opened` : "") + (Object.keys(suspects).length ? `, may have changed: ${Object.values(suspects).flat().slice(0, 4).join(", ")}` : "") + (out.length ? "; " + out.join("; ") : "");
+  const items = [];
+  for (const c of g.cats.filter(c => c.key !== "dividends")) { const urls = [...new Set([...c.items.map(i => i.url), ...(c.sources || []).map(x => x.url)].filter(u => /^https:\/\//.test(u || "")))];
+    for (const it of c.items) if (rateNums(it) && rateKey(it)) items.push({c: c.key, it, urls}); }
+  const live = new Set(items.map(x => x.it.name)); for (const k of Object.keys(W.res)) if (!live.has(k)) delete W.res[k];
+  const todo = items.filter(x => !(W.skip[x.it.name] > day) && now - (W.res[x.it.name]?.at || 0) > 50 * 60e3).sort((a, b) => (W.res[a.it.name]?.at || 0) - (W.res[b.it.name]?.at || 0));
+  let done = 0;
+  for (const {c, it, urls} of todo) { const re = rateNums(it), key = rateKey(it).toLowerCase();
+    const tryUrls = [it.url, ...urls.filter(u => u !== it.url && hostOf2(u) !== hostOf2(it.url)), ...urls.filter(u => u !== it.url && hostOf2(u) === hostOf2(it.url))].filter(Boolean).slice(0, 3);
+    let opened = 0, found = "", outOfPages = false;
+    for (const u of tryUrls) { const t = await page(u); if (t === undefined) { outOfPages = true; break; } if (t == null) continue; opened++; const low = t.toLowerCase(); let i = low.indexOf(key), hit = false;
+      while (i >= 0 && !hit) { if (re.test(t.slice(Math.max(0, i - 300), i + 400))) hit = true; i = low.indexOf(key, i + key.length); }
+      if (hit) { found = u; break; } }
+    if (outOfPages && !found) break;   // next run goes on from here
+    W.res[it.name] = {c, s: found ? "ok" : opened ? "suspect" : "unread", at: now}; done++; }
+  if (opts.dividends) { try { const r = await refreshGuide(env, {only: ["dividends"], noEmail: true, hourly: true}); if (r.updated.length) out.push("dividend yields updated"); } catch (e) { out.push("dividends: " + cleanText(String(e.message || e), 60)); } }
+  const R = Object.entries(W.res), suspects = {};
+  for (const [n, r] of R) if (r.s === "suspect") (suspects[r.c] = suspects[r.c] || []).push(n);
+  W.at = now; W.checked = R.length; W.ok = R.filter(([, r]) => r.s === "ok").length; W.unread = R.filter(([, r]) => r.s === "unread").length; W.skipped = items.filter(x => W.skip[x.it.name] > day).length; W.suspects = suspects; W.pages = pages.size;
+  await srvSetting(env, "max_rate_watch", JSON.stringify(W));
+  return `${done} rates checked on ${pages.size} pages this run; ${W.ok} of ${W.checked} confirmed` + (W.unread ? `, ${W.unread} pages could not be opened` : "") + (W.skipped ? `, ${W.skipped} checked weekly` : "") + (Object.keys(suspects).length ? `, may have changed: ${Object.values(suspects).flat().slice(0, 4).join(", ")}` : "") + (out.length ? "; " + out.join("; ") : "");
 }
-// a list whose rate was not found on any page → one research run for that list (once a day each), in its own 10-minute run
+// a list whose rate was not found on any page → one research run for that list (once a day each), in its own 10-minute run.
+// A rate the research finds unchanged is one its page cannot show → checked weekly from then on (no daily AI for it).
 async function rateFix(env, now = Date.now()) {
   const W = await setting(env, "max_rate_watch", null); if (!W || !W.suspects) return "nothing to re-check";
-  const day = pD(now); W.ai = W.ai || {}; const k = Object.keys(W.suspects).find(x => W.ai[x] !== day); if (!k) return "nothing to re-check";
+  const day = pD(now); W.ai = W.ai || {}; W.skip = W.skip || {}; const k = Object.keys(W.suspects).find(x => W.ai[x] !== day && W.suspects[x].length); if (!k) return "nothing to re-check";
   W.ai[k] = day; await srvSetting(env, "max_rate_watch", JSON.stringify(W));
-  const r = await refreshGuide(env, {only: [k]});
-  return k + ": " + (r.updated.length ? "re-checked, list updated" : "re-checked, no change saved") + " (" + W.suspects[k].slice(0, 3).join(", ") + ")";
+  const names = W.suspects[k], before = new Map(((await investGuide(env)).cats.find(c => c.key === k)?.items || []).map(i => [i.name, i.rateNum]));
+  const r = await refreshGuide(env, {only: [k]}), after = new Map(((await investGuide(env)).cats.find(c => c.key === k)?.items || []).map(i => [i.name, i.rateNum]));
+  const W2 = (await setting(env, "max_rate_watch", null)) || W; W2.ai = {...(W2.ai || {}), [k]: day}; W2.skip = W2.skip || {}; W2.res = W2.res || {}; const same = [];
+  for (const n of names) { if (after.has(n) && after.get(n) === before.get(n)) { W2.skip[n] = pD(now + 7 * 864e5); same.push(n); } delete W2.res[n]; }
+  if (W2.suspects) delete W2.suspects[k];
+  await srvSetting(env, "max_rate_watch", JSON.stringify(W2));
+  return k + ": " + (r.updated.length ? "re-checked, list updated" : "re-checked, no change saved") + (same.length ? "; unchanged (page can't show it, checked weekly): " + same.slice(0, 3).join(", ") : "");
 }
 const hostOf2 = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 async function refreshGuide(env, opts = {}) {
@@ -6823,7 +6873,7 @@ async function refreshGuide(env, opts = {}) {
     }
   }
   out.checked = new Date().toISOString().slice(0, 10); out.by = "Max's investment agent";
-  if (!opts.only && out.cats.every(c => c.checked === out.checked || done.includes(c.key))) await srvSetting(env, "guide_ok_day", pD(Date.now()));
+  if (!opts.only && out.cats.every(c => c.checked === out.checked || done.includes(c.key))) await srvSetting(env, "guide_ok_day", pD(Date.now() + 8 * 3600e3));   // Manila day
   if (done.length) { await srvSetting(env, "max_invest_guide", JSON.stringify({checked: out.checked, by: out.by, market: out.market, cats: out.cats}));
     try { await investNotesSync(env, out); } catch (e) { console.log("investment notes:", e.message); }
     try { await callsRates(env, cur, out); } catch (e) { console.log("rate journal:", e.message); }
@@ -7042,7 +7092,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {rateFix, rateWatch, rateNums, rateKey, liveMark, livePrices, liveWanted, rbMarked, scalpLive, secCalSync, secCalPrune, deptDates, sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {priceProbe, rateFix, rateWatch, rateNums, rateKey, liveMark, livePrices, liveWanted, rbMarked, scalpLive, secCalSync, secCalPrune, deptDates, sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -7052,8 +7102,9 @@ export default {
     // 11 Dec 2026 (Mark): hourly jobs without AI, each in its own 10-minute run so no run goes over Cloudflare's 50 outside calls
     if (event && event.cron && event.cron !== "45 * * * *" && env.MAX_MEMORY) { const mi = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
       if (mi >= 10 && mi < 20) ctx.waitUntil(liveMark(env, event.scheduledTime).then(r => console.log("prices:", r)).catch(e => console.log("prices failed:", e.message)));
-      if (mi >= 20 && mi < 30) ctx.waitUntil(rateWatch(env, event.scheduledTime).then(r => console.log("rates:", r)).catch(e => console.log("rates failed:", e.message)));
+      if (mi < 10 || (mi >= 20 && mi < 30) || mi >= 50) ctx.waitUntil(rateWatch(env, event.scheduledTime, {dividends: mi >= 20 && mi < 30}).then(r => console.log("rates:", r)).catch(e => console.log("rates failed:", e.message)));
       if (mi >= 40 && mi < 50) ctx.waitUntil(rateFix(env, event.scheduledTime).then(r => console.log("rate re-check:", r)).catch(e => console.log("rate re-check failed:", e.message)));
+      if (mi >= 30 && mi < 40 && new Date(event.scheduledTime || Date.now()).getUTCHours() === 2) ctx.waitUntil(priceProbe(env, event.scheduledTime).then(r => console.log("price sources:", r)).catch(e => console.log("price sources failed:", e.message)));   // 10:30 am Manila
       if (mi >= 30 && mi < 40) ctx.waitUntil(secCalSync(env, event.scheduledTime).then(r => console.log("calendar sync:", r)).catch(e => console.log("calendar sync failed:", e.message))); }
     if (event && event.cron && event.cron !== "45 * * * *" && env.MAX_MEMORY) ctx.waitUntil(scalpStep(env, event.scheduledTime).then(r => console.log("scalp:", r)).catch(e => console.log("scalp failed:", e.message)));   // risk-trade desk every 20 minutes
     if (event && event.cron && event.cron !== "45 * * * *") { if (env.MAX_MEMORY) ctx.waitUntil(brainCron(env, event.scheduledTime).then(r => console.log("brain:", r)).catch(e => console.log("brain failed:", e.message))); ctx.waitUntil(agentsCatchup(env, 1, event.scheduledTime).then(r => { if (r) console.log("catch-up:", r); }).catch(e => console.log("catch-up failed:", e.message))); return; }
