@@ -142,6 +142,8 @@ const LESSONS = [
     title: "Emails: the Secretary is the only sender", cause: "SeaLex was set to email Mark by itself, next to the Secretary's own outbox (Mark, 10 Dec 2026: “one system only — the Secretary always manages the email”).", fix: "Every department hands its email to the Secretary (secretarySend / gmailSend): one pause switch, one outbox for anything unusual, one Sent list in Secretary › Email showing which department each email was for.", you: "See Secretary › Email for what was sent.", prevent: "New email features must call secretarySend, never Gmail directly."},
   {id: "apps-play-403", kind: "setup", match: /play.*403|caller does not have permission|quick draft.*(error|permission)/i,
     title: "Quick Draft: Google Play said 403 (no permission)", cause: "Max's Google Play service account had access to Passage Planner only, so Play refused to show Quick Draft (10 Dec 2026).", fix: "Mark added Quick Draft to the service account in Play Console (Users and permissions → App permissions → View app information + Reply to reviews). Max now shows these steps under What to do whenever Play answers 403.", you: "Nothing more — it clears at the next night's check.", prevent: "When a new app is added to Max, give the service account access to it in Play Console the same day."},
+  {id: "sea-posts-slow", kind: "code", match: /no sure source|post.*(slow|not creat|creating)/i,
+    title: "All About Sea posts slow to create (\"no sure source\")", cause: "The AI had to name the IMO/ILO source pages from memory and often gave up ('no sure source'); it also picked news notes (IMO Council, tanker strikes) that are not 'Did you know?' material; and after 11 Dec drafting ran only at 3 am, so a post day could pass empty (11 Dec 2026).", fix: "Max now opens the source pages himself (the convention's IMO/ILO page from the note's links or his list, plus its Wikipedia page), gives their text to the AI and checks every fact on both pages before sending; only convention and code notes are used; when a post day is within 2 days and has no post, Max drafts at once, any hour.", you: "", prevent: "Give the AI the real source text instead of asking it to remember addresses; a schedule saving AI must never let a deadline pass."},
   {id: "dropdown-pct-colour", kind: "code", match: /colou?r.*(gain|loss|red|green)|no colou?r/i,
     title: "Finance dropdown: −2.2% and −0.6% showed white", cause: "The rule that makes dropdown values white (last item in the row) also matched the small red/green part inside the value, and it was stronger (11 Dec 2026).", fix: "Gains and losses inside dropdown values now always use green and red.", you: "", prevent: "When colouring part of a text, check that no broader style on the same row overrides it."},
   {id: "calendar-stale-waiting", kind: "code", match: /waiting for your ok|calendar.*(already done|old|stale)/i,
@@ -324,7 +326,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-11f";
+const WORKER_VERSION = "max-worker-2026-12-11g";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -4180,8 +4182,10 @@ function sysErrors(ctx) {
   return reg.concat(old.filter(o => ![...seen].some(t => t.includes(o.text.replace(/ — .*$/, "").toLowerCase())))).sort((a, b) => (a.level === "error" ? 0 : 1) - (b.level === "error" ? 0 : 1) || b.days - a.days);
 }
 function sysBrains(meter, now) {
-  // 11 Dec 2026 (Mark): only ONE AI is "Working now" (the one that answered last); every other one is resting, failing or on standby
-  const recent = meter.filter(m => m.status === "ok" && m.lastOk).sort((a, b) => b.lastOk - a.lastOk)[0];
+  // 11 Dec 2026 (Mark): Working now = the AI Max is using right now (answered in the last hour; if none did, the first one Max would use);
+  // Standby = has quota left and waits while another works; Resting = its quota is used up (back later); Failing = errors, not quota.
+  const free = m => m.status !== "resting" && m.status !== "failing";
+  const recent = meter.filter(m => free(m) && m.lastOk && now - m.lastOk < 3600e3).sort((a, b) => b.lastOk - a.lastOk)[0] || meter.find(free);
   return meter.map(m => ({label: m.label, state: m === recent ? "working" : m.status === "resting" ? "resting" : m.status === "failing" ? "failing" : "standby", restMin: m.restMin || 0, ok: m.ok || 0, fail: m.fail || 0, lastOk: m.lastOk || 0, lastErr: m.status === "failing" ? String(m.lastErr || "").slice(0, 120) : ""}));
 }
 // one short line per sub-department for the "At a glance" list (3 Dec 2026: Mark wants a clear, short presentation)
@@ -4787,7 +4791,9 @@ async function socialTakenTopics(env) {
 async function socialTopicUsed(env, title) { const H = JSON.parse((await srvSetting(env, "max_srv_social_topics").catch(() => null)) || "[]"); H.push({t: socialTopic(title), at: Date.now()}); await srvSetting(env, "max_srv_social_topics", JSON.stringify(H.filter(h => Date.now() - h.at < 60 * 864e5).slice(-200))).catch(() => {}); }
 async function socialPickNote(env, usedNow, taken) {
   const used = new Set(JSON.parse((await srvSetting(env, "max_srv_social_used").catch(() => null)) || "[]")); for (const u of usedNow) used.add(u);
-  const notes = (await listNotes(env.MAX_MEMORY)).filter(n => !n.deleted && /maritime/i.test(n.category || "") && /imo|ilo|convention|code|solas|marpol|stcw|mlc|colreg|ism|isps/i.test((n.category || "") + " " + (n.title || "") + " " + (n.tags || []).join(" ")) && String(n.body || "").length > 500);
+  // 11 Dec 2026 (Mark): "Did you know?" posts come from the convention and code notes in Library › Research — never from news or updates
+  const notes = (await listNotes(env.MAX_MEMORY)).filter(n => !n.deleted && /maritime/i.test(n.category || "") && /convention|code|ilo/i.test(n.category || "") && !/update|news|sealex|meeting|circular/i.test(n.category || "")
+    && !/^\s*\d{1,2}\s+\w{3,9}\s+\d{4}\b|^\s*\d{4}-\d\d-\d\d/.test(n.title || "") && SOCIAL_TOPICS.includes(socialTopic(n.title)) && String(n.body || "").length > 500);
   const ok = n => !taken.has(socialTopic(n.title));
   let pick = notes.find(n => ok(n) && !used.has(n.id));
   if (!pick && notes.some(ok)) { await srvSetting(env, "max_srv_social_used", "[]").catch(() => {}); pick = notes.find(n => ok(n) && !usedNow.includes(n.id)); }
@@ -4801,21 +4807,59 @@ Post JSON: {"template","title","source_line","caption","data","facts"}.
 - facts: one entry per claim shown in the post: {"text": the claim, "must_appear": [exact words/numbers/dates as they are written on the source page, e.g. "23 February 2006"], "sources": [2 or more full page addresses from DIFFERENT websites; at least one from ${SOCIAL_PRIMARY}]}.
 - EVERY number and date shown in the post must be inside some must_appear string. Short lines: each text line max about 34 characters (title and big values shorter).
 - Use only facts and dates that BOTH sources are sure to show (lesson 2 Dec 2026: a STCW post was held because Wikipedia lacked "25 June 2010"; use the main adoption / entry-into-force dates).
-- Use only page addresses you are sure exist. If you are not sure of any real page address, return {"skip": "no sure source"}. Never invent a URL, a number or a date.
+- Sources: use ONLY the SOURCE PAGES given to you (their addresses and their text). Never invent a URL, a number or a date. If the pages do not show enough simple facts, return {"skip": "pages show too little"}.
 Templates and data shapes:
 keyfacts: {"cols":{"a":{"label":"Adopted","value":"23 Feb 2006","sub":["ILO, Geneva"]},"b":{"label":"In force","value":"20 Aug 2013","sub":["line","line"]}},"blocks":[{"label":"Applies to","lines":["line","line"],"sub":["small line"]}],"list":{"label":"The Code: 5 Titles","items":["max 5 short items"]}}
 checklist (1 to 5 items): {"items":[{"head":"Fire drill","sub":["Every crew member, at least once","every month"]}]}  — only rules whose cited regulation states that exact frequency.
 timeline (3 to 6 items): {"items":[{"year":"1978","head":"Convention adopted","sub":"7 July 1978"}]}
-didyouknow (3 to 6 rows): {"rows":[{"key":"1","text":"one simple fact a seafarer would enjoy"}]} — plain, informative facts from the note (what it is, why it exists, one surprising detail); no advice, no opinions. Title like "Did you know? MLC 2006".`;
+didyouknow (3 to 6 rows): {"rows":[{"key":"1","text":"one simple fact a seafarer would enjoy"}]} — plain, informative facts from the note (what it is, why it exists, one surprising detail); no advice, no opinions. Title = the convention or code's short name, e.g. "The MLC, 2006" (the card already says "Did you know?").`;
+
+// 11 Dec 2026 (Mark: "why is my post slow to create"): the AI had to name source pages from memory and often answered "no sure source".
+// Now Max opens the pages himself — the IMO/ILO page of the convention (from the note's own links or this list) and its Wikipedia page —
+// and gives their text to the AI, which copies the facts word for word; Max checks every fact on both pages before sending.
+const SOCIAL_SRC = {
+  SOLAS: ["https://www.imo.org/en/about/conventions/pages/international-convention-for-the-safety-of-life-at-sea-(solas),-1974.aspx", "International_Convention_for_the_Safety_of_Life_at_Sea"],
+  STCW: ["https://www.imo.org/en/about/conventions/pages/international-convention-on-standards-of-training,-certification-and-watchkeeping-for-seafarers-(stcw).aspx", "International_Convention_on_Standards_of_Training,_Certification_and_Watchkeeping_for_Seafarers"],
+  MLC: ["https://www.ilo.org/international-labour-standards/maritime-labour-convention-2006-0/mlc-2006-what-it-and-what-it-does", "Maritime_Labour_Convention"],
+  SAR: ["https://www.imo.org/en/about/conventions/pages/international-convention-on-maritime-search-and-rescue-(sar).aspx", "International_Convention_on_Maritime_Search_and_Rescue"],
+  OPRC: ["https://www.imo.org/en/about/conventions/pages/international-convention-on-oil-pollution-preparedness,-response-and-co-operation-(oprc).aspx", "International_Convention_on_Oil_Pollution_Preparedness,_Response_and_Co-operation"],
+  CLC: ["https://www.imo.org/en/about/conventions/pages/international-convention-on-civil-liability-for-oil-pollution-damage-(clc).aspx", "International_Convention_on_Civil_Liability_for_Oil_Pollution_Damage"],
+  LLMC: ["https://www.imo.org/en/about/conventions/pages/convention-on-limitation-of-liability-for-maritime-claims-(llmc).aspx", "Convention_on_Limitation_of_Liability_for_Maritime_Claims"],
+  TONNAGE: ["https://www.imo.org/en/about/conventions/page/international-convention-on-tonnage-measurement-of-ships.aspx", "International_Convention_on_Tonnage_Measurement_of_Ships"],
+  ISM: ["https://www.imo.org/en/ourwork/humanelement/pages/ISMCode.aspx", "International_Safety_Management_Code"],
+  MARPOL: ["", "MARPOL_73/78"], COLREG: ["", "International_Regulations_for_Preventing_Collisions_at_Sea"], ISPS: ["https://www.imo.org/en/ourwork/security/pages/faq.aspx", "International_Ship_and_Port_Facility_Security_Code"],
+  "LOAD LINE": ["", "International_Convention_on_Load_Lines"], BWM: ["https://www.imo.org/en/mediacentre/hottopics/pages/implementing-the-bwm-convention.aspx", "Ballast_Water_Management_Convention"],
+  "HONG KONG": ["https://www.imo.org/en/MediaCentre/PressBriefings/Pages/Hong-Kong-Convention-entry-into-force.aspx", "Hong_Kong_International_Convention_for_the_Safe_and_Environmentally_Sound_Recycling_of_Ships"],
+  FAL: ["", "Convention_on_Facilitation_of_International_Maritime_Traffic"], IMDG: ["https://www.imo.org/en/publications/pages/imdg%20code.aspx", "International_Maritime_Dangerous_Goods_Code"]};
+const SOC_PRIM = /(^|\.)(imo\.org|ilo\.org|treaties\.un\.org|legal\.un\.org)$/;
+async function socialPages(env, note) {
+  const topic = socialTopic(note.title), known = SOCIAL_SRC[topic] || ["", ""];
+  const links = [...String(note.body || "").matchAll(/href="(https:\/\/[^"]+)"/g)].map(m => m[1].replace(/&amp;/g, "&"));
+  const prim = [...new Set([...links.filter(u => SOC_PRIM.test(hostOf2(u)) && new RegExp(topic.split(" ")[0], "i").test(decodeURIComponent(u))), known[0]].filter(Boolean))].slice(0, 2);
+  const other = [known[1] ? "https://en.wikipedia.org/wiki/" + known[1] : "", ...links.filter(u => !SOC_PRIM.test(hostOf2(u)))].filter(Boolean).slice(0, 1);
+  const out = [];
+  for (const u of [...prim, ...other]) { try { const r = await fetch(u, {headers: {"User-Agent": "Mozilla/5.0 (compatible; MaxBot/1.0)", Accept: "text/html"}, redirect: "follow", signal: AbortSignal.timeout(15000)}); if (!r.ok) continue;
+      const t = socialPlain(String(await r.text()).slice(0, 600000).replace(/<(script|style|nav|header|footer|noscript)[\s\S]*?<\/\1>/gi, " ")); if (t.length > 400) out.push({url: r.url || u, primary: SOC_PRIM.test(hostOf2(r.url || u)), text: t}); } catch {} }
+  return out;
+}
 async function socialMakeOne(env, template, note) {
-  let feedback = "";
+  let feedback = ""; const pages = await socialPages(env, note), P = pages.filter(x => x.primary), O = pages.filter(x => !x.primary);
+  if (!P.length || !O.length) return {skipped: "source pages could not be opened (" + (P.length ? "no second website" : "no IMO/ILO page") + ")"};
+  const norm = t => String(t || "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").toLowerCase();
+  const pagesTxt = pages.map(x => `--- PAGE ${x.url} ---\n${x.text.slice(0, x.primary ? 5000 : 4000)}`).join("\n\n");
   for (let i = 0; i < 3; i++) {
-    const prompt = `Template: ${template}\nNote title: ${note.title}\nNote category: ${note.category}\nNote text (Mark's verified notes):\n${socialPlain(note.body).slice(0, 6000)}` + (feedback ? `\n\nYour previous post was refused. Fix these problems and answer again:\n${feedback}` : "");
+    const prompt = `Template: ${template}\nNote title: ${note.title}\nNote text (Mark's verified notes):\n${socialPlain(note.body).slice(0, 3000)}\n\nSOURCE PAGES (Max opened them; use ONLY these addresses as sources and copy must_appear words exactly from their text — each fact must be written on one IMO/ILO page AND one other page):\n${pagesTxt}` + (feedback ? `\n\nYour previous post was refused. Fix these problems and answer again:\n${feedback}` : "");
     const r = await brainAsk(env, SOCIAL_SYSTEM, prompt, 3500); if (r.error) throw new Error(r.error);
     const d = r.data; if (d && d.skip) return {skipped: cleanText(String(d.skip), 120)};
     const post = d && d.post; if (!post || typeof post !== "object") { feedback = "answer was not a post object"; continue; }
     post.template = template;
     if (SOCIAL_TOPICS.includes(socialTopic(post.title)) && socialTopic(post.title) !== socialTopic(note.title)) { feedback = `the post must be about ${note.title} only (its title must name it)`; continue; }
+    // Max checks every fact on the pages he opened before sending: one IMO/ILO page and one other page must show its words
+    const errs = []; post.facts = (Array.isArray(post.facts) ? post.facts : []).filter(f => f && typeof f === "object");
+    for (const [n, f] of post.facts.entries()) { const must = (f.must_appear || []).map(String).filter(Boolean), on = x => must.length && must.every(m => norm(x.text).includes(norm(m)));
+      const p1 = P.find(on), p2 = O.find(on); if (!p1 || !p2) errs.push(`fact ${n + 1}: ${must.map(m => '"' + m + '"').join(", ")} is not written on ${!p1 ? "the IMO/ILO page" : "the second page"} — copy the words exactly, or drop the fact`); else f.sources = [p1.url, p2.url]; }
+    if (!post.facts.length) errs.push("facts[] is empty");
+    if (errs.length) { feedback = errs.slice(0, 8).join("\n"); continue; }
     const a = await socialApi(env, "/api/posts", post);
     if (a.status === 200 && a.j && (a.j.ok || a.j.id)) return {id: a.j.id, title: post.title};
     if (a.status === 400 && a.j && Array.isArray(a.j.errors)) { feedback = a.j.errors.slice(0, 8).join("\n"); continue; }
@@ -4987,7 +5031,15 @@ async function socialCron(env, when) {
   if (!env.MAX_MEMORY || !socialCfg(env)) return "not set up";
   const d = new Date(when || Date.now()), today = d.toISOString().slice(0, 10), h = d.getUTCHours(), out = [];
   const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");
-  // 11 Dec 2026: drafting once a night (3 am Manila), 6 am only if posts are still missing; Remake drafts at once
+  // 11 Dec 2026: drafting once a night (3 am Manila), 6 am only if posts are still missing; Remake drafts at once.
+  // A post day within the next 2 days with no post → Max drafts at once, any hour (a post must never miss its day).
+  const urgent = async page => { try { const days = page === "gundam" ? [2, 4, 6] : [1, 3, 5], nowMs = d.getTime(); let slots = 0;
+      for (let k = 0; k < 3; k++) { const t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + k, 12); if (t > nowMs && t - nowMs < 48 * 3600e3 && days.includes(new Date(t).getUTCDay())) slots++; }
+      if (!slots) return false; const l = await socialApi(env, "/api/posts?page=" + page), nowS = nowMs / 1000;
+      const act = (l.j?.posts || []).filter(p => (p.page || "sea") === page && (["pending", "held", "verifying"].includes(p.status) || (p.status === "scheduled" && (p.slot_utc || 0) > nowS && (p.slot_utc || 0) < nowS + 48 * 3600)));
+      return act.length < slots; } catch { return false; } };
+  if (![19, 22].includes(h) && await urgent("sea")) { try { const w = await socialFill(env, when); out.push("post day close — prepared " + w.ids.length + " (ready: " + w.stock + ")"); } catch (e) { out.push("fill failed: " + String(e.message || e).slice(0, 80)); } }
+  if (![19, 22].includes(h) && await urgent("gundam")) { try { const g = await gundamFill(env, when); out.push("Gundam Isle post day close — prepared " + g.made.length); } catch (e) { out.push("Gundam Isle fill failed: " + String(e.message || e).slice(0, 80)); } }
   if ([19, 22].includes(h)) { try { const w = await socialFill(env, when); out.push("prepared " + w.ids.length + " (ready: " + w.stock + ")"); } catch (e) { out.push("fill failed: " + String(e.message || e).slice(0, 80)); }
     try { const g = await gundamFill(env, when); out.push("Gundam Isle prepared " + g.made.length + " (ready: " + g.stock + ")"); } catch (e) { out.push("Gundam Isle fill failed: " + String(e.message || e).slice(0, 80)); } }
   out.push(await socialFollow(env).catch(e => "follow failed: " + e.message));

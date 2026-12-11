@@ -53,7 +53,7 @@ await p.click('#deptL [data-dept="system"], #deptR [data-dept="system"]'); await
 for (const r of await p.locator(".dept-ov.drop").all()) { await r.click(); await p.waitForTimeout(150); }
 await p.waitForTimeout(500); let t = await p.textContent("#deptBody");
 ok(/Errors.*Hobby Isle: site not rebuilt.*Job Checks every department/.test(t), "Guard dropdown: errors, then its job", t.slice(0, 300));
-ok(/AI brains.*Gemini \(main brain\)Working now.*GroqStandby.*Resting · back in 18 min.*Failing.*Job Runs the free AIs/.test(t) && !/Functioning/.test(t), "Brain dropdown: one AI working now, others standby / resting / failing, then its job");
+ok(/AI brains.*Gemini \(main brain\)Working now.*GroqStandby \(quota left\).*Resting \(quota used up\) · back in 18 min.*Failing.*Job Runs the free AIs/.test(t) && !/Functioning/.test(t), "Brain dropdown: one AI working now, others standby / resting / failing, then its job");
 ok(/Last backup.*Date.*Job Counts notes/.test(t), "Backup dropdown: last backup date, then its job");
 ok(/Analyst report.*Library.*Job Reads every department/.test(t), "Analyst dropdown: the analyst report, then its job");
 ok(!/things? to look at — listed above/.test(t.split("Brain system")[0].split("Chief Guard2 errors")[1] || ""), "no repeated '⚠ things to look at' line under Chief Guard");

@@ -948,6 +948,7 @@ body.vault-mode .lib-sticky{background:#1e1f2e;box-shadow:0 0 0 100vmax #1e1f2e}
 .sv-h{margin:12px 0 4px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:#8fa6bc;font-weight:600}.sv-p{word-break:break-all}
 .fb-done-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:12px 14px;margin:8px 0;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06)}
 .fb-done-row .fb-day{flex:1 0 100%;font-size:.72rem;color:#8fa6bc}.fb-done-row b{flex:1;font-size:.9rem}.fb-making b{color:#bfcfdc;font-weight:500}
+.fb-making b{flex:1 0 100%}.fb-making .muted{flex:1 0 100%;font-size:.74rem}   /* 11 Dec 2026: 'Max is creating this post…' on one line, what it will be below */
 .am-tbl td:nth-child(n+2),.am-tbl th:nth-child(n+2){text-align:right}
 .ov-foot{margin:6px 0 0;font-size:.6rem;color:#6f879c;text-align:center;line-height:1.3}
 .dept-ov-more .dept-kv span:first-child{color:#8fa6bc}
@@ -6615,7 +6616,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   body.append(box)}
  // 10 Dec 2026 (Mark): an entry that has its own Overview table (Moderate, Risk, Investment trade) shows that same table in its dropdown
  // 11 Dec 2026 (Mark): System — dropdown = the key thing + the job; page = the full breakdown
- const SYS_ST={working:['Working now','up'],standby:['Standby','muted'],resting:['Resting','warn'],failing:['Failing','down']};
+ const SYS_ST={working:['Working now','up'],standby:['Standby (quota left)','muted'],resting:['Resting (quota used up)','warn'],failing:['Failing','down']};
  function sysWhen(t){return t?new Date(t).toLocaleDateString([], {day:'numeric',month:'short',year:'numeric'}):'—'}
  function sysAgo(t){if(!t)return 'never';const m=Math.round((Date.now()-t)/6e4);return m<60?Math.max(1,m)+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'}
  function sysErrRows(E,full){return E.length?'<div class="sys-list">'+E.map(e=>'<div class="sys-err '+e.level+'"><span class="sys-tag">'+(e.level==='error'?'Error':'Warning')+'</span><div><b>'+dcE(e.text)+'</b>'+(full?'<small>'+(e.never?'Never ran':e.days?'For '+e.days+' day'+(e.days===1?'':'s'):'Today')+(e.fix?' · '+dcE(e.fix):'')+'</small>':'')+'</div></div>').join('')+'</div>':'<p class="dept-note"><span class="ok">✓ No errors</span></p>'}
