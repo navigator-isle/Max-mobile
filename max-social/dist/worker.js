@@ -244,14 +244,14 @@ var WIDTHS = { "400": { "32": 281, "33": 288, "34": 466, "35": 633, "36": 642, "
 var measure = tableMeasure(WIDTHS);
 var J = (o, status2 = 200) => new Response(JSON.stringify(o), { status: status2, headers: { "content-type": "application/json" } });
 var now = () => Math.floor(Date.now() / 1e3);
-var MAX_SOCIAL_VERSION = "max-social-2026-12-09b";
+var MAX_SOCIAL_VERSION = "max-social-2026-12-11a";
 var MAX_PAGE_BYTES = 45e4;
 var MIN_LEAD = 11 * 60;
 var SLOT_WEEKDAY = { keyfacts: 1, checklist: 3, timeline: 5, didyouknow: 5 };
 var GUNDAM_PAGE_ID = "101056871517232";
 function pageCfg(env, page = "sea") {
   if (page === "gundam") return { key: "gundam", name: "Gundam Isle", id: env.FB_PAGE_ID_GUNDAM || GUNDAM_PAGE_ID, token: env.FB_PAGE_TOKEN_GUNDAM, tokenName: "FB_PAGE_TOKEN_GUNDAM", days: [2, 4, 6], primaries: ["hobbyisle.com"], minHosts: 1, maxBytes: 3e6 };
-  return { key: "sea", name: "All About Sea", id: env.FB_PAGE_ID, token: env.FB_PAGE_TOKEN, tokenName: "FB_PAGE_TOKEN", days: null, primaries: primaries(env), minHosts: 2, maxBytes: MAX_PAGE_BYTES };
+  return { key: "sea", name: "All About Sea", id: env.FB_PAGE_ID, token: env.FB_PAGE_TOKEN, tokenName: "FB_PAGE_TOKEN", days: [1, 3, 5], primaries: primaries(env), minHosts: 2, maxBytes: MAX_PAGE_BYTES };
 }
 var pageOfContent = (c) => c && c.page || "sea";
 var schemaOk = false;

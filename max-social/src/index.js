@@ -4,7 +4,7 @@ import { WIDTHS } from '../public/widths.js';
 const measure = tableMeasure(WIDTHS);
 const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
 const now = () => Math.floor(Date.now() / 1000);
-export const MAX_SOCIAL_VERSION = 'max-social-2026-12-09b';
+export const MAX_SOCIAL_VERSION = 'max-social-2026-12-11a';
 const MAX_PAGE_BYTES = 450_000;
 const MIN_LEAD = 11 * 60; // Facebook minimum for scheduled posts is 10 min
 const SLOT_WEEKDAY = { keyfacts: 1, checklist: 3, timeline: 5, didyouknow: 5 }; // UTC weekday; 20:00 PH = 12:00 UTC
@@ -13,7 +13,8 @@ const SLOT_WEEKDAY = { keyfacts: 1, checklist: 3, timeline: 5, didyouknow: 5 }; 
 const GUNDAM_PAGE_ID = '101056871517232';
 export function pageCfg(env, page = 'sea') {
   if (page === 'gundam') return { key: 'gundam', name: 'Gundam Isle', id: env.FB_PAGE_ID_GUNDAM || GUNDAM_PAGE_ID, token: env.FB_PAGE_TOKEN_GUNDAM, tokenName: 'FB_PAGE_TOKEN_GUNDAM', days: [2, 4, 6], primaries: ['hobbyisle.com'], minHosts: 1, maxBytes: 3_000_000 };
-  return { key: 'sea', name: 'All About Sea', id: env.FB_PAGE_ID, token: env.FB_PAGE_TOKEN, tokenName: 'FB_PAGE_TOKEN', days: null, primaries: primaries(env), minHosts: 2, maxBytes: MAX_PAGE_BYTES };
+  // 11 Dec 2026 (Mark): All About Sea posts are all "Did you know?" now — Mon / Wed / Fri 8 pm, whatever the template
+  return { key: 'sea', name: 'All About Sea', id: env.FB_PAGE_ID, token: env.FB_PAGE_TOKEN, tokenName: 'FB_PAGE_TOKEN', days: [1, 3, 5], primaries: primaries(env), minHosts: 2, maxBytes: MAX_PAGE_BYTES };
 }
 const pageOfContent = (c) => (c && c.page) || 'sea';
 // The page column is added on first use, so no manual database step is needed.

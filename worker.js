@@ -4095,7 +4095,12 @@ const DEPT_BUILD = {
       ...waitC.map(c => (c.spam ? "Looks like spam" : "Question") + ` from ${c.from}: “${c.text.slice(0, 100)}”` + (c.draft ? ` — draft answer: “${c.draft}”` : "")),
       "Workers: SEO, content creator, fact checker (2+ websites, 1 official), comments watcher, best-time finder", "You approve every post; Max never posts, answers or hides by himself",
       ...(ctx.mail_advertising || []).slice(0, 3).map(m => "Email (from Secretary): " + m.subject)];
-    const sub = deptSub("allaboutsea", "All about sea", checks, info, env.MAXSOCIAL_URL ? "url:" + String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/review" : "");
+    // 11 Dec 2026 (Mark): the overview shows only the week's 3 posts — approved (with date), not yet approved, being created
+    const weekOf = (pg, c) => { const ap = (live?.next_posts || []).filter(p => (p.page || "sea") === pg && Date.parse(p.when_utc) - now < 8 * 864e5), wt = (c.pending || 0) + (c.held || 0) + (c.verifying || 0), mk = Math.max(0, 3 - ap.length - wt);
+      const d = t => new Date(Date.parse(t) + 8 * 36e5).toUTCString().slice(0, 11).replace(",", "");
+      return {summary: ap.length + " approved · " + wt + " not yet approved" + (mk ? " · " + mk + " being created" : ""), info: [...ap.map(p => "Approved: " + p.title + " — " + d(p.when_utc)), "Not yet approved: " + wt, ...(mk ? ["Being created: " + mk] : [])]}; };
+    const keepChk = c => !/^(Posts approved|No posts held|3 posts planned for the next 7 days|Scheduled posts)/.test(c.name) && !(c.name === "Max keeps 3 posts ready" && c.ok);
+    const W1 = weekOf("sea", counts), sub = deptSub("allaboutsea", "All about sea", checks.filter(keepChk), W1.info.concat(gone.map(id => `Post #${id} was deleted in Meta Planner — it will not go out.`)), env.MAXSOCIAL_URL ? "url:" + String(env.MAXSOCIAL_URL).replace(/\/+$/, "") + "/review" : ""); sub.summary = W1.summary;
     sub.actions = waitC.flatMap(c => [...(c.draft ? [{label: "Post answer to " + c.from, path: "/api/advertising/comment", body: {id: c.id, action: "reply"}}] : []), ...(c.spam ? [{label: "Hide spam from " + c.from, path: "/api/advertising/comment", body: {id: c.id, action: "hide"}}] : []), {label: "Skip", path: "/api/advertising/comment", body: {id: c.id, action: "skip"}}]);
     // 9 Dec 2026 (Mark): second page "Gundam Isle" — Gundam posts made from Hobby Isle pages, 3 a week (Tue/Thu/Sat 8 pm), approved by Mark
     const gc = live?.pages?.gundam || {}, GW = JSON.parse((await srvSetting(env, "max_srv_gundam_week").catch(() => null)) || "null");
@@ -4106,8 +4111,7 @@ const DEPT_BUILD = {
       dc("Posts approved", !(gc.pending > 0), (gc.pending || 0) + " post(s) wait for your approval — see them below", {soft: true}), dc("No posts held", !(gc.held > 0), (gc.held || 0) + " held (a fact was not on the Hobby Isle page)", {soft: true}),
       dc("Max keeps 3 posts ready", !!GW && !GW.skipped?.length, GW ? `last run ${GW.date}: ${(GW.made || []).length} new` + (GW.skipped?.length ? " — not possible: " + GW.skipped.join("; ").slice(0, 160) : "") : "first posts at the next 4, 6 or 8 pm (Manila)", {soft: true}),
       dc("3 posts planned for the next 7 days", gNext >= 3, gNext + " planned", {soft: true})];
-    const gSub = deptSub("gundamisle", "Gundam Isle", gChecks, ["Facebook page Gundam Isle (ID 101056871517232), linked to hobbyisle.com", "3 posts a week: Tuesday, Thursday and Saturday at 8 pm (Manila)",
-      "Made only from Hobby Isle's own Gundam pages (feed and sitemap); every fact must be written on the page the post links to", "Each caption ends with the link to that Hobby Isle page", "Original cards only — no Bandai or shop pictures", "You approve every post; Max never posts by himself"], "");
+    const W2 = weekOf("gundam", gc), gSub = deptSub("gundamisle", "Gundam Isle", gChecks.filter(keepChk), W2.info, ""); gSub.summary = W2.summary;
     return [sub, gSub];
   },
   system(env, ctx) {
@@ -4147,7 +4151,7 @@ function deptSummary(d, s, ctx) {
     if (s.id === "email") return ctx.sec_email_on ? (ctx.sec_mail_log || []).filter(m => now - m.at < 7 * 864e5).length + " emails this week" : "Paused until you say so";
     if (d === "apps") { const st = (ctx.apps || {})[s.id] || {}; if (st.stage === "production") return "Live on Google Play" + (st.inst?.total ? " · " + st.inst.total.toLocaleString("en-US") + " installs" : ""); return (APP_STAGE_WORDS[st.stage] || "Building") + " · checklist " + APP_STEPS.filter(([k]) => st.steps?.[k]).length + " of " + APP_STEPS.length; }
     if (d === "websites") { const site = (ctx.guard?.sites || []).find(x => /hobbyisle/.test(x.url || "")), an = site?.analytics || {}; return (site ? (site.up ? "Online" : "DOWN") : "Not checked yet") + (an.week ? " · " + (an.week.visitors || 0).toLocaleString("en-US") + " visitors this week" : ""); }
-    if (d === "advertising") { const c = ctx.adv?.social?.counts || {}; return (c.pending || 0) + " waiting for your OK · " + (c.scheduled || 0) + " scheduled"; }
+    if (d === "advertising") return s.summary || "";   // 11 Dec 2026: set by the Ads department (approved / not yet approved / being created)
     if (s.id === "chiefguard") { const r = Object.values(ctx.chief_register || {}); return r.length ? r.filter(x => x.hard).length + " errors · " + r.filter(x => !x.hard).length + " warnings" : "No open problems"; }
     if (s.id === "brain") { const m = ctx.meter || []; return m.length ? m.filter(x => x.status === "ok" || x.status === "idle").length + " of " + m.length + " AIs working" : "No AI meter yet"; }
     if (s.id === "backup") { const l = ctx.backup_state?.lastCheck; return l ? l.notes + " notes · " + l.memories + " memories counted" : "First count tonight"; }
@@ -4174,7 +4178,7 @@ function deptStat(d, s, ctx) {
     if (s.id === "email") return ctx.sec_email_on ? [String((ctx.sec_mail_log || []).filter(m => now - m.at < 7 * 864e5).length), "emails this week"] : ["Paused", "until you say so"];
     if (d === "apps") { const st = (ctx.apps || {})[s.id] || {}; if (st.stage === "production") return [st.inst?.total ? st.inst.total.toLocaleString("en-US") : "Live", st.inst?.total ? "installs" : "on Google Play"]; return [APP_STAGE_WORDS[st.stage] || "Building", "checklist " + APP_STEPS.filter(([k]) => st.steps?.[k]).length + "/" + APP_STEPS.length]; }
     if (d === "websites") { const site = (ctx.guard?.sites || []).find(x => /hobbyisle/.test(x.url || "")), an = site?.analytics || {}; return an.week ? [(an.week.visitors || 0).toLocaleString("en-US"), "visitors this week"] : [site ? (site.up ? "Online" : "DOWN") : "—", "visitors not read yet"]; }
-    if (d === "advertising") { const c = ctx.adv?.social?.counts || {}; return [String(c.pending || 0), "waiting for your OK"]; }
+    if (d === "advertising") { const m = /^(\d+) approved/.exec(s.summary || ""); return m ? [m[1] + " of 3", "approved this week"] : ["—", "posts"]; }
     if (s.id === "chiefguard") { const r = Object.values(ctx.chief_register || {}); const h = r.filter(x => x.hard).length, w = r.length - h; return [String(h), (h === 1 ? "error" : "errors") + (w ? " · " + w + " warn." : "")]; }
     if (s.id === "brain") { const m = ctx.meter || []; return [m.filter(x => x.status === "ok" || x.status === "idle").length + "/" + m.length, "AIs working"]; }
     if (s.id === "backup") { const l = ctx.backup_state?.lastCheck; return [l ? String(l.notes) : "—", "notes saved"]; }
@@ -4692,7 +4696,7 @@ async function runAgentReport(env, id, opts = {}) {
 // Max-Social; Max-Social checks every fact against 2+ websites; nothing is posted until Mark approves on the review page.
 // Runs Saturday 4, 6 or 8 pm Manila (after Gemini's daily reset) until 3 posts are in; the very first batch is drafted at the next of those hours.
 // No email (Mark: email off for now) — the "All about sea" window shows the posts waiting for approval.
-const SOCIAL_TEMPLATES = ["keyfacts", "checklist", "timeline"];
+const SOCIAL_TEMPLATES = ["didyouknow", "didyouknow", "didyouknow"];   // 11 Dec 2026 (Mark): All About Sea posts are all "Did you know?" — simple maritime facts from Library › Research
 const SOCIAL_PRIMARY = "imo.org, ilo.org, treaties.un.org or legal.un.org";
 function socialCfg(env) { const u = String(env.MAXSOCIAL_URL || "").trim().replace(/\/+$/, "").replace(/\/review$/, ""), t = String(env.MAXSOCIAL_TOKEN || "").trim(); return t && (env.MAXSOCIAL?.fetch || /^https:\/\/[^/\s]+$/.test(u)) ? {u: u || "https://max-social", t} : null; }
 // 8 Dec 2026: Max showed "Max-Social reachable — answered 404". Cloudflare does not let one Worker fetch another Worker of the same account by its
@@ -4744,7 +4748,8 @@ Post JSON: {"template","title","source_line","caption","data","facts"}.
 Templates and data shapes:
 keyfacts: {"cols":{"a":{"label":"Adopted","value":"23 Feb 2006","sub":["ILO, Geneva"]},"b":{"label":"In force","value":"20 Aug 2013","sub":["line","line"]}},"blocks":[{"label":"Applies to","lines":["line","line"],"sub":["small line"]}],"list":{"label":"The Code: 5 Titles","items":["max 5 short items"]}}
 checklist (1 to 5 items): {"items":[{"head":"Fire drill","sub":["Every crew member, at least once","every month"]}]}  — only rules whose cited regulation states that exact frequency.
-timeline (3 to 6 items): {"items":[{"year":"1978","head":"Convention adopted","sub":"7 July 1978"}]}`;
+timeline (3 to 6 items): {"items":[{"year":"1978","head":"Convention adopted","sub":"7 July 1978"}]}
+didyouknow (3 to 6 rows): {"rows":[{"key":"1","text":"one simple fact a seafarer would enjoy"}]} — plain, informative facts from the note (what it is, why it exists, one surprising detail); no advice, no opinions. Title like "Did you know? MLC 2006".`;
 async function socialMakeOne(env, template, note) {
   let feedback = "";
   for (let i = 0; i < 3; i++) {
@@ -4824,7 +4829,7 @@ async function socialRedo(env) {
 // Same flow as All About Sea: Max keeps 3 posts ready, Mark approves each one, Max-Social schedules it (Tue/Thu/Sat 8 pm Manila).
 // Every fact must be written on the hobbyisle.com page the post links to; Max checks that before sending, Max-Social checks it again.
 const GUNDAM_SITE = "https://hobbyisle.com";
-const GUNDAM_TEMPLATES = ["keyfacts", "didyouknow", "timeline"];
+const GUNDAM_TEMPLATES = ["keyfacts", "keyfacts", "keyfacts"];   // 11 Dec 2026 (Mark): every Gundam Isle post features ONE Gunpla kit
 async function gundamGet(path) { try { const r = await fetch(/^https:/.test(path) ? path : GUNDAM_SITE + path, {headers: {"User-Agent": "Mozilla/5.0 (compatible; MaxBot/1.0)", Accept: "text/html,application/xml"}, signal: AbortSignal.timeout(20000)}); return r.ok ? await r.text() : ""; } catch { return ""; } }
 async function gundamSources() {
   const out = [], txt = (await gundamGet("/feed.xml")) + "\n" + (await gundamGet("/sitemap.xml"));
@@ -4849,14 +4854,14 @@ async function gundamPick(env, skip) {
 const GUNDAM_SYSTEM = `You prepare one Facebook infographic post for the page "Gundam Isle" (Gunpla model kits). Every post comes from one page of the website Hobby Isle, and links to it. Use ONLY facts written in the page text you are given.
 Reply with {"post": {...}} or, if the text has nothing good for a post, {"skip": "short reason"}.
 Post JSON: {"template","title","source_line","caption","data","facts"}.
-- Pick ONE subject from the text (one kit, one grade, one series' releases, one buying tip) — not the whole page. Never repeat a subject listed under "Do not repeat".
+- 11 Dec 2026 (Mark): FEATURE ONE GUNPLA KIT from the text: its name, grade and scale, when it was released, which anime / series it comes from, and its size or parts count if written. Never repeat a kit listed under "Do not repeat".
 - title: max about 26 characters. source_line: "Source: Hobby Isle" plus a short page name, max about 40 characters.
-- caption: friendly plain English for Gunpla fans, max 600 characters, 2 or 3 hashtags (#Gunpla #Gundam ...), and its LAST line is exactly the page link you are given. No prices, stock or "on sale" claims unless written in the text. No made-up opinions of other people.
+- caption: friendly plain English for Gunpla fans, max 600 characters, 2 or 3 hashtags (#Gunpla #Gundam ...), and its LAST line is "See all <grade name> Gunpla >> " followed by the page link you are given (e.g. "See all RG Gunpla >> https://hobbyisle.com/gundam/real-grade-list/"). No prices, stock or "on sale" claims unless written in the text. No made-up opinions of other people.
 - facts: one entry per claim shown in the picture: {"text": the claim, "must_appear": [words/numbers COPIED EXACTLY from the page text, e.g. "Perfect Grade" or "1/60"], "sources": [the page link]}.
 - EVERY number and date shown in the picture (title included) must be inside some must_appear string, written exactly as in the page text.
 - Short lines: each text line max about 32 characters (title and big values shorter). Never invent a kit, a date or a number.
 Templates and data shapes:
-keyfacts: {"cols":{"a":{"label":"Grade","value":"PG","sub":["1/60 scale"]},"b":{"label":"Released","value":"Dec 2020","sub":["line"]}},"blocks":[{"label":"Why it stands out","lines":["line","line"]}],"list":{"label":"Included","items":["max 5 short items"]}}  (use cols, blocks or list — any of them)
+keyfacts (featured kit): {"cols":{"a":{"label":"Grade","value":"RG","sub":["1/144 scale"]},"b":{"label":"Released","value":"Dec 2020","sub":["Japan"]}},"blocks":[{"label":"From the anime","lines":["Mobile Suit Gundam SEED"]},{"label":"Size","lines":["about 13 cm tall"]}],"list":{"label":"Good to know","items":["max 4 short items"]}}  (title = the kit's name)
 didyouknow (3 to 9 rows): {"rows":[{"key":"1","text":"one short fact"}]}  — key is 1-3 characters (1, 2, 3 or PG, RG...)
 timeline (3 to 6 items, oldest first): {"items":[{"year":"1998","head":"First PG kit","sub":"short line"}]}`;
 function gundamNumbers(post) { const texts = [post.title], walk = (v, k) => { if (k === "key" && /^\d$/.test(String(v).trim())) return; if (typeof v === "string") texts.push(v); else if (Array.isArray(v)) v.forEach(x => walk(x)); else if (v && typeof v === "object") Object.entries(v).forEach(([kk, x]) => walk(x, kk)); }; walk(post.data || {});
@@ -4870,7 +4875,7 @@ async function gundamMakeOne(env, template, src, avoid) {
     const post = d && d.post; if (!post || typeof post !== "object") { feedback = "answer was not a post object"; continue; }
     post.page = "gundam"; post.template = template; post.facts = Array.isArray(post.facts) ? post.facts : [];
     post.facts.forEach(f => { if (f && typeof f === "object") f.sources = [src.url]; });
-    post.caption = String(post.caption || "").trim(); if (!post.caption.includes(src.url)) post.caption += "\n\n" + src.url;
+    post.caption = String(post.caption || "").trim(); if (!post.caption.includes(src.url)) { const g = (src.name.match(/\b(PG|MG|RG|HG|SD|EG|Perfect Grade|Master Grade|Real Grade|High Grade|Entry Grade|Ver\.?\s?Ka)\b/i) || [])[1]; post.caption += "\n\nSee all " + (g ? g + " " : "") + "Gunpla >> " + src.url; }
     const errs = [], cov = post.facts.flatMap(f => (f.must_appear || []).map(String));
     for (const m of cov) if (!full.includes(gNorm(m))) errs.push(`"${m}" is not written on the page — copy the words exactly`);
     for (const n of gundamNumbers(post)) if (!cov.some(m => m.includes(n))) errs.push(`the number ${n} is shown but is in no must_appear`);
