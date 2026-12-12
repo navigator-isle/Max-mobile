@@ -10,7 +10,7 @@
 const APP = "https://max-app-axv.pages.dev";              // Mark's own Pages site (the only place code is taken from)
 const SCRIPT = "max-ai-backend";                           // the Worker it updates
 const API = "https://api.cloudflare.com/client/v4";
-const UPDATER_VERSION = "max-updater-2026-12-09";
+const UPDATER_VERSION = "max-updater-2026-12-12";
 const SOCIAL = "max-social";                                // 9 Dec 2026: the Facebook posting Worker can be updated the same way
 
 const json = (o, s = 200, origin = "") => new Response(JSON.stringify(o), { status: s, headers: {
@@ -31,6 +31,14 @@ async function account(env) {
 async function activeVersion(env, acct, script = SCRIPT) {
   const d = await cf(env, `/accounts/${acct}/workers/scripts/${script}/deployments`).catch(() => null);
   return d && d.deployments && d.deployments[0] && d.deployments[0].versions && d.deployments[0].versions[0] && d.deployments[0].versions[0].version_id || null;
+}
+// 12 Dec 2026 (Mark: "make sure the daily and hourly updates work even when Max is not open"): after each install the updater
+// checks the Worker's Cloudflare schedules (Cron Triggers) and adds any that are missing — it never removes one.
+async function ensureCrons(env, acct, script, want) {
+  const cur = await cf(env, `/accounts/${acct}/workers/scripts/${script}/schedules`).catch(() => null);
+  const have = ((cur && cur.schedules) || []).map(x => x.cron), missing = want.filter(c => !have.includes(c));
+  if (missing.length) await cf(env, `/accounts/${acct}/workers/scripts/${script}/schedules`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify([...have, ...missing].map(cron => ({ cron }))) });
+  return { have: [...have, ...missing], added: missing };
 }
 async function manifest() {
   const r = await fetch(APP + "/_update/manifest.json?t=" + Date.now(), { cf: { cacheTtl: 0 } });
@@ -62,7 +70,8 @@ export default {
         form.append("metadata", new Blob([JSON.stringify(meta)], { type: "application/json" }));
         form.append("worker.js", new Blob([code], { type: "application/javascript+module" }), "worker.js");
         await cf(env, `/accounts/${acct}/workers/scripts/${SCRIPT}`, { method: "PUT", body: form });
-        return json({ ok: true, installed: m.version, previous, notes: m.notes || [] }, 200, allow);
+        const crons = await ensureCrons(env, acct, SCRIPT, ["*/10 * * * *", "45 * * * *"]).catch(e => ({ error: String(e.message || e) }));
+        return json({ ok: true, installed: m.version, previous, notes: m.notes || [], crons }, 200, allow);
       }
       // Max-Social: only its code changes; its database, secrets (Page tokens), pictures/fonts and 3-minute schedule stay
       if (url.pathname === "/deploy-social" && req.method === "POST") {
@@ -78,7 +87,8 @@ export default {
         form.append("metadata", new Blob([JSON.stringify(meta)], { type: "application/json" }));
         form.append("worker.js", new Blob([code], { type: "application/javascript+module" }), "worker.js");
         await cf(env, `/accounts/${acct}/workers/scripts/${SOCIAL}`, { method: "PUT", body: form });
-        return json({ ok: true, installed: m.social.version, previous }, 200, allow);
+        const crons = await ensureCrons(env, acct, SOCIAL, ["*/3 * * * *"]).catch(e => ({ error: String(e.message || e) }));
+        return json({ ok: true, installed: m.social.version, previous, crons }, 200, allow);
       }
       if (url.pathname === "/rollback" && req.method === "POST") {
         const acct = await account(env), b = await req.json().catch(() => ({}));

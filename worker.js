@@ -328,7 +328,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-12a";
+const WORKER_VERSION = "max-worker-2026-12-12b";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3955,6 +3955,8 @@ async function deptCtx(env) {
   await tryi("adv", async () => await setting(env, "adv_state", {}));
   for (const k of ["chief_register", "ai_budget", "backup_state"]) await tryi(k, async () => await setting(env, k, {}));
   await tryi("ratew", async () => await setting(env, "max_rate_watch", null));
+  await tryi("beat", async () => { const a = await setting(env, "max_cron_beat", null), b = await setting(env, "max_posts_beat", null); return a || b ? {...(b || {}), ...(a || {})} : null; });
+  await tryi("brainNight", async () => { const n = JSON.parse((await srvSetting(env, "max_brain_nightly")) || "{}"); return n.day && !String(n.day).endsWith("~") ? Date.parse(n.day + "T17:30:00Z") : 0; });
   await tryi("liveAt", async () => (await setting(env, "max_live_px", null))?.at || 0);
   await tryi("pxhealth", async () => await setting(env, "max_price_health", null));
   await tryi("live", async () => { const L = await setting(env, "max_live_px", null); return L && Date.now() - (L.at || 0) < 6 * 3600e3 ? L : null; });   // 11 Dec 2026: hourly prices (older than 6 h → not used)
@@ -4300,6 +4302,11 @@ const FRESH = [
   {id: "websites", name: "Hobby Isle SEO and pictures", owner: "Websites", every: "Sunday", max: 9, at: c => c.web?.hobbyisle?.at, src: "hobbyisle.com pages"},
   {id: "social", name: "Max-Social posts", owner: "Advertising", every: "every day", max: 2, at: c => c.adv?.at, src: "Max-Social", soft: true},
   {id: "backup", name: "Backup count", owner: "System › Backup", every: "every day", max: 2, at: c => c.backup_state?.lastCheck?.at, src: "Max's database"},
+  {id: "cron10", name: "Server 10-minute run (Cloudflare schedule */10)", owner: "System", every: "every 10 minutes, even with the app closed", max: 0.03, at: c => c.beat?.ten, src: "Cloudflare Cron Triggers of max-ai-backend"},
+  {id: "cronhour", name: "Server hourly run (Cloudflare schedule :45)", owner: "System", every: "every hour, even with the app closed", max: 0.125, wait: c => !c.beat?.first || (c.now || Date.now()) - c.beat.first < 2 * 3600e3, at: c => c.beat?.hourly, src: "Cloudflare Cron Triggers of max-ai-backend"},
+  {id: "posts_sea", name: "All About Sea drafting run", owner: "Advertising", every: "every hour at :30 (drafts only when a post is missing)", max: 0.125, wait: c => !c.beat?.first || (c.now || Date.now()) - c.beat.first < 2 * 3600e3, at: c => c.beat?.posts_sea, src: "Max-Social review queue"},
+  {id: "posts_gundam", name: "Gundam Isle drafting run", owner: "Advertising", every: "every hour at :40 (drafts only when a post is missing)", max: 0.125, wait: c => !c.beat?.first || (c.now || Date.now()) - c.beat.first < 2 * 3600e3, at: c => c.beat?.posts_gundam, src: "Max-Social review queue"},
+  {id: "brain_nightly", name: "Notes review (checks and self-tests)", owner: "System › Brain", every: "every night, 1 am", max: 1.5, wait: c => !c.beat?.first || (c.now || Date.now()) - c.beat.first < 1.6 * 864e5, at: c => c.brainNight, src: "your notes in the Library"},
   {id: "livepx", name: "Hourly price check", owner: "Finance › Fund Manager", every: "every hour (no AI)", max: 0.125, at: c => c.liveAt, src: "3 or more sources for each kind of price"},
   {id: "ratewatch", name: "Hourly rate check", owner: "Finance › Investments researcher", every: "every hour (no AI)", max: 0.125, at: c => c.ratew?.at, src: "the pages behind each rate"},
   {id: "digest", name: "Chief Analyst digest", owner: "System › Chief Analyst", every: "every day, 7 am", max: 2, at: c => c.digestAt, src: "every department"},
@@ -4309,7 +4316,7 @@ const SX_BUILTIN_NEWEST = "2026-12-02";   // newest dated item built into the Se
 function freshRows(ctx) {
   const now = ctx.now || Date.now();
   return FRESH.map(f => { let at = 0; try { at = Number(f.at(ctx)) || 0; } catch {}
-    const age = at ? (now - at) / 864e5 : null, waiting = !at && (now - FRESH_START) / 864e5 <= f.max, ok = (at > 0 && age <= f.max) || waiting;
+    const age = at ? (now - at) / 864e5 : null, waiting = !at && ((now - FRESH_START) / 864e5 <= f.max || (f.wait && (() => { try { return f.wait(ctx); } catch { return false; } })())), ok = (at > 0 && age <= f.max) || waiting;
     return {id: f.id, name: f.name, owner: f.owner, every: f.every, max: f.max, src: f.src, at, age: age == null ? null : +age.toFixed(1), ok, waiting, soft: !!f.soft || !at, heal: f.heal || ""}; });
 }
 const ageText = r => !r.at ? (r.waiting ? "waiting for its first run" : "never ran") : r.age < 1 ? Math.max(1, Math.round(r.age * 24)) + " h old" : Math.round(r.age) + " day" + (Math.round(r.age) === 1 ? "" : "s") + " old";
@@ -5062,6 +5069,7 @@ async function gundamFill(env, when, force) {
 }
 async function socialCron(env, when, only) {   // only: "sea" | "gundam" | undefined (both)
   if (!env.MAX_MEMORY || !socialCfg(env)) return "not set up";
+  if (only) { try { const B = (await setting(env, "max_posts_beat", null)) || {}; B["posts_" + only] = when || Date.now(); await srvSetting(env, "max_posts_beat", JSON.stringify(B)); } catch {} }
   const d = new Date(when || Date.now()), today = d.toISOString().slice(0, 10), h = d.getUTCHours(), out = [];
   const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");
   // 11 Dec 2026 (Mark: "when the facts don't agree with the sources Max does not create a post and does not try again"): every hour,
@@ -7180,6 +7188,9 @@ export default {
     if (env.MAX_MEMORY) ctx.waitUntil(ensureSchema(env.MAX_MEMORY).then(() => seedNotes(env)).then(() => seedTradingNotesV2(env)).catch(e => console.log("seed failed:", e.message)));
     if (env.MAX_MEMORY) ctx.waitUntil(srvSetting(env, "max_srv_last_cron", JSON.stringify({cron: event?.cron || "?", at: new Date().toISOString()})).catch(() => {}));
     // The 10-minute trigger only runs reports he asked for "now" (one agent per run, so each stays within Cloudflare's limits).
+    // 12 Dec 2026 (Mark: "make sure the daily and hourly updates work even when Max is not open"): every server run leaves a heartbeat,
+    // so the Chief Guard sees at once if Cloudflare stopped running Max's schedules
+    if (event && event.cron && env.MAX_MEMORY) ctx.waitUntil((async () => { const B = (await setting(env, "max_cron_beat", null)) || {}; B[event.cron === "45 * * * *" ? "hourly" : "ten"] = event.scheduledTime || Date.now(); B.first = B.first || event.scheduledTime || Date.now(); await srvSetting(env, "max_cron_beat", JSON.stringify(B)); })().catch(() => {}));
     // 11 Dec 2026 (Mark): hourly jobs without AI, each in its own 10-minute run so no run goes over Cloudflare's 50 outside calls
     if (event && event.cron && event.cron !== "45 * * * *" && env.MAX_MEMORY) { const mi = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
       if (mi >= 10 && mi < 20) ctx.waitUntil(liveMark(env, event.scheduledTime).then(r => console.log("prices:", r)).catch(e => console.log("prices failed:", e.message)));
