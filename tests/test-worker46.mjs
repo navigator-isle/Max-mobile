@@ -35,7 +35,7 @@ ok(r1.errors.length === 4, "four failing sources are reported, not hidden", JSON
 const r2 = await T.sxDeskRun(env, "industry", { ai: false });
 ok(r2.added === 0, "second run does not add the same story twice");
 const r3 = await T.sxDeskRun(env, "imo", { ai: false });
-ok(r3.added === 1 && r3.errors.some(e => /ICS/.test(e)), "IMO desk reads the page date and tolerates the ICS failure", JSON.stringify(r3));
+ok(r3.added === 1 && r3.errors.some(e => /IMO meeting summaries/.test(e)) && !r3.errors.some(e => /ICS/.test(e)), "IMO desk reads the page date and tolerates a source that fails (ICS removed 12 Dec 2026)", JSON.stringify(r3));
 const upd = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='sx_updates'").first()).value);
 const imo = upd.find(u => u.desk === "imo");
 ok(imo && imo.date === "25 Nov 2026" && imo.official && imo.codes.includes("MARPOL"), "IMO update has page date, official flag and MARPOL tag", JSON.stringify(imo));
