@@ -142,6 +142,18 @@ const LESSONS = [
     title: "Emails: the Secretary is the only sender", cause: "SeaLex was set to email Mark by itself, next to the Secretary's own outbox (Mark, 10 Dec 2026: “one system only — the Secretary always manages the email”).", fix: "Every department hands its email to the Secretary (secretarySend / gmailSend): one pause switch, one outbox for anything unusual, one Sent list in Secretary › Email showing which department each email was for.", you: "See Secretary › Email for what was sent.", prevent: "New email features must call secretarySend, never Gmail directly."},
   {id: "apps-play-403", kind: "setup", match: /play.*403|caller does not have permission|quick draft.*(error|permission)/i,
     title: "Quick Draft: Google Play said 403 (no permission)", cause: "Max's Google Play service account had access to Passage Planner only, so Play refused to show Quick Draft (10 Dec 2026).", fix: "Mark added Quick Draft to the service account in Play Console (Users and permissions → App permissions → View app information + Reply to reviews). Max now shows these steps under What to do whenever Play answers 403.", you: "Nothing more — it clears at the next night's check.", prevent: "When a new app is added to Max, give the service account access to it in Play Console the same day."},
+  {id: "jobs-20-minute", kind: "code", match: /never ran|hourly price check|drafting run|fewer than 3 posts/i,
+    title: "Hourly jobs never ran: they waited for :10 and :30, but Max's schedule runs every 20 minutes", cause: "Max's frequent Cloudflare schedule is */20 (:00, :20, :40). The hourly price check (:10), All About Sea drafting (:30) and the calendar clean-up (:30) were placed on 10-minute slots that never come, so prices never updated hourly and All About Sea posts were not made (12 Dec 2026).", fix: "Each job now belongs to one of the hour's three runs: prices and rate check at :00, All About Sea drafting and calendar at :20, Gundam Isle drafting and rate re-check at :40. Every run leaves a heartbeat the Chief Guard watches; the updater adds a missing schedule but never a second frequent one.", you: "", prevent: "Read the real Cloudflare schedule (wrangler.jsonc triggers) before placing a job on a time slot, and test one simulated hour of it."},
+  {id: "rates-list-stale", kind: "code", match: /rates.*(days old|too old)|33 days/i,
+    title: "\"Bank, MP2, bond and fund rates — 33 days old\"", cause: "The age was the OLDEST of the 6 rate lists; one list whose research answer kept coming back thin (fewer than 3 rates) was never marked as checked, although its rates had not changed (12 Dec 2026).", fix: "When every rate of a list is confirmed on its own pages by the hourly rate check (or was found unchanged by the research AI this week), the list counts as checked today; a rate not found on its pages gets one AI re-check a day.", you: "", prevent: "Measure freshness by what was actually verified, not only by when the AI last wrote a full list."},
+  {id: "gundam-overview-page", kind: "code", match: /general category description|no specific kit/i,
+    title: "Gundam Isle: an overview page with no kit details was picked", cause: "Max chose the Entry Grade overview page, which only describes the grade and links to the list, so the AI had no kit to feature (12 Dec 2026).", fix: "Only page parts that list at least 3 kits with release dates are used; overview pages are skipped without an AI try.", you: "", prevent: "Check that a source page has the data a post needs before asking the AI."},
+  {id: "openrouter-quota", kind: "code", match: /openrouter|free-models|per.?day/i,
+    title: "OpenRouter shown as failing when its free daily quota was used up", cause: "OpenRouter's free models allow a limited number of requests a day; after that every call fails with a limit error, which Max counted as 'failing' (12 Dec 2026).", fix: "An AI that only fails because its free quota is used up now shows as Resting (quota used up) until the quota resets at 8 am Manila; real errors still show as Failing.", you: "", prevent: "Tell quota errors (429, per-day limit) apart from real errors."},
+  {id: "ics-feed-unreadable", kind: "code", match: /ICS: nothing readable/i,
+    title: "SeaLex IMO desk: \"ICS: nothing readable\"", cause: "The ICS (International Chamber of Shipping) news feed gives Max nothing he can read (12 Dec 2026).", fix: "ICS was removed from the IMO desk's sources; the desk keeps the IMO's own pages.", you: "", prevent: "A source that stays unreadable is replaced or removed instead of warning every day."},
+  {id: "sea-no-imo-page", kind: "code", match: /no IMO\/ILO page|pages show too little/i,
+    title: "All About Sea: \"source pages could not be opened (no IMO/ILO page)\" / \"pages show too little\"", cause: "Max had no IMO page address for Load Lines, MARPOL, COLREG and FAL, and the BWM page he used was a short news page (12 Dec 2026).", fix: "Max now has the IMO convention page plus a second IMO page for each of them (and up to 2 IMO/ILO pages per post), so the AI gets enough official text.", you: "", prevent: "Every topic Max may post about needs a known official page."},
   {id: "gundam-name-numbers", kind: "code", match: /number \d+.*no must_appear|must_appear/i,
     title: "Gundam Isle post refused: \"the number 78 is shown but is in no must_appear\"", cause: "Max's number check treated the numbers inside a kit's own name (RX-78-2, Ver. 2.0) like dates or prices, and the AI had not copied the name into its facts, so all 3 tries were refused (11 Dec 2026).", fix: "When a kit's name or model is written on the Hobby Isle page, Max adds it as a checked fact himself, so its numbers are covered; other numbers (dates, prices, scales) are still checked one by one.", you: "", prevent: "Numbers that are part of a name are checked by finding the whole name on the source page."},
   {id: "sea-posts-slow", kind: "code", match: /no sure source|post.*(slow|not creat|creating)/i,
@@ -214,8 +226,11 @@ async function aiMeter(env, now = Date.now()) {
   const list = [];
   const add = (name, label, models, extra) => { const st = (S.p || {})[name] || {ok: 0, fail: 0, r429: 0, lastOk: 0, lastFail: 0, lastErr: ""};
     const rest = Math.max(restMin(models), (backupSkip.get("p:" + name) || 0) > now ? Math.ceil((backupSkip.get("p:" + name) - now) / 60e3) : 0);
-    const total = st.ok + st.fail, kind = restKind.get("b:p:" + name) || restKind.get("g:" + (models[0] || "")) || "", failing = !rest && st.fail >= 3 && st.fail >= st.ok, le = lessonFor(st.lastErr, name);
-    list.push({name, label, status: rest ? "resting" : failing ? "failing" : total ? "ok" : "idle", restMin: rest, restKind: rest ? kind : "", lesson: le && (rest || failing) ? le.id : "", ok: st.ok, fail: st.fail, limitHits: st.r429, lastErr: st.lastErr || "", lastOk: st.lastOk || 0, ...(extra || {})}); };
+    const total = st.ok + st.fail, kind = restKind.get("b:p:" + name) || restKind.get("g:" + (models[0] || "")) || "", quota = /\b429\b|rate.?limit|per.?day|free-models|quota|credits?|insufficient/i.test(st.lastErr || ""), failing0 = !rest && st.fail >= 3 && st.fail >= st.ok, failing = failing0 && !quota, le = lessonFor(st.lastErr, name);
+    // 12 Dec 2026 (Mark: "Resting = all its quota used up"): an AI that only fails because its free daily quota is used up is resting, not failing
+    if (failing0 && quota && !rest) { restKind.set("b:p:" + name, "quota"); }
+    const restQ = failing0 && quota && !rest ? Math.max(1, Math.ceil((Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1) - now) / 60e3)) : 0;
+    list.push({name, label, status: rest || restQ ? "resting" : failing ? "failing" : total ? "ok" : "idle", restMin: rest || restQ, restKind: rest ? kind : restQ ? "quota" : "", lesson: le && (rest || failing) ? le.id : "", ok: st.ok, fail: st.fail, limitHits: st.r429, lastErr: st.lastErr || "", lastOk: st.lastOk || 0, ...(extra || {})}); };
   if (env.GEMINI_API_KEY) add("gemini", "Gemini (main brain)", modelChain(env), use ? {studyCalls: use.gem, studyCap: BRAIN_GEMINI_CAP} : {});
   if (env.GROQ_API_KEY) add("groq", "Groq", GROQ_MODELS);
   if (env.AI && typeof env.AI.run === "function") add("cloudflare", "Cloudflare AI", WAI_MODELS);
@@ -328,7 +343,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-12b";
+const WORKER_VERSION = "max-worker-2026-12-12c";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -2853,7 +2868,7 @@ const SX_DESKS = [
   {id: "imo", name: "IMO desk", day: 1, official: true, sources: [
     {n: "IMO press briefings", u: "https://www.imo.org/en/MediaCentre/PressBriefings/Pages/Default.aspx", t: "imo"},
     {n: "IMO meeting summaries", u: "https://www.imo.org/en/MediaCentre/MeetingSummaries/Pages/default.aspx", t: "imo"},
-    {n: "ICS", u: "https://www.ics-shipping.org/feed/", t: "rss", official: false}]},
+]},   // 12 Dec 2026: ICS removed — its feed gives nothing readable to Max (the Guard warned "ICS: nothing readable")
   {id: "flag", name: "Flag State & PSC desk", day: 2, official: true, sources: [
     {n: "UK MCA", u: "https://www.gov.uk/government/organisations/maritime-and-coastguard-agency.atom", t: "rss"},
     {n: "Tokyo MOU", u: "https://www.tokyo-mou.org/feed/", t: "rss"}]},
@@ -4302,9 +4317,9 @@ const FRESH = [
   {id: "websites", name: "Hobby Isle SEO and pictures", owner: "Websites", every: "Sunday", max: 9, at: c => c.web?.hobbyisle?.at, src: "hobbyisle.com pages"},
   {id: "social", name: "Max-Social posts", owner: "Advertising", every: "every day", max: 2, at: c => c.adv?.at, src: "Max-Social", soft: true},
   {id: "backup", name: "Backup count", owner: "System › Backup", every: "every day", max: 2, at: c => c.backup_state?.lastCheck?.at, src: "Max's database"},
-  {id: "cron10", name: "Server 10-minute run (Cloudflare schedule */10)", owner: "System", every: "every 10 minutes, even with the app closed", max: 0.03, at: c => c.beat?.ten, src: "Cloudflare Cron Triggers of max-ai-backend"},
+  {id: "cron10", name: "Server 20-minute run (Cloudflare schedule */20)", owner: "System", every: "every 20 minutes, even with the app closed", max: 0.05, at: c => c.beat?.ten, src: "Cloudflare Cron Triggers of max-ai-backend"},
   {id: "cronhour", name: "Server hourly run (Cloudflare schedule :45)", owner: "System", every: "every hour, even with the app closed", max: 0.125, wait: c => !c.beat?.first || (c.now || Date.now()) - c.beat.first < 2 * 3600e3, at: c => c.beat?.hourly, src: "Cloudflare Cron Triggers of max-ai-backend"},
-  {id: "posts_sea", name: "All About Sea drafting run", owner: "Advertising", every: "every hour at :30 (drafts only when a post is missing)", max: 0.125, wait: c => !c.beat?.first || (c.now || Date.now()) - c.beat.first < 2 * 3600e3, at: c => c.beat?.posts_sea, src: "Max-Social review queue"},
+  {id: "posts_sea", name: "All About Sea drafting run", owner: "Advertising", every: "every hour at :20 (drafts only when a post is missing)", max: 0.125, wait: c => !c.beat?.first || (c.now || Date.now()) - c.beat.first < 2 * 3600e3, at: c => c.beat?.posts_sea, src: "Max-Social review queue"},
   {id: "posts_gundam", name: "Gundam Isle drafting run", owner: "Advertising", every: "every hour at :40 (drafts only when a post is missing)", max: 0.125, wait: c => !c.beat?.first || (c.now || Date.now()) - c.beat.first < 2 * 3600e3, at: c => c.beat?.posts_gundam, src: "Max-Social review queue"},
   {id: "brain_nightly", name: "Notes review (checks and self-tests)", owner: "System › Brain", every: "every night, 1 am", max: 1.5, wait: c => !c.beat?.first || (c.now || Date.now()) - c.beat.first < 1.6 * 864e5, at: c => c.brainNight, src: "your notes in the Library"},
   {id: "livepx", name: "Hourly price check", owner: "Finance › Fund Manager", every: "every hour (no AI)", max: 0.125, at: c => c.liveAt, src: "3 or more sources for each kind of price"},
@@ -4838,15 +4853,17 @@ const SOCIAL_SRC = {
   LLMC: ["https://www.imo.org/en/about/conventions/pages/convention-on-limitation-of-liability-for-maritime-claims-(llmc).aspx", "Convention_on_Limitation_of_Liability_for_Maritime_Claims"],
   TONNAGE: ["https://www.imo.org/en/about/conventions/page/international-convention-on-tonnage-measurement-of-ships.aspx", "International_Convention_on_Tonnage_Measurement_of_Ships"],
   ISM: ["https://www.imo.org/en/ourwork/humanelement/pages/ISMCode.aspx", "International_Safety_Management_Code"],
-  MARPOL: ["", "MARPOL_73/78"], COLREG: ["", "International_Regulations_for_Preventing_Collisions_at_Sea"], ISPS: ["https://www.imo.org/en/ourwork/security/pages/faq.aspx", "International_Ship_and_Port_Facility_Security_Code"],
-  "LOAD LINE": ["", "International_Convention_on_Load_Lines"], BWM: ["https://www.imo.org/en/mediacentre/hottopics/pages/implementing-the-bwm-convention.aspx", "Ballast_Water_Management_Convention"],
+  MARPOL: ["https://www.imo.org/en/about/conventions/pages/international-convention-for-the-prevention-of-pollution-from-ships-(marpol).aspx|https://www.imo.org/en/OurWork/Environment/Pages/Pollution-Prevention.aspx", "MARPOL_73/78"],
+  COLREG: ["https://www.imo.org/en/about/conventions/pages/colreg.aspx|https://www.imo.org/en/OurWork/Safety/Pages/Preventing-Collisions.aspx", "International_Regulations_for_Preventing_Collisions_at_Sea"], ISPS: ["https://www.imo.org/en/ourwork/security/pages/faq.aspx", "International_Ship_and_Port_Facility_Security_Code"],
+  "LOAD LINE": ["https://www.imo.org/en/about/conventions/pages/international-convention-on-load-lines.aspx|https://www.imo.org/en/ourwork/safety/pages/loadlines.aspx", "International_Convention_on_Load_Lines"],
+  BWM: ["https://www.imo.org/en/about/conventions/pages/international-convention-for-the-control-and-management-of-ships%27-ballast-water-and-sediments-%28bwm%29.aspx|https://www.imo.org/en/OurWork/Environment/Pages/BWMConventionandGuidelines.aspx", "Ballast_Water_Management_Convention"],
   "HONG KONG": ["https://www.imo.org/en/MediaCentre/PressBriefings/Pages/Hong-Kong-Convention-entry-into-force.aspx", "Hong_Kong_International_Convention_for_the_Safe_and_Environmentally_Sound_Recycling_of_Ships"],
-  FAL: ["", "Convention_on_Facilitation_of_International_Maritime_Traffic"], IMDG: ["https://www.imo.org/en/publications/pages/imdg%20code.aspx", "International_Maritime_Dangerous_Goods_Code"]};
+  FAL: ["https://www.imo.org/en/about/conventions/pages/convention-on-facilitation-of-international-maritime-traffic-(fal).aspx|https://www.imo.org/en/ourwork/facilitation/pages/falconvention-default.aspx", "Convention_on_Facilitation_of_International_Maritime_Traffic"], IMDG: ["https://www.imo.org/en/publications/pages/imdg%20code.aspx", "International_Maritime_Dangerous_Goods_Code"]};
 const SOC_PRIM = /(^|\.)(imo\.org|ilo\.org|treaties\.un\.org|legal\.un\.org)$/;
 async function socialPages(env, note) {
   const topic = socialTopic(note.title), known = SOCIAL_SRC[topic] || ["", ""];
   const links = [...String(note.body || "").matchAll(/href="(https:\/\/[^"]+)"/g)].map(m => m[1].replace(/&amp;/g, "&"));
-  const prim = [...new Set([...links.filter(u => SOC_PRIM.test(hostOf2(u)) && new RegExp(topic.split(" ")[0], "i").test(decodeURIComponent(u))), known[0]].filter(Boolean))].slice(0, 2);
+  const prim = [...new Set([...String(known[0] || "").split("|"), ...links.filter(u => SOC_PRIM.test(hostOf2(u)) && new RegExp(topic.split(" ")[0], "i").test(decodeURIComponent(u)))].filter(Boolean))].slice(0, 2);   // 12 Dec 2026: up to 2 IMO/ILO pages per convention
   const other = [known[1] ? "https://en.wikipedia.org/wiki/" + known[1] : "", ...links.filter(u => !SOC_PRIM.test(hostOf2(u)))].filter(Boolean).slice(0, 1);
   const out = [];
   for (const u of [...prim, ...other]) { try { const r = await fetch(u, {headers: {"User-Agent": "Mozilla/5.0 (compatible; MaxBot/1.0)", Accept: "text/html"}, redirect: "follow", signal: AbortSignal.timeout(15000)}); if (!r.ok) continue;
@@ -4979,7 +4996,10 @@ async function gundamPick(env, skip) {
   const uses = u => used.filter(x => x.u === u).length, recent = u => used.some(x => x.u === u && Date.now() - x.at < 7 * 864e5);
   const order = urls.map((u, i) => [u, i]).sort((a, b) => (recent(a[0]) - recent(b[0])) || (uses(a[0]) - uses(b[0])) || (a[1] - b[1])).map(x => x[0]);
   for (const u of order) { if (skip.has(u)) continue; skip.add(u);
-    const html = await gundamGet(u), text = gundamText(html), parts = gundamParts(text); if (!parts.length) continue;
+    // 12 Dec 2026 (Mark's Guard: "Entry Grade page … only a general description and a link to a list"): only page parts that list kits
+    // with their release dates are used; an overview page without kit data is skipped at once (no AI try wasted)
+    const kits = t => (t.match(/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}\b|\b(?:19|20)\d\d-\d\d\b/g) || []).length;
+    const html = await gundamGet(u), text = gundamText(html), parts = gundamParts(text).filter(t => kits(t) >= 3); if (!parts.length) continue;
     const done = used.filter(x => x.u === u).map(x => x.part), part = parts.findIndex((_, i) => !done.includes(i));
     const name = cleanText((String(html).match(/<title>([^<]*)<\/title>/i) || [])[1] || u, 90).replace(/\s*[|·–-]\s*Hobby Isle\s*$/i, "");
     return {url: u, name, part: part < 0 ? uses(u) % parts.length : part, text: parts[part < 0 ? uses(u) % parts.length : part], full: text}; }
@@ -6917,6 +6937,14 @@ async function rateWatch(env, now = Date.now(), opts = {}) {
   if (opts.dividends) { try { const r = await refreshGuide(env, {only: ["dividends"], noEmail: true, hourly: true}); if (r.updated.length) out.push("dividend yields updated"); } catch (e) { out.push("dividends: " + cleanText(String(e.message || e), 60)); } }
   const R = Object.entries(W.res), suspects = {};
   for (const [n, r] of R) if (r.s === "suspect") (suspects[r.c] = suspects[r.c] || []).push(n);
+  // 12 Dec 2026 (Mark's Guard: "rates 33 days old"): a list whose research AI keeps coming back thin was never marked as checked, although
+  // its rates are still on their pages. Now, when EVERY rate of a list was confirmed on its pages in the last day, the list counts as
+  // checked today (the rates are proven current); a list with a rate not found keeps its old date and gets the AI re-check instead.
+  try { const today = new Date(now).toISOString().slice(0, 10), raw = (await setting(env, "max_invest_guide", null)) || {cats: []}; let changed = false; raw.cats = raw.cats || [];
+    for (const c of g.cats.filter(c => c.key !== "dividends")) { const rated = c.items.filter(it => rateNums(it) && rateKey(it)); if (!rated.length) continue;
+      if (!rated.every(it => (W.res[it.name]?.s === "ok" && now - W.res[it.name].at < 26 * 3600e3) || W.skip[it.name] > day) || c.checked === today) continue;   // a weekly-checked rate (AI found it unchanged) counts too
+      const i = raw.cats.findIndex(x => x.key === c.key); if (i >= 0) raw.cats[i] = {...raw.cats[i], checked: today, confirmedOnPages: today}; else raw.cats.push({...c, checked: today, confirmedOnPages: today}); changed = true; out.push(c.key + " confirmed on its pages"); }
+    if (changed) { raw.checked = raw.checked || today; await srvSetting(env, "max_invest_guide", JSON.stringify(raw)); } } catch (e) { out.push("list dates: " + cleanText(String(e.message || e), 60)); }
   W.at = now; W.checked = R.length; W.ok = R.filter(([, r]) => r.s === "ok").length; W.unread = R.filter(([, r]) => r.s === "unread").length; W.skipped = items.filter(x => W.skip[x.it.name] > day).length; W.suspects = suspects; W.pages = pages.size;
   await srvSetting(env, "max_rate_watch", JSON.stringify(W));
   return `${done} rates checked on ${pages.size} pages this run; ${W.ok} of ${W.checked} confirmed` + (W.unread ? `, ${W.unread} pages could not be opened` : "") + (W.skipped ? `, ${W.skipped} checked weekly` : "") + (Object.keys(suspects).length ? `, may have changed: ${Object.values(suspects).flat().slice(0, 4).join(", ")}` : "") + (out.length ? "; " + out.join("; ") : "");
@@ -7191,15 +7219,15 @@ export default {
     // 12 Dec 2026 (Mark: "make sure the daily and hourly updates work even when Max is not open"): every server run leaves a heartbeat,
     // so the Chief Guard sees at once if Cloudflare stopped running Max's schedules
     if (event && event.cron && env.MAX_MEMORY) ctx.waitUntil((async () => { const B = (await setting(env, "max_cron_beat", null)) || {}; B[event.cron === "45 * * * *" ? "hourly" : "ten"] = event.scheduledTime || Date.now(); B.first = B.first || event.scheduledTime || Date.now(); await srvSetting(env, "max_cron_beat", JSON.stringify(B)); })().catch(() => {}));
-    // 11 Dec 2026 (Mark): hourly jobs without AI, each in its own 10-minute run so no run goes over Cloudflare's 50 outside calls
-    if (event && event.cron && event.cron !== "45 * * * *" && env.MAX_MEMORY) { const mi = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
-      if (mi >= 10 && mi < 20) ctx.waitUntil(liveMark(env, event.scheduledTime).then(r => console.log("prices:", r)).catch(e => console.log("prices failed:", e.message)));
-      if (mi < 10 || (mi >= 20 && mi < 30) || mi >= 50) ctx.waitUntil(rateWatch(env, event.scheduledTime, {dividends: mi >= 20 && mi < 30}).then(r => console.log("rates:", r)).catch(e => console.log("rates failed:", e.message)));
-      if (mi >= 40 && mi < 50) ctx.waitUntil(rateFix(env, event.scheduledTime).then(r => console.log("rate re-check:", r)).catch(e => console.log("rate re-check failed:", e.message)));
-      if (mi >= 30 && mi < 40 && new Date(event.scheduledTime || Date.now()).getUTCHours() === 2) ctx.waitUntil(priceProbe(env, event.scheduledTime).then(r => console.log("price sources:", r)).catch(e => console.log("price sources failed:", e.message)));   // 10:30 am Manila
-      if (mi >= 30 && mi < 40) ctx.waitUntil(socialCron(env, event.scheduledTime, "sea").then(r => console.log("All About Sea posts:", r)).catch(e => console.log("All About Sea posts failed:", e.message)));
-      if (mi >= 40 && mi < 50) ctx.waitUntil(socialCron(env, event.scheduledTime, "gundam").then(r => console.log("Gundam Isle posts:", r)).catch(e => console.log("Gundam Isle posts failed:", e.message)));
-      if (mi >= 30 && mi < 40) ctx.waitUntil(secCalSync(env, event.scheduledTime).then(r => console.log("calendar sync:", r)).catch(e => console.log("calendar sync failed:", e.message))); }
+    // 12 Dec 2026 (Mark's Guard: "Hourly price check — never ran"): Max's frequent Cloudflare schedule is every 20 MINUTES (:00 :20 :40),
+    // not every 10 — so the jobs placed at :10 and :30 never ran (hourly prices, All About Sea drafting, calendar clean-up). Now each job
+    // belongs to one of the three runs of the hour, whatever the interval: run 0 (:00), run 1 (:20), run 2 (:40).
+    if (event && event.cron && event.cron !== "45 * * * *" && env.MAX_MEMORY) { const t = new Date(event.scheduledTime || Date.now()), run = Math.floor(t.getUTCMinutes() / 20) % 3, hr = t.getUTCHours();
+      const job = (name, fn) => ctx.waitUntil(fn().then(r => console.log(name + ":", r)).catch(e => console.log(name + " failed:", e.message)));
+      // drafting gets a run of its own (it needs the most outside calls); prices and the rate check share the first run
+      if (run === 0) { job("prices", () => liveMark(env, event.scheduledTime)); job("rates", () => rateWatch(env, event.scheduledTime, {dividends: true, maxPages: 10})); }
+      if (run === 1) { job("All About Sea posts", () => socialCron(env, event.scheduledTime, "sea")); job("calendar sync", () => secCalSync(env, event.scheduledTime)); }
+      if (run === 2) { job("Gundam Isle posts", () => socialCron(env, event.scheduledTime, "gundam")); job("rate re-check", () => rateFix(env, event.scheduledTime)); if (hr === 2) job("price sources", () => priceProbe(env, event.scheduledTime)); } }
     if (event && event.cron && event.cron !== "45 * * * *" && env.MAX_MEMORY) ctx.waitUntil(scalpStep(env, event.scheduledTime).then(r => console.log("scalp:", r)).catch(e => console.log("scalp failed:", e.message)));   // risk-trade desk every 20 minutes
     if (event && event.cron && event.cron !== "45 * * * *") { if (env.MAX_MEMORY) ctx.waitUntil(brainCron(env, event.scheduledTime).then(r => console.log("brain:", r)).catch(e => console.log("brain failed:", e.message))); ctx.waitUntil(agentsCatchup(env, 1, event.scheduledTime).then(r => { if (r) console.log("catch-up:", r); }).catch(e => console.log("catch-up failed:", e.message))); return; }
     ctx.waitUntil(agentsCatchup(env, 4, event && event.scheduledTime).then(r => { if (r) console.log("catch-up:", r); }).catch(e => console.log("catch-up failed:", e.message)));

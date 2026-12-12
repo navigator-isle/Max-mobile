@@ -36,7 +36,9 @@ async function activeVersion(env, acct, script = SCRIPT) {
 // checks the Worker's Cloudflare schedules (Cron Triggers) and adds any that are missing — it never removes one.
 async function ensureCrons(env, acct, script, want) {
   const cur = await cf(env, `/accounts/${acct}/workers/scripts/${script}/schedules`).catch(() => null);
-  const have = ((cur && cur.schedules) || []).map(x => x.cron), missing = want.filter(c => !have.includes(c));
+  const have = ((cur && cur.schedules) || []).map(x => x.cron);
+  // a frequent schedule that already exists (any "*/N") counts — never add a second one, it would run every job twice
+  const missing = want.filter(c => !have.includes(c) && !(c.startsWith("*/") && have.some(h => h.startsWith("*/"))));
   if (missing.length) await cf(env, `/accounts/${acct}/workers/scripts/${script}/schedules`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify([...have, ...missing].map(cron => ({ cron }))) });
   return { have: [...have, ...missing], added: missing };
 }
@@ -70,7 +72,7 @@ export default {
         form.append("metadata", new Blob([JSON.stringify(meta)], { type: "application/json" }));
         form.append("worker.js", new Blob([code], { type: "application/javascript+module" }), "worker.js");
         await cf(env, `/accounts/${acct}/workers/scripts/${SCRIPT}`, { method: "PUT", body: form });
-        const crons = await ensureCrons(env, acct, SCRIPT, ["*/10 * * * *", "45 * * * *"]).catch(e => ({ error: String(e.message || e) }));
+        const crons = await ensureCrons(env, acct, SCRIPT, ["*/20 * * * *", "45 * * * *"]).catch(e => ({ error: String(e.message || e) }));
         return json({ ok: true, installed: m.version, previous, notes: m.notes || [], crons }, 200, allow);
       }
       // Max-Social: only its code changes; its database, secrets (Page tokens), pictures/fonts and 3-minute schedule stay

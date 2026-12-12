@@ -35,7 +35,7 @@ r = await req("/check"); d = await r.json(); ok(d.available === "max-worker-NEW"
 calls = []; r = await req("/deploy", { method: "POST", body: "{}" }); d = await r.json();
 const put = calls.find(c => c.init.method === "PUT");
 { const sp = calls.find(c => c.u.endsWith("/max-ai-backend/schedules") && c.init.method === "PUT"), body = sp ? JSON.parse(sp.init.body).map(x => x.cron) : [];
-  ok(body.includes("*/10 * * * *") && body.includes("45 * * * *") && d.crons?.added?.join() === "*/10 * * * *", "12 Dec 2026: after installing, a missing Cloudflare schedule (*/10) is added; the existing one is kept", JSON.stringify([body, d.crons])); }
+  ok(body.includes("*/20 * * * *") && body.includes("45 * * * *") && d.crons?.added?.join() === "*/20 * * * *", "12 Dec 2026: after installing, a missing Cloudflare schedule (*/20) is added; the existing one is kept", JSON.stringify([body, d.crons])); }
 let meta = null, file = null;
 if (put) { const fd = put.init.body; meta = JSON.parse(await fd.get("metadata").text()); file = await fd.get("worker.js").text(); }
 ok(r.status === 200 && d.installed === "max-worker-NEW" && d.previous === "11111111-2222-3333-4444-555555555555", "deploy: installs and remembers the previous version", JSON.stringify(d));
