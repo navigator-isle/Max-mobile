@@ -25,7 +25,7 @@ const sqlite = new DatabaseSync(":memory:");
 const env = { MAX_MEMORY: new D1(sqlite), MAXSOCIAL_URL: SOC, MAXSOCIAL_TOKEN: "tok",
   AI: { run: async (m, req) => { aiCalls++; const msg = req.messages[1].content, tpl = /Template: (\w+)/.exec(msg)[1], name = /Page: (.+)/.exec(msg)[1];
     const bad = aiCalls === 1;   // first answer copies a number that is not on the page → Max refuses it himself, before Max-Social
-    return { response: JSON.stringify({ post: { title: name.slice(0, 20) + " " + tpl.slice(0, 4), source_line: "Source: Hobby Isle", caption: "First kit of the line. #Gunpla #Gundam",
+    return { response: JSON.stringify({ post: { title: name.slice(0, 20) + " " + tpl.slice(0, 4), source_line: "Source: Hobby Isle", caption: "First kit of the line. Which one did you build first? #Gunpla #Gundam",
       data: { series: "Mobile Suit Gundam", specs: [{ label: "Released", value: bad ? "1999" : "1998" }, { label: "Scale", value: "1/60" }, { label: "Parts", value: "120" }], highlights: ["For collectors"] },
       facts: [{ text: "year", must_appear: [bad ? "in 1999" : "came out in 1998"], sources: ["https://example.com/wrong"] }, { text: "scale", must_appear: ["1/60 scale"], sources: ["https://www.scalemates.com/kits/x"] },
         { text: "parts", must_appear: ["120 parts"], sources: ["https://www.scalemates.com/kits/x", "https://example.com/wrong"] }] } }) }; } } };
@@ -52,7 +52,7 @@ oldSocial = true; let err = ""; try { await T.gundamFill(env, Date.now(), true);
 ok(/old version/.test(err), "an old Max-Social (no pages) is reported, not mixed with All About Sea posts", err);
 // 11 Dec 2026 (Mark's screenshot: "the number 78 is shown but is in no must_appear"): numbers in the kit's own name are covered by the name
 { oldSocial = false; const full = "RG RX-78-2 Gundam Ver. 2.0 Regular Aug 2024 Mobile Suit Gundam (1979) " + "Notes for collectors. ".repeat(30);
-  const env2 = { ...env, AI: { run: async () => ({ response: JSON.stringify({ post: { title: "RG RX-78-2 Gundam Ver. 2.0", source_line: "Source: Hobby Isle RG list", caption: "The new RX-78-2. #Gunpla",
+  const env2 = { ...env, AI: { run: async () => ({ response: JSON.stringify({ post: { title: "RG RX-78-2 Gundam Ver. 2.0", source_line: "Source: Hobby Isle RG list", caption: "The new RX-78-2. Have you built it? #Gunpla",
     data: { series: "Mobile Suit Gundam", specs: [{ label: "Grade", value: "RG" }, { label: "Released", value: "Aug 2024" }, { label: "Type", value: "Regular" }], highlights: ["Remade for 2024"] },
     facts: [{ text: "released", must_appear: ["Aug 2024"] }] } }) }) } };
   const n0 = posted.length, r = await T.gundamMakeOne(env2, "keyfacts", { url: H + "/gundam/real-grade-list/", name: "Real Grade list", text: full, full }, []);

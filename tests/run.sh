@@ -95,6 +95,7 @@ run "System: Guard errors, one AI working now, last backup, analyst report (serv
 run "Calendar: finished or past events leave the waiting list every hour (server)" tests/test-worker65.mjs "$TMP/worker.mjs"
 run "Hourly prices from 3+ sources and hourly rate check without AI (server)" tests/test-worker66.mjs "$TMP/worker.mjs"
 run "Brain checks once a night (server)" tests/test-worker67.mjs "$TMP/worker.mjs"
+run "Social-media rules for both pages; posts in their own runs (server)" tests/test-worker68.mjs "$TMP/worker.mjs"
 run "Phone: System dropdowns and pages; smaller home tiles" tests/e2e64.mjs "$PWD/index.html" "$TMP/worker.mjs"
 run "Advertising department (server)" tests/test-worker53.mjs "$TMP/worker.mjs"
 run "Websites department and Mark's to-dos (server)" tests/test-worker52.mjs "$TMP/worker.mjs"

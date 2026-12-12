@@ -328,7 +328,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-11i";
+const WORKER_VERSION = "max-worker-2026-12-12a";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -4805,7 +4805,9 @@ async function socialPickNote(env, usedNow, taken) {
 const SOCIAL_SYSTEM = `You prepare one Facebook infographic post for the page "All About Sea" (seafarers' maritime rules). Use ONLY facts that are in the note text you are given and that are also written on public pages of IMO, ILO or the convention/code texts.
 Reply with {"post": {...}} or, if you cannot meet the rules, {"skip": "short reason"}.
 Post JSON: {"template","title","source_line","caption","data","facts"}.
-- title: max about 28 characters. source_line: "Source: IMO, <convention or code>" (or ILO...). caption: plain English, max 900 characters, ends with "Share with your crew."
+- title: max about 28 characters. source_line: "Source: IMO, <convention or code>" (or ILO...).
+- caption (12 Dec 2026, Mark: not too short, not too long, everything needed): plain English, 3 or 4 short sentences that add what the picture cannot show (who it protects, what ships must do, why it matters on board), every fact in it also in facts[]; then an empty line and ONE friendly question to the reader that invites a comment (e.g. "Has your ship had an MLC inspection this year? Tell us in the comments."); then an empty line and exactly 2 hashtags (e.g. #Seafarers #MLC2006). Max 900 characters.
+- 12 Dec 2026 (Mark, social-media rules): write like a person talking to seafarers, not like an AI. Never use "it's not X, it's Y", "In today's world", "Let's dive in", "game-changer", "unlock", "delve", emojis in a row, or one-line-per-sentence "broetry".
 - facts: one entry per claim shown in the post: {"text": the claim, "must_appear": [exact words/numbers/dates as they are written on the source page, e.g. "23 February 2006"], "sources": [2 or more full page addresses from DIFFERENT websites; at least one from ${SOCIAL_PRIMARY}]}.
 - EVERY number and date shown in the post must be inside some must_appear string. Short lines: each text line max about 34 characters (title and big values shorter).
 - Use only facts and dates that BOTH sources are sure to show (lesson 2 Dec 2026: a STCW post was held because Wikipedia lacked "25 June 2010"; use the main adoption / entry-into-force dates).
@@ -4814,7 +4816,7 @@ Templates and data shapes:
 keyfacts: {"cols":{"a":{"label":"Adopted","value":"23 Feb 2006","sub":["ILO, Geneva"]},"b":{"label":"In force","value":"20 Aug 2013","sub":["line","line"]}},"blocks":[{"label":"Applies to","lines":["line","line"],"sub":["small line"]}],"list":{"label":"The Code: 5 Titles","items":["max 5 short items"]}}
 checklist (1 to 5 items): {"items":[{"head":"Fire drill","sub":["Every crew member, at least once","every month"]}]}  — only rules whose cited regulation states that exact frequency.
 timeline (3 to 6 items): {"items":[{"year":"1978","head":"Convention adopted","sub":"7 July 1978"}]}
-didyouknow (3 to 6 rows): {"rows":[{"key":"1","text":"one simple fact a seafarer would enjoy"}]} — plain, informative facts from the note (what it is, why it exists, one surprising detail); no advice, no opinions. Title = the convention or code's short name, e.g. "The MLC, 2006" (the card already says "Did you know?").`;
+didyouknow (5 or 6 rows — 12 Dec 2026, Mark: cover what it is, when adopted / in force, who or what it applies to, the main things it requires, and one fact a seafarer will remember): {"rows":[{"key":"1","text":"one simple fact a seafarer would enjoy"}]} — plain, informative facts from the note (what it is, why it exists, one surprising detail); no advice, no opinions. Title = the convention or code's short name, e.g. "The MLC, 2006" (the card already says "Did you know?").`;
 
 // 11 Dec 2026 (Mark: "why is my post slow to create"): the AI had to name source pages from memory and often answered "no sure source".
 // Now Max opens the pages himself — the IMO/ILO page of the convention (from the note's own links or this list) and its Wikipedia page —
@@ -4844,6 +4846,23 @@ async function socialPages(env, note) {
       const t = socialPlain(String(await r.text()).slice(0, 600000).replace(/<(script|style|nav|header|footer|noscript)[\s\S]*?<\/\1>/gi, " ")); if (t.length > 400) out.push({url: r.url || u, primary: SOC_PRIM.test(hostOf2(r.url || u)), text: t}); } catch {} }
   return out;
 }
+
+// 12 Dec 2026 (Mark, social-media rules): a caption ends with one question to the reader, has 2 hashtags and no AI-sounding phrases
+const AI_TELLS = /\b(it'?s not (just )?\w+[^.]{0,40}, it'?s|in today'?s (world|fast)|let'?s dive|dive into|game[- ]changer|unlock(s|ing)? the|delve|navigat(e|ing) the (world|complexities)|in the realm of|a testament to|buckle up)\b/i;
+// hashtags are set by Max himself (no AI try wasted): the first 2 the AI wrote, or 2 standard ones
+function captionTags(cap, gundam, topic) {
+  let c = String(cap || ""); const link = gundam ? (c.match(/\n*See all [\s\S]*$/i) || [""])[0] : ""; if (link) c = c.slice(0, c.length - link.length);
+  const tags = [...new Set(c.match(/#\w+/g) || [])].slice(0, 2), std = gundam ? ["#Gunpla", "#Gundam"] : ["#Seafarers", "#" + String(topic || "Maritime").replace(/[^A-Za-z0-9]/g, "")];
+  for (const t of std) if (tags.length < 2 && !tags.includes(t)) tags.push(t);
+  c = c.replace(/#\w+/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return c + "\n\n" + tags.join(" ") + (link ? "\n\n" + link.trim() : "");
+}
+function captionProblems(cap, gundam) {
+  const c = String(cap || ""), body = gundam ? c.replace(/\n*See all [\s\S]*$/i, "") : c, out = [];
+  if (!/\?/.test(body)) out.push("the caption must end with ONE question to the reader that invites a comment (before the hashtags)");
+  const m = c.match(AI_TELLS); if (m) out.push(`do not use AI-sounding phrases like "${m[0]}" — write like a person`);
+  return out;
+}
 async function socialMakeOne(env, template, note) {
   template = "didyouknow";   // 11 Dec 2026 (Mark): All About Sea posts are only "Did you know?"
   let feedback = ""; const pages = await socialPages(env, note), P = pages.filter(x => x.primary), O = pages.filter(x => !x.primary);
@@ -4862,6 +4881,7 @@ async function socialMakeOne(env, template, note) {
     for (const [n, f] of post.facts.entries()) { const must = (f.must_appear || []).map(String).filter(Boolean), on = x => must.length && must.every(m => norm(x.text).includes(norm(m)));
       const p1 = P.find(on), p2 = O.find(on); if (!p1 || !p2) errs.push(`fact ${n + 1}: ${must.map(m => '"' + m + '"').join(", ")} is not written on ${!p1 ? "the IMO/ILO page" : "the second page"} — copy the words exactly, or drop the fact`); else f.sources = [p1.url, p2.url]; }
     if (!post.facts.length) errs.push("facts[] is empty");
+    post.caption = captionTags(post.caption, false, socialTopic(note.title)); errs.push(...captionProblems(post.caption, false));
     if (errs.length) { feedback = errs.slice(0, 8).join("\n"); continue; }
     const a = await socialApi(env, "/api/posts", post);
     if (a.status === 200 && a.j && (a.j.ok || a.j.id)) return {id: a.j.id, title: post.title};
@@ -4963,13 +4983,14 @@ Reply with {"post": {...}} or, if the text has nothing good for a post, {"skip":
 Post JSON: {"template","title","source_line","caption","data","facts"}.
 - 11 Dec 2026 (Mark): FEATURE ONE GUNPLA KIT from the text, with as much verified information as possible, short but concise. Never repeat a kit listed under "Do not repeat".
 - title: the kit's full name (e.g. "RG RX-78-2 Gundam"), max about 26 characters. source_line: "Source: Hobby Isle" plus any other site you used, max about 44 characters.
-- caption: friendly plain English for Gunpla fans, 2 or 3 short sentences, max 600 characters, 2 or 3 hashtags (#Gunpla #Gundam ...), and its LAST line is "See all <grade> Gunpla >> " followed by the page link you are given (e.g. "See all RG Gunpla >> https://hobbyisle.com/gundam/real-grade-list/"). No stock or "on sale" claims. No made-up opinions of other people.
+- caption: friendly plain English for Gunpla fans, 2 or 3 short sentences, then an empty line and ONE question to the reader that invites a comment (e.g. "Which RG was your first build? Tell us below."), then an empty line and exactly 2 hashtags (#Gunpla plus one more), max 600 characters, and its LAST line is "See all <grade> Gunpla >> " followed by the page link you are given (e.g. "See all RG Gunpla >> https://hobbyisle.com/gundam/real-grade-list/"). No stock or "on sale" claims. No made-up opinions of other people.
 - facts: one entry per claim shown in the picture or caption: {"text": the claim, "must_appear": [words/numbers COPIED EXACTLY from a source page, e.g. "Aug 2024" or "1/144"], "sources": [page links]}. The Hobby Isle page link you are given is always checked. You may also add a page link from these reliable sites ONLY if you are sure of its exact address: ${GUNDAM_TRUSTED.join(", ")}. Max opens every link and refuses any fact whose must_appear words are not written there.
 - EVERY number and date shown (title included) must be inside some must_appear string, written exactly as on the source page (e.g. if the page says "Aug 2024", show "Aug 2024").
 - Never invent a kit, a date, a price or a number. Leave out anything you cannot copy from a source.
 Template and data shape:
 kitcard: {"series":"Mobile Suit Gundam (1979)","specs":[{"label":"Grade","value":"RG"},{"label":"Scale","value":"1/144"},{"label":"Released","value":"Aug 2024"},{"label":"Type","value":"Regular"}],"highlights":["one short line"]}
-  - series = the anime / story the kit comes from (max about 38 characters). specs: 3 to 6, label max 12 characters, value max 12 characters (e.g. Grade, Scale, Released, Model, Type, Line, Height, Parts). highlights: 1 to 4 short lines (max about 34 characters) — what is special about the kit.`;
+  - series = the anime / story the kit comes from (max about 38 characters). specs: 3 to 6, label max 12 characters, value max 12 characters (e.g. Grade, Scale, Released, Model, Type, Line, Height, Parts). highlights: 1 to 4 short lines (max about 34 characters) — what is special about the kit.
+- 12 Dec 2026 (Mark, social-media rules): write like a person talking to Gunpla fans, not like an AI. Never use "it's not X, it's Y", "In today's world", "Let's dive in", "game-changer", "unlock", "delve", emojis in a row, or one-line-per-sentence "broetry".`;
 function gundamNumbers(post) { const texts = [post.title], walk = (v, k) => { if (k === "key" && /^\d$/.test(String(v).trim())) return; if (typeof v === "string") texts.push(v); else if (Array.isArray(v)) v.forEach(x => walk(x)); else if (v && typeof v === "object") Object.entries(v).forEach(([kk, x]) => walk(x, kk)); }; walk(post.data || {});
   const set = new Set(); for (const t of texts) for (const m of String(t || "").matchAll(/\d+(?:[.,]\d+)*%?/g)) set.add(m[0]); return [...set]; }
 async function gundamMakeOne(env, template, src, avoid) {
@@ -4999,6 +5020,7 @@ async function gundamMakeOne(env, template, src, avoid) {
     const cov = post.facts.flatMap(f => (f.must_appear || []).map(String));
     for (const n of gundamNumbers(post)) if (!cov.some(m => m.includes(n))) errs.push(`the number ${n} is shown but is in no must_appear`);
     if (avoid.some(t => t.toLowerCase() === String(post.title || "").toLowerCase())) errs.push("this title was already used — pick another subject");
+    post.caption = captionTags(post.caption, true); errs.push(...captionProblems(post.caption, true));
     if (errs.length) { feedback = errs.slice(0, 8).join("\n"); continue; }
     const a = await socialApi(env, "/api/posts", post);
     if (a.status === 200 && a.j && (a.j.ok || a.j.id)) return {id: a.j.id, title: post.title};
@@ -5038,16 +5060,16 @@ async function gundamFill(env, when, force) {
   await logAct(env, {dept: "advertising", kind: "facebook posts", text: "Gundam Isle: " + week.made.length + " post(s) sent to the review page" + (week.skipped.length ? ", " + week.skipped.length + " not possible" : ""), detail: week.skipped.join("; ")}).catch(() => {});
   week.stock = active.length + week.made.length; return week;
 }
-async function socialCron(env, when) {
+async function socialCron(env, when, only) {   // only: "sea" | "gundam" | undefined (both)
   if (!env.MAX_MEMORY || !socialCfg(env)) return "not set up";
   const d = new Date(when || Date.now()), today = d.toISOString().slice(0, 10), h = d.getUTCHours(), out = [];
   const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");
   // 11 Dec 2026 (Mark: "when the facts don't agree with the sources Max does not create a post and does not try again"): every hour,
   // for each page, if fewer than 3 posts are ready Max tries again (other notes / other kits; up to 8 runs a day per page). Reject or
   // Remake in the app starts a new post at once. With 3 ready, a run costs no AI (only one look at the queue).
-  try { const w = await socialFill(env, when); if (w.ids.length || w.skipped?.length) out.push("All About Sea prepared " + w.ids.length + " (ready: " + w.stock + ")"); else out.push("All About Sea ready: " + w.stock); } catch (e) { out.push("fill failed: " + String(e.message || e).slice(0, 80)); }
-  try { const g = await gundamFill(env, when); out.push("Gundam Isle prepared " + g.made.length + " (ready: " + g.stock + ")"); } catch (e) { out.push("Gundam Isle fill failed: " + String(e.message || e).slice(0, 80)); }
-  out.push(await socialFollow(env).catch(e => "follow failed: " + e.message));
+  if (only !== "gundam") try { const w = await socialFill(env, when); if (w.ids.length || w.skipped?.length) out.push("All About Sea prepared " + w.ids.length + " (ready: " + w.stock + ")"); else out.push("All About Sea ready: " + w.stock); } catch (e) { out.push("fill failed: " + String(e.message || e).slice(0, 80)); }
+  if (only !== "sea") try { const g = await gundamFill(env, when); out.push("Gundam Isle prepared " + g.made.length + " (ready: " + g.stock + ")"); } catch (e) { out.push("Gundam Isle fill failed: " + String(e.message || e).slice(0, 80)); }
+  if (!only) out.push(await socialFollow(env).catch(e => "follow failed: " + e.message));
   return out.join(", ");
 }
 // Called by the hourly cron (:45). Sunday mornings Manila: one agent per hour. Daily: notes fact-check. Saturday: trading ideas.
@@ -5063,7 +5085,9 @@ async function agentsCron(env, when) {
   if (hour === 2) await once("sealexteam", async () => { try { return await sxRecheck(env); } catch (e) { return "recheck failed"; } });   // SeaLex: re-check older items
   if (hour === 14) await once("sealexdaily", () => sxDaily(env, d.getTime()));   // 10 Dec 2026: every SeaLex desk every evening (10 pm Manila) + email of today's new updates
   if (hour === 4) await once("freshness", () => freshRepair(env, d.getTime()));
-  await once("social", () => socialCron(env, d.getTime()));   // 11 Dec 2026: every hour — posts missing → Max tries again   // Facebook posts: drafting (Sat 4/6/8 pm Manila; first batch at the next of those hours) + held-post follow-up   // Information schedule: repair stale information (12 pm Manila)
+  // 12 Dec 2026 (Mark: "make Max create posts faster"): drafting moved out of this busy hourly run into its own 10-minute runs
+  // (All About Sea at :30, Gundam Isle at :40) so it never runs short of Cloudflare's 50 outside calls; here only the follow-up of posts.
+  await once("social", async () => { if (!socialCfg(env)) return "not set up"; return await socialFollow(env).catch(e => "follow failed: " + e.message); });   // Facebook posts: drafting (Sat 4/6/8 pm Manila; first batch at the next of those hours) + held-post follow-up   // Information schedule: repair stale information (12 pm Manila)
   // 9 am Manila; 8 Dec 2026: retried at 4, 6 and 8 pm (Gemini's free quota resets at 4 pm Manila) until every list is fresh — funds and dividends had stayed at 9 Nov for a month because Gemini was out of quota every morning
   // 11 Dec 2026 (Mark): rates research once a day at 2 am Manila (finds new products); 5 am and 9 am only if a list is still not fresh
   if ([18, 21, 1].includes(hour) && (hour === 18 || (await srvSetting(env, "guide_ok_day")) !== pD(d.getTime() + 8 * 3600e3))) await once("investguide", async () => { const r = await refreshGuide(env); return "guide: " + (r.updated.join(",") || "no change") + (r.errors?.length ? " — " + r.errors.join("; ") : ""); });
@@ -7149,7 +7173,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {priceProbe, rateFix, rateWatch, rateNums, rateKey, liveMark, livePrices, liveWanted, rbMarked, scalpLive, secCalSync, secCalPrune, deptDates, sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {captionTags, captionProblems, priceProbe, rateFix, rateWatch, rateNums, rateKey, liveMark, livePrices, liveWanted, rbMarked, scalpLive, secCalSync, secCalPrune, deptDates, sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -7162,6 +7186,8 @@ export default {
       if (mi < 10 || (mi >= 20 && mi < 30) || mi >= 50) ctx.waitUntil(rateWatch(env, event.scheduledTime, {dividends: mi >= 20 && mi < 30}).then(r => console.log("rates:", r)).catch(e => console.log("rates failed:", e.message)));
       if (mi >= 40 && mi < 50) ctx.waitUntil(rateFix(env, event.scheduledTime).then(r => console.log("rate re-check:", r)).catch(e => console.log("rate re-check failed:", e.message)));
       if (mi >= 30 && mi < 40 && new Date(event.scheduledTime || Date.now()).getUTCHours() === 2) ctx.waitUntil(priceProbe(env, event.scheduledTime).then(r => console.log("price sources:", r)).catch(e => console.log("price sources failed:", e.message)));   // 10:30 am Manila
+      if (mi >= 30 && mi < 40) ctx.waitUntil(socialCron(env, event.scheduledTime, "sea").then(r => console.log("All About Sea posts:", r)).catch(e => console.log("All About Sea posts failed:", e.message)));
+      if (mi >= 40 && mi < 50) ctx.waitUntil(socialCron(env, event.scheduledTime, "gundam").then(r => console.log("Gundam Isle posts:", r)).catch(e => console.log("Gundam Isle posts failed:", e.message)));
       if (mi >= 30 && mi < 40) ctx.waitUntil(secCalSync(env, event.scheduledTime).then(r => console.log("calendar sync:", r)).catch(e => console.log("calendar sync failed:", e.message))); }
     if (event && event.cron && event.cron !== "45 * * * *" && env.MAX_MEMORY) ctx.waitUntil(scalpStep(env, event.scheduledTime).then(r => console.log("scalp:", r)).catch(e => console.log("scalp failed:", e.message)));   // risk-trade desk every 20 minutes
     if (event && event.cron && event.cron !== "45 * * * *") { if (env.MAX_MEMORY) ctx.waitUntil(brainCron(env, event.scheduledTime).then(r => console.log("brain:", r)).catch(e => console.log("brain failed:", e.message))); ctx.waitUntil(agentsCatchup(env, 1, event.scheduledTime).then(r => { if (r) console.log("catch-up:", r); }).catch(e => console.log("catch-up failed:", e.message))); return; }
