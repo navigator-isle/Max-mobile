@@ -23,7 +23,8 @@ const sP = http.createServer(async (q, r) => { const u = q.url.split("?")[0];
   if (q.method === "OPTIONS") return J(r, {});
   if (u === "/health") return J(r, { ok: true, version: "max-worker-2026-12-08l", google: "linked", database: "bound" });
   if (u === "/api/depts") return J(r, depts);
-  if (u === "/api/social/queue") return J(r, { posts, scheduled: [{ id: 3, title: "MARPOL annexes", slot_utc: 1797000000 }], notes: { 7: "SOLAS 1974" }, redo: [] });
+const NEXT_SLOT = (() => { const d = new Date(); for (let k = 0; k < 8; k++) { const t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + k, 12); if (t > Date.now() && [1, 3, 5].includes(new Date(t).getUTCDay())) return t / 1000; } })();   // the next Mon/Wed/Fri 8 pm Manila (was a fixed date that has passed)
+  if (u === "/api/social/queue") return J(r, { posts, scheduled: [{ id: 3, title: "MARPOL annexes", slot_utc: NEXT_SLOT }], notes: { 7: "SOLAS 1974" }, redo: [] });
   if (u === "/api/social/approve") { const ch = []; for await (const c of q) ch.push(c); approved = { id: new URL(q.url, "http://x").searchParams.get("id"), size: Buffer.concat(ch).length, png: Buffer.concat(ch).includes(Buffer.from("PNG")) }; return J(r, { ok: true, scheduled_utc: "2026-12-14T12:00:00Z" }); }
   if (u === "/api/social/prepare") return J(r, { ok: true, made: ["MARPOL Annex VI at a glance"], skipped: [], ready: 3 });
   if (u === "/api/social/reject") { rejected = new URL(q.url, "http://x").searchParams.get("id"); posts = posts.filter(p => String(p.id) !== rejected); return J(r, { ok: true, redo: "new post(s): MLC 2006 at a glance" }); }
@@ -47,7 +48,7 @@ const img = await p.evaluate(() => [...document.querySelectorAll(".fb-img")].map
 ok(img.length === 2 && img.every(([w, h]) => w === 1080 && h >= 1080 && h <= 1350), "the picture is drawn by Max-Social's layout engine at 1080 px wide, 1:1 to 4:5", JSON.stringify(img));
 ok(/Held:.*28 April 1984/.test(t) && /Approve anyway/.test(t) && /↻ Remake/.test(t), "held post shows the reason, Approve anyway and Remake");
 await p.screenshot({ path: process.env.SHOT_DIR + "/all-about-sea.png", fullPage: true });
-await p.waitForFunction(() => document.querySelectorAll(".fb-img").length === 2, null, { timeout: 8000 }).catch(() => {}); await p.locator(".fb-wrap").first().locator(".fb-ap").click(); const seen = await p.waitForFunction(() => /Approved — goes out/.test(document.querySelector("#deptBody").textContent), null, { timeout: 1400 }).then(() => true, () => false); await p.waitForTimeout(1500);
+await p.waitForFunction(() => document.querySelectorAll(".fb-img").length === 2, null, { timeout: 8000 }).catch(() => {}); await p.locator(".fb-wrap").first().locator(".fb-ap").click(); const seen = await p.waitForFunction(() => /Approved — goes out/.test(document.querySelector("#deptBody").textContent), null, { timeout: 1400 }).then(() => true, async () => { console.log("MSG:", await p.locator(".fb-msg").allInnerTexts()); return false; }); await p.waitForTimeout(1500);
 ok(approved && approved.id === "7" && approved.png && seen, "Approve sends the picture (PNG) and caption through Max to Max-Social and shows the time it goes out", JSON.stringify(approved));
 await p.locator(".fb-wrap").nth(1).locator(".fb-rj").click(); await p.waitForTimeout(3500);
 ok(rejected === "8" && await p.locator(".fb-post").count() === 1, "Remake skips the post and Max writes another (the list refreshes)", rejected);
