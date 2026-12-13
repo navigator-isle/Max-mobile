@@ -16,7 +16,7 @@ const n1 = await get(); ok(n1 && n1.day === "2026-12-11", "1 am Manila: the nigh
 await T.brainCron(env, Date.parse("2026-12-11T17:20:00Z")); const n2 = await get();
 ok(JSON.stringify(n1) === JSON.stringify(n2), "they run once a night, not again 10 minutes later", JSON.stringify(n2));
 // 12 Dec 2026 (Mark: "make sure the updates work even when Max is not open"): every server run leaves a heartbeat the Guard watches
-{ const { default: W } = await import(process.argv[2]); const ws = [];
+{ const { default: W } = await import(process.argv[2]); const ws = []; await T.srvSetting(env, "max_brain_nightly", "{}");   // the nightly run above used a fixed date
   let st0 = await T.deptStatus(env), g0 = st0.depts.find(d => d.id === "system").subs.find(x => x.id === "chiefguard").detail.errors;
   ok(g0.some(e => /Server 20-minute run/.test(e.text)), "no server run seen → the Guard shows it (schedules missing in Cloudflare)", JSON.stringify(g0.map(e => e.text)));
   await W.scheduled({ cron: "*/10 * * * *", scheduledTime: Date.now() }, env, { waitUntil: p => ws.push(p) }); await Promise.allSettled(ws);
