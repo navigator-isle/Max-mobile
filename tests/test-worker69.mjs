@@ -50,4 +50,11 @@ const ds = await T.deptStatus(env), hs = ds.depts.find(d => d.id === "websites")
 ok(hs.checks.some(c => /GitHub key for Hobby Isle/.test(c.name) && /expires in \d+ days/.test(c.detail)), "the Guard warns 2 weeks before the GitHub key expires", JSON.stringify(hs.checks.map(c => c.name + ": " + c.detail)));
 const env2 = { MAX_MEMORY: env.MAX_MEMORY }; r = await (async () => { const x = await W.fetch(new Request("http://x/api/websites/hobbyisle/update"), env2, { waitUntil() {} }); return x.json(); })();
 ok(r.pending === null && r.keyed === false, "no GitHub key yet → no card, nothing breaks");
+// 13 Dec 2026: Mark's screenshot — an old branch (update-2026-11-02, never merged) was offered after newer updates went live; approving it conflicted
+S.branches = ["main", "update-2026-11-02", "update-2026-12-07"]; S.merged = new Set(["update-2026-12-07"]); S.mergeStatus = 409;
+await T.srvSetting(env, "hobbyisle_update_status", JSON.stringify({ branch: "update-2026-11-02", approvedAt: new Date().toISOString(), steps: { sent: false, rebuilt: false, checked: false, cleaned: false }, error: "GitHub could not merge the update (conflict). Ask Claude to fix the update branch.", emailed: true }));
+r = await call("/api/websites/hobbyisle/update");
+ok(r.j.pending === null && r.j.last === null, "an update branch older than the live update is never offered, and its old conflict error is cleared", JSON.stringify(r.j).slice(0, 300));
+const mc = S.calls.filter(c => c.endsWith("/merges")).length; r = await call("/api/websites/hobbyisle/update/approve", "POST", { branch: "update-2026-11-02" });
+ok(r.s === 400 && /out of date/.test(r.j.error) && S.calls.filter(c => c.endsWith("/merges")).length === mc, "approving an out-of-date branch is refused without touching GitHub", JSON.stringify(r.j));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

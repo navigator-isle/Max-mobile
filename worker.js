@@ -160,6 +160,8 @@ const LESSONS = [
     title: "Gundam Isle post refused: \"the number 78 is shown but is in no must_appear\"", cause: "Max's number check treated the numbers inside a kit's own name (RX-78-2, Ver. 2.0) like dates or prices, and the AI had not copied the name into its facts, so all 3 tries were refused (11 Dec 2026).", fix: "When a kit's name or model is written on the Hobby Isle page, Max adds it as a checked fact himself, so its numbers are covered; other numbers (dates, prices, scales) are still checked one by one.", you: "", prevent: "Numbers that are part of a name are checked by finding the whole name on the source page."},
   {id: "sea-posts-slow", kind: "code", match: /no sure source|post.*(slow|not creat|creating)/i,
     title: "All About Sea posts slow to create (\"no sure source\")", cause: "The AI had to name the IMO/ILO source pages from memory and often gave up ('no sure source'); it also picked news notes (IMO Council, tanker strikes) that are not 'Did you know?' material; and after 11 Dec drafting ran only at 3 am, so a post day could pass empty (11 Dec 2026).", fix: "Max now opens the source pages himself (the convention's IMO/ILO page from the note's links or his list, plus its Wikipedia page), gives their text to the AI and checks every fact on both pages before sending; only convention and code notes are used; when a post day is within 2 days and has no post, Max drafts at once, any hour.", you: "", prevent: "Give the AI the real source text instead of asking it to remember addresses; a schedule saving AI must never let a deadline pass."},
+  {id: "hobbyisle-stale-branch", kind: "code", match: /update not finished|could not merge|conflict.*update branch|update-20\d\d-\d\d-\d\d/i,
+    title: "Hobby Isle: an old weekly update (2 Nov) was offered and its approve failed with a conflict", cause: "The update branch of 2 Nov 2026 was never merged; the 23 Nov, 30 Nov and 7 Dec updates went live after it and already carry newer kit dates and prices. Max offered every unmerged branch, so the old one came back, and GitHub could not merge it on top of newer content (13 Dec 2026).", fix: "Max now offers only updates newer than the one already live; an older branch is out of date and never shown, approving one is refused without touching the site, and its old error is cleared. Nothing was changed on Hobby Isle.", you: "", prevent: "Before offering or merging a weekly update, check it is newer than the update already live; never merge an old update on top of newer data."},
   {id: "dropdown-pct-colour", kind: "code", match: /colou?r.*(gain|loss|red|green)|no colou?r/i,
     title: "Finance dropdown: −2.2% and −0.6% showed white", cause: "The rule that makes dropdown values white (last item in the row) also matched the small red/green part inside the value, and it was stronger (11 Dec 2026).", fix: "Gains and losses inside dropdown values now always use green and red.", you: "", prevent: "When colouring part of a text, check that no broader style on the same row overrides it."},
   {id: "calendar-stale-waiting", kind: "code", match: /waiting for your ok|calendar.*(already done|old|stale)/i,
@@ -345,7 +347,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-13b";
+const WORKER_VERSION = "max-worker-2026-12-13c";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3719,6 +3721,7 @@ async function hiuPending(env) {
   if (!hiuToken(env)) return null;
   const branches = await hiuJson(env, "/branches?per_page=100"), names = branches.map(b => b.name).filter(n => HIU.branch.test(n)).sort().reverse();
   for (const branch of names) { const cmp = await hiuJson(env, `/compare/main...${branch}`);
+    if (!(cmp.ahead_by > 0)) { await hiuDropStale(env, branch); break; }   // newest merged update: every older branch is out of date (superseded), never offer it
     if (cmp.ahead_by > 0) { let summary = null; const f = await hiuGh(env, `/contents/data/update-summary.json?ref=${branch}`, {headers: {Accept: "application/vnd.github.raw+json"}}); if (f.ok) summary = await f.json().catch(() => null);
       const P = {branch, date: branch.slice(7), preview: `https://${branch}.hobbyisle.pages.dev`, summary: summary || {headline: (cmp.commits || []).map(c => c.commit.message.split("\n")[0]).join(" · ").slice(0, 300), groups: [], checkPages: ["/gundam/releases/"]}};
       try { const I = (await setting(env, HIU.info, null)) || {}; if (I.branch !== branch) { I.branch = branch; I.seenAt = Date.now(); } I.checkedAt = Date.now(); I.pending = true; await srvSetting(env, HIU.info, JSON.stringify(I)); } catch {}
@@ -3727,11 +3730,17 @@ async function hiuPending(env) {
   return null;
 }
 const hiuStatus = async env => (await setting(env, HIU.key, null));
+async function hiuDropStale(env, merged) {   // an approve that failed on a branch older than the live update is moot: clear it
+  try { const s = await setting(env, HIU.key, null); if (s && s.error && !s.steps?.sent && String(s.branch || "") < merged) { await srvSetting(env, HIU.key, "null");
+    await logAct(env, {dept: "websites", kind: "hobby isle update", text: `Cleared old update ${s.branch}: a newer update (${merged}) is already live`, detail: ""}).catch(() => {}); } } catch {}
+}
 const hiuSave = async (env, st) => { await srvSetting(env, HIU.key, JSON.stringify(st)); return st; };
 async function hiuApprove(env, branch) {
   if (!HIU.branch.test(String(branch || ""))) throw new Error("Not an update branch");
   if (!hiuToken(env)) throw new Error("Max has no GitHub key for Hobby Isle yet (GITHUB_HOBBYISLE_TOKEN)");
   const pending = await hiuPending(env);
+  if (pending?.branch !== branch) { const c = await hiuJson(env, `/compare/main...${branch}`).catch(() => null);
+    if (c && c.ahead_by > 0) throw new Error(`Update ${branch.slice(7)} is out of date: a newer update is already live. Nothing was changed.`); }
   const st = {branch, approvedAt: new Date().toISOString(), checkPages: (pending?.summary?.checkPages || ["/gundam/releases/"]).filter(p => /^\/[\w\-./]*$/.test(p)).slice(0, 10), steps: {sent: false, rebuilt: false, checked: false, cleaned: false}, liveAt: null, error: null, emailed: false};
   const m = await hiuGh(env, "/merges", {method: "POST", body: JSON.stringify({base: "main", head: branch, commit_message: `Merge weekly update ${branch.slice(7)} (approved in Max)`})});
   if (m.status === 201 || m.status === 204) st.steps.sent = true;   // 204 = already merged (approved in chat)
