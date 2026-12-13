@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Binhi Keyword Finder</title>
+<meta name="claude:search" content="A keyword research tool for a Philippine seed and gardening blog. It collects long-tail phrases and questions, sorts them by intent, saves a content plan, imports Search Console data and checks a post's SEO.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f7f4ea;--card:#fff;--ink:#1f2a21;--mute:#5d6b60;--green:#2f6b3f;--soft:#e4efe0;--line:#d9ddcf;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#121813;--card:#1b231d;--ink:#e8eee6;--mute:#9faea2;--green:#8fce97;--soft:#24352a;--line:#2f3b32;--on:#10200f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:14px}h1{font-size:22px;margin:6px 0 2px;color:var(--green)}h2{font-size:16px;margin:0 0 8px}
+p{margin:4px 0}.m{color:var(--mute);font-size:13px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+input,textarea,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;margin:4px 0}
+button{padding:9px 12px;border:1px solid var(--green);border-radius:8px;background:none;color:var(--green);font:inherit;cursor:pointer}
+button.go,nav button[aria-selected=true]{background:var(--green);color:var(--on)}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}nav{display:flex;gap:6px;overflow-x:auto;margin:10px 0}nav button{white-space:nowrap}
+.kw{border-top:1px solid var(--line);padding:9px 0}.kw b{font-weight:600;overflow-wrap:anywhere}
+.tag{display:inline-block;background:var(--soft);border-radius:6px;padding:1px 7px;font-size:12px;margin-right:4px}
+.kw a,.kw button{font-size:13px;color:var(--green);margin-right:10px}.kw button{border:0;padding:0}
+pre{white-space:pre-wrap;background:var(--soft);padding:10px;border-radius:8px;font-size:13px}[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Binhi Keyword Finder</h1>
+<p class="m">Long keywords and questions for Filipino gardeners.</p>
+<nav>
+<button data-t="find" aria-selected="true">Find</button>
+<button data-t="plan">Saved plan</button>
+<button data-t="data">My data</button>
+<button data-t="check">Post check</button>
+</nav>
+
+<section id="find">
+<div class="card">
+<input id="seed" placeholder="Crop or topic, e.g. sili" value="sili">
+<div class="row" id="chips"></div>
+<select id="lang"><option value="en">English</option><option value="tl">Tagalog / Taglish</option></select>
+<div class="row">
+<button class="go" id="live">Search live suggestions</button>
+<button id="ideas">Make ideas</button>
+</div>
+<p class="m" id="status">"Live" asks Google and YouTube autocomplete. "Ideas" are built from patterns and are not proof that anyone searches them.</p>
+</div>
+<div class="card" id="resCard" hidden>
+<select id="filter"></select>
+<div class="row"><button id="saveHigh">Save all High</button></div>
+<div id="results"></div>
+</div>
+</section>
+
+<section id="plan" hidden>
+<div class="card">
+<h2>Saved plan</h2>
+<div class="row"><button id="copyCsv">Copy as CSV</button><button id="clear">Clear plan</button></div>
+<div id="saved"></div>
+<pre id="brief" hidden></pre>
+<textarea id="csvOut" rows="6" hidden></textarea>
+</div>
+</section>
+
+<section id="data" hidden>
+<div class="card">
+<h2>Real data from Search Console</h2>
+<p class="m">Export the Queries report, then paste the rows here: query, clicks, impressions, CTR, position. Use commas or tabs.</p>
+<textarea id="gsc" rows="7" placeholder="sili labuyo in pots,3,240,1.2%,11.4"></textarea>
+<div class="row"><button class="go" id="read">Find quick wins</button></div>
+<div id="wins"></div>
+</div>
+</section>
+
+<section id="check" hidden>
+<div class="card">
+<h2>Post check</h2>
+<input id="pk" placeholder="Main keyword">
+<input id="pt" placeholder="Post title">
+<input id="pd" placeholder="Short description (meta)">
+<textarea id="pb" rows="9" placeholder="Paste the post. Start headings with ##"></textarea>
+<div class="row"><button class="go" id="run">Check post</button></div>
+<div id="report"></div>
+</div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let results=new Map(),saved=[];
+try{saved=JSON.parse(localStorage.getItem('binhiPlan'))||[]}catch(e){}
+const persist=()=>{try{localStorage.setItem('binhiPlan',JSON.stringify(saved))}catch(e){}};
+
+const MODS={
+en:['how to plant','how to grow','when to plant','best','why','can i','what','where to buy'],
+tl:['paano magtanim ng','kailan magtanim ng','paano alagaan ang','saan bibili ng','bakit','magkano']};
+const TAILS={
+en:['','seeds','vs','for','in pots','philippines','rainy season','leaves','price','variety'],
+tl:['','buto','sa paso','tag ulan','tag init','naninilaw','hindi namumunga','presyo']};
+const IDEAS={
+en:['best {k} variety in the philippines','best {k} for pots','best {k} variety for rainy season','best {k} variety for summer','{k} seeds price philippines','where to buy {k} seeds in the philippines','f1 vs open pollinated {k}','how to grow {k} from seeds','how to grow {k} in containers','how long before {k} can be harvested','when to plant {k} in the philippines','why are my {k} leaves curling','why is my {k} plant not fruiting','can i save seeds from {k}','{k} for beginners small backyard','how to germinate {k} seeds'],
+tl:['paano magtanim ng {k} sa paso','kailan magtanim ng {k}','saan bibili ng buto ng {k}','magkano ang buto ng {k}','bakit naninilaw ang dahon ng {k}','bakit hindi namumunga ang {k}','ilang araw bago mamunga ang {k}','pinakamagandang variety ng {k}','paano magpatubo ng buto ng {k}','paano alagaan ang {k} tuwing tag ulan']};
+
+function intent(k){
+if(/\b(buy|price|seeds?|buto|bibili|presyo|magkano|shopee|lazada)\b/.test(k))return'Buy';
+if(/\b(vs|versus|best|variety|varieties|pinakamaganda\w*)\b/.test(k))return'Compare';
+if(/\b(why|not|yellow|curl\w*|pest|disease|dying|bakit|naninilaw|hindi|peste|sakit)\b/.test(k))return'Problem';
+if(/\b(how|when|grow|plant|germinate|harvest|paano|kailan|magtanim|alagaan)\b/.test(k))return'Grow';
+return'Other';
+}
+function fit(k){
+let s=0;const n=k.split(/\s+/).length;
+if(n>=4)s+=2;else if(n===3)s+=1;
+const i=intent(k);if(i==='Buy'||i==='Compare')s+=2;else if(i!=='Other')s+=1;
+if(/philippines|pinoy|tag.?ulan|tag.?init|rainy|summer|paso|pots|container/.test(k))s+=1;
+return s>=4?'High':s>=3?'Medium':'Low';
+}
+function add(k,src){
+k=k.toLowerCase().replace(/\s+/g,' ').trim();if(!k)return;
+const r=results.get(k)||{k,src:new Set(),n:0};r.src.add(src);r.n++;results.set(k,r);
+}
+function links(k){
+const q=encodeURIComponent(k);
+return `<a target="_blank" rel="noopener" href="https://www.google.com/search?gl=ph&q=${q}">Google</a><a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${q}">YouTube</a><a target="_blank" rel="noopener" href="https://shopee.ph/search?keyword=${q}">Shopee</a><a target="_blank" rel="noopener" href="https://trends.google.com/trends/explore?geo=PH&q=${q}">Trends</a>`;
+}
+function render(){
+const f=$('filter').value;
+const list=[...results.values()].filter(r=>f==='All'||intent(r.k)===f||fit(r.k)===f)
+.sort((a,b)=>({High:3,Medium:2,Low:1}[fit(b.k)]-{High:3,Medium:2,Low:1}[fit(a.k)])||b.n-a.n);
+$('results').innerHTML=`<p class="m">${list.length} phrases. High, Medium and Low rate how well a phrase fits your site. They are not search volume.</p>`+
+list.map(r=>`<div class="kw"><b>${esc(r.k)}</b><br><span class="tag">${fit(r.k)}</span><span class="tag">${intent(r.k)}</span><span class="tag">${[...r.src].join(' + ')}</span><br><button data-save="${esc(r.k)}">${saved.some(s=>s.k===r.k)?'Saved':'Save'}</button>${links(r.k)}</div>`).join('');
+}
+function show(){
+$('resCard').hidden=false;
+$('filter').innerHTML=['All','High','Medium','Buy','Compare','Grow','Problem','Other'].map(x=>`<option>${x}</option>`).join('');
+render();
+}
+let cb=0;
+function suggest(q,yt,hl){
+return new Promise(done=>{
+const name='_s'+(++cb),s=document.createElement('script');
+const end=v=>{clearTimeout(t);s.remove();window[name]=()=>{};done(v)};
+const t=setTimeout(()=>end(null),5000);
+window[name]=d=>end(Array.isArray(d&&d[1])?d[1].map(x=>Array.isArray(x)?x[0]:x):[]);
+s.onerror=()=>end(null);
+s.src=`https://suggestqueries.google.com/complete/search?client=firefox&hl=${hl}&gl=ph${yt?'&ds=yt':''}&q=${encodeURIComponent(q)}&callback=${name}`;
+document.head.appendChild(s);
+});
+}
+$('live').onclick=async()=>{
+const k=$('seed').value.trim(),hl=$('lang').value;if(!k)return;
+results=new Map();$('live').disabled=true;$('status').textContent='Testing the connection…';
+if(await suggest(k,false,hl)===null){
+$('status').textContent='Live suggestions are blocked or unreachable here. They cannot run inside claude.ai: open the downloaded file in a browser or host it on Cloudflare Pages. "Make ideas" works everywhere.';
+$('live').disabled=false;return;
+}
+const jobs=[];
+[...MODS[hl].map(m=>m+' '+k),...TAILS[hl].map(t=>(k+' '+t).trim()),...'abcdefghijklmnopqrstuvwxyz'.split('').map(c=>k+' '+c)]
+.forEach(q=>jobs.push([q,false],[q,true]));
+for(let i=0;i<jobs.length;i+=4){
+await Promise.all(jobs.slice(i,i+4).map(async([q,yt])=>{(await suggest(q,yt,hl)||[]).forEach(x=>{if(x.toLowerCase().includes(k.toLowerCase()))add(x,yt?'YouTube':'Google')})}));
+$('status').textContent=`Searching… ${Math.min(i+4,jobs.length)} of ${jobs.length}, ${results.size} found`;
+}
+$('status').textContent=`Done. ${results.size} real autocomplete phrases.`;$('live').disabled=false;show();
+};
+$('ideas').onclick=()=>{
+const k=$('seed').value.trim().toLowerCase(),hl=$('lang').value;if(!k)return;
+results=new Map();IDEAS[hl].forEach(p=>add(p.replace('{k}',k),'Idea'));
+$('status').textContent='These are ideas to check, not measured searches. Tap Google or Trends to test one.';show();
+};
+$('filter').onchange=render;
+function save(k,src){if(!saved.some(s=>s.k===k)){saved.push({k,src,status:'Idea'});persist()}}
+$('results').onclick=e=>{const k=e.target.dataset.save;if(k){save(k,[...results.get(k).src].join(' + '));render()}};
+$('saveHigh').onclick=()=>{results.forEach(r=>{if(fit(r.k)==='High')save(r.k,[...r.src].join(' + '))});render()};
+
+const words=k=>new Set(k.split(/\s+/).filter(w=>!['the','in','a','for','to','ng','sa','ang','of'].includes(w)).map(w=>w.replace(/ies$/,'y').replace(/s$/,'')));
+function clash(k){const a=words(k);return saved.find(s=>{if(s.k===k)return false;const b=words(s.k);const c=[...a].filter(w=>b.has(w)).length;return c/(a.size+b.size-c)>=.75})}
+function renderPlan(){
+$('saved').innerHTML=saved.length?saved.map((s,i)=>{const c=clash(s.k);return`<div class="kw"><b>${esc(s.k)}</b><br><span class="tag">${fit(s.k)}</span><span class="tag">${intent(s.k)}</span><span class="tag">${esc(s.src)}</span>${c?`<p class="m">Very close to "${esc(c.k)}". Use one post for both.</p>`:''}<select data-status="${i}">${['Idea','Writing','Published'].map(x=>`<option${x===s.status?' selected':''}>${x}</option>`).join('')}</select><button data-brief="${i}">Post brief</button><button data-del="${i}">Remove</button>${links(s.k)}</div>`}).join(''):'<p class="m">Nothing saved yet. Find a phrase and tap Save.</p>';
+}
+function brief(k){
+const w=[...words(k)];
+const rel=saved.filter(s=>s.k!==k&&[...words(s.k)].filter(x=>w.includes(x)).length>=2).slice(0,5);
+const T=k.charAt(0).toUpperCase()+k.slice(1);
+return `MAIN KEYWORD: ${k}
+INTENT: ${intent(k)}
+TITLE: ${T}${/philippines/.test(k)?'':' (Philippines Guide)'}
+DESCRIPTION: ${T}: a short answer, comparison table and tips for Filipino home gardeners.
+
+## Quick answer
+## Comparison table (type, days to harvest, season, pot size, price and date)
+## How to choose
+## Planting steps
+## Common problems
+## FAQ
+${rel.length?rel.map(r=>'- '+r.k).join('\n'):'- (save related questions, then make the brief again)'}
+## Tagalog summary
+## Sources and date updated
+
+PHOTOS: your seed packet, seedlings, plant, harvest
+BEFORE PUBLISHING: verify every fact; label affiliate links.`;
+}
+$('saved').onclick=e=>{const d=e.target.dataset;
+if(d.del!==undefined){saved.splice(+d.del,1);persist();renderPlan()}
+if(d.brief!==undefined){$('brief').hidden=false;$('brief').textContent=brief(saved[+d.brief].k);$('brief').scrollIntoView({behavior:'smooth'})}};
+$('saved').onchange=e=>{const i=e.target.dataset.status;if(i!==undefined){saved[+i].status=e.target.value;persist()}};
+$('copyCsv').onclick=()=>{
+const t='keyword,intent,fit,source,status\n'+saved.map(s=>[s.k,intent(s.k),fit(s.k),s.src,s.status].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+$('csvOut').hidden=false;$('csvOut').value=t;$('csvOut').select();
+try{navigator.clipboard.writeText(t).then(()=>$('copyCsv').textContent='Copied').catch(()=>{})}catch(e){}
+};
+let armed=false;
+$('clear').onclick=()=>{if(!armed){armed=true;$('clear').textContent='Tap again to clear';return}armed=false;saved=[];persist();$('clear').textContent='Clear plan';$('brief').hidden=true;renderPlan()};
+
+$('read').onclick=()=>{
+const rows=$('gsc').value.split('\n').map(l=>{
+const c=(l.includes('\t')?l.split('\t'):l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)).map(x=>x.replace(/^"|"$/g,'').trim());
+return c.length>=5?{k:c[0].toLowerCase(),cl:+c[1].replace(/,/g,''),im:+c[2].replace(/,/g,''),pos:+c[4]}:null;
+}).filter(r=>r&&r.im>0&&r.pos>0).sort((a,b)=>b.im-a.im);
+if(!rows.length){$('wins').innerHTML='<p>No rows read. Each line needs: query, clicks, impressions, CTR, position.</p>';return}
+const tip=r=>r.pos<=3?'Keep it updated':r.pos<=10?'Improve title and description':r.pos<=20?'Quick win: expand the answer and add internal links':'Write a dedicated post if it fits';
+$('wins').innerHTML=rows.slice(0,50).map(r=>`<div class="kw"><b>${esc(r.k)}</b><p class="m">${r.im} impressions, ${r.cl} clicks, position ${r.pos}</p><span class="tag">${tip(r)}</span><br><button data-gsc="${esc(r.k)}">Save</button>${links(r.k)}</div>`).join('');
+};
+$('wins').onclick=e=>{const k=e.target.dataset.gsc;if(k){save(k,'Search Console');e.target.textContent='Saved'}};
+
+$('run').onclick=()=>{
+const k=$('pk').value.toLowerCase().trim(),t=$('pt').value.trim(),d=$('pd').value.trim(),b=$('pb').value,low=b.toLowerCase();
+if(!k||!b.trim()){$('report').innerHTML='<p>Add the main keyword and the post first.</p>';return}
+const list=low.split(/\s+/).filter(Boolean),n=list.length,hits=low.split(k).length-1;
+const has=(text)=>[...words(k)].every(w=>text.toLowerCase().includes(w));
+const checks=[
+[has(t),'Title contains the keyword words'],
+[t.length>=30&&t.length<=65,`Title length is ${t.length} (aim for 30–65)`],
+[d.length>=70&&d.length<=160,`Description length is ${d.length} (aim for 70–160)`],
+[has(list.slice(0,100).join(' ')),'Answers the topic in the first 100 words'],
+[(b.match(/^##\s/gm)||[]).length>=3,'Has at least 3 headings'],
+[/faq|frequently asked|\?/i.test(b),'Answers at least one question'],
+[/\|.*\||table/i.test(b),'Has a comparison table'],
+[hits*k.split(' ').length/n<.03,`Exact keyword used ${hits} times in ${n} words (not stuffed)`],
+[/source|government|department of agriculture|own trial/i.test(b),'Names its sources'],
+[/updated|as of|20\d\d/i.test(b),'Shows a date'],
+[!/shopee|lazada/i.test(b)||/affiliate|commission/i.test(b),'Affiliate links are disclosed']];
+$('report').innerHTML=`<p><b>${checks.filter(c=>c[0]).length} of ${checks.length} passed</b></p>`+checks.map(c=>`<div class="kw">${c[0]?'✅':'❌'} ${esc(c[1])}</div>`).join('')+'<p class="m">These are writing checks. Passing them does not guarantee a ranking.</p>';
+};
+
+document.querySelector('nav').onclick=e=>{const t=e.target.dataset.t;if(!t)return;
+document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
+['find','plan','data','check'].forEach(s=>$(s).hidden=s!==t);if(t==='plan')renderPlan()};
+['sili','talong','kamatis','okra','pechay','sitaw'].forEach(c=>{const b=document.createElement('button');b.textContent=c;b.onclick=()=>$('seed').value=c;$('chips').appendChild(b)});
+</script>
+</body>
+</html>

@@ -57,6 +57,10 @@ body.vault-mode .mini-you{font-size:.66rem}body.vault-mode .mini-say{font-size:.
 /* links stand out while editing too */
 #editorBody a{color:#7cc4ff;text-decoration:underline;text-underline-offset:2px}
 .read-check{margin:6px 0 10px;padding:7px 9px;border-radius:9px;font-size:.78rem;line-height:1.35;border:1px solid #3a3c52;background:#25263a}.read-check.ok{border-color:#2f6b4f;background:#1c3329}.read-check.bad{border-color:#8a6420;background:#3a2c14}.read-check .rc-head{font-weight:600;margin-bottom:2px}.read-check .rc-issue{margin:2px 0}
+.bh-note{margin:8px 0 0;color:var(--muted,#8aa0b4);font-size:13px;line-height:1.45}.bh-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.bh-btn{flex:1;min-width:140px;text-align:center;padding:10px 12px;border-radius:12px;border:1px solid rgba(110,200,255,.35);color:#9fdcff;text-decoration:none;font-weight:600;font-size:14px}
+.bh-bar{height:8px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden;margin:4px 0 8px}.bh-bar i{display:block;height:100%;background:linear-gradient(90deg,#3fb27f,#7bd88f);border-radius:6px}
+.bh-list{margin:4px 0 0;padding-left:18px;font-size:14px;line-height:1.5}.bh-list li{margin:3px 0}
+.bh-work{display:grid;gap:8px}.bh-w{padding:9px 11px;border-radius:12px;background:rgba(255,255,255,.04)}.bh-w b{font-size:14px}.bh-w span{float:right;font-size:12px;color:#9fdcff}.bh-w p{margin:4px 0 0;font-size:13px;line-height:1.4;color:var(--muted,#8aa0b4)}
 </style><style>
 /* MAX two-section layout */
 :root{--max-bg:#07111e;--max-panel:#0b1a2b;--max-line:#1c344c;--max-accent:#77d7ff;--max-text:#e8f3ff;--max-muted:#8fa8c0}
@@ -6538,6 +6542,7 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
   passage:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
   quickdraft:'<path d="M3 15l2.5 4.5h13L21 15z"/><path d="M12 3v12M12 3l5 9H12"/>',
   hobbyisle:'<path d="M4 9.5L12 4l8 5.5V20H4z"/><path d="M9.5 20v-5.5h5V20"/>',
+  binhi:'<path d="M12 21v-8"/><path d="M12 13c0-4 3-7 7-7 0 4-3 7-7 7z"/><path d="M12 15c0-3.3-2.7-6-6-6 0 3.3 2.7 6 6 6z"/>',
   gundamisle:'<path d="M4 5l8 10 8-10"/><path d="M9 13l3-3 3 3-3 7z"/>',
   allaboutsea:'<path d="M3 16c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0M3 20c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0"/><path d="M12 3v9M8.5 6.5h7"/>',
   chiefguard:'<path d="M12 2.8l7.5 3v6c0 4.6-3.2 8.2-7.5 9.4-4.3-1.2-7.5-4.8-7.5-9.4v-6z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/>',
@@ -6622,12 +6627,20 @@ renderChat();$('voiceState').textContent=voiceOn?'Replies enabled':'Replies mute
  function sysErrRows(E,full){return E.length?'<div class="sys-list">'+E.map(e=>'<div class="sys-err '+e.level+'"><span class="sys-tag">'+(e.level==='error'?'Error':'Warning')+'</span><div><b>'+dcE(e.text)+'</b>'+(full?'<small>'+(e.never?'Never ran':e.days?'For '+e.days+' day'+(e.days===1?'':'s'):'Today')+(e.fix?' · '+dcE(e.fix):'')+'</small>':'')+'</div></div>').join('')+'</div>':'<p class="dept-note"><span class="ok">✓ No errors</span></p>'}
  function sysBrainRows(A,full){return A.length?'<div class="sys-list">'+A.map(a=>{const st=SYS_ST[a.state]||['—','muted'];return '<div class="sys-ai"><b>'+dcE(a.label)+'</b><span class="'+st[1]+'">'+st[0]+(a.state==='resting'&&a.restMin?' · back in '+a.restMin+' min':'')+'</span>'+(full?'<small>'+a.ok+' answers · '+a.fail+' failed today · last answer '+sysAgo(a.lastOk)+(a.lastErr?' · '+dcE(a.lastErr):'')+'</small>':'')+'</div>'}).join('')+'</div>':'<p class="dept-note">No AI meter yet.</p>'}
  function sysReport(){const D=(deptData&&deptData.depts)||[];return '<div class="sys-list">'+D.filter(d=>d.id!=='system').map(d=>{const n=(d.problems||[]).length,subs=(d.subs||[]).filter(x=>!x.later);return '<div class="sys-rep"><span class="dept-dot l-'+(d.light==='red'?'red':d.light==='amber'?'amber':'green')+'"></span><div><b>'+dcE(d.name)+'</b><small>'+subs.length+' part'+(subs.length===1?'':'s')+' · '+(n?n+' thing'+(n===1?'':'s')+' to fix':'all fine')+'</small></div></div>'}).join('')+'</div>'}
+ // 13 Dec 2026: Websites › Binhi Guide (handoff from Mark's Binhi session) — not live yet; status, sili research, what Mark still needs to give, the workers and their rules
+ function binhiHtml(D){D=D||{};const S=D.sili||{},pc=S.listed?Math.round(S.compared/S.listed*100):0,li=a=>'<ul class="bh-list">'+(a||[]).map(x=>'<li>'+dcE(x)+'</li>').join('')+'</ul>';
+  return dcSec('Website','<div class="dc-kv"><span>Status</span><b>'+dcE(D.status||'')+'</b></div><div class="dc-kv"><span>Pages</span><b>'+(D.pages||[]).length+'</b></div><p class="bh-note">'+(D.pages||[]).map(dcE).join(' · ')+'</p><div class="bh-btns">'+(D.preview?'<a class="bh-btn" target="_blank" rel="noopener" href="'+dcE(D.preview)+'">Open preview</a>':'')+(D.tool?'<a class="bh-btn" target="_blank" rel="noopener" href="./'+dcE(D.tool)+'">Keyword Finder</a>':'')+'</div>')
+  +dcSec('Sili research','<div class="bh-bar"><i style="width:'+pc+'%"></i></div><div class="dc-kv"><span>Varieties listed</span><b>'+(S.listed||0)+'</b></div><div class="dc-kv"><span>Compared</span><b>'+(S.compared||0)+'</b></div><div class="dc-kv"><span>Still to research</span><b>'+(S.research||0)+'</b></div>')
+  +dcSec('Still needed from you · '+(D.needed||[]).length,li(D.needed))
+  +dcSec('Workers','<div class="bh-work">'+(D.workers||[]).map(w=>'<div class="bh-w"><b>'+dcE(w.role)+'</b><span>'+dcE(w.max)+'</span><p>'+dcE(w.job)+'</p></div>').join('')+'</div>'+((D.standby||[]).length?'<p class="bh-note">Standby: '+D.standby.map(w=>dcE(w.role)+' ('+dcE(w.max)+')').join(' · ')+'</p>':''))
+  +dcSec('Rules for every worker',li(D.rules))+(D.updated?'<p class="bh-note">Handoff '+dcE(D.updated)+'</p>':'')}
  function sysJob(t){return t?'<p class="sys-job"><b>Job</b> '+dcE(t)+'</p>':''}
  function deptRich(s){
   {const D=s.detail||{};
    if(s.id==='chiefguard')return async()=>dcSec('Errors',sysErrRows(D.errors||[],false))+sysJob(D.job);
    if(D.kind==='brain')return async()=>dcSec('AI brains',sysBrainRows(D.ais||[],false))+sysJob(D.job);
    if(D.kind==='backup')return async()=>dcSec('Last backup','<div class="dc-kv"><span>Date</span><b>'+(D.last?sysWhen(D.last.at):'First check tonight')+'</b></div>')+sysJob(D.job);
+   if(D.kind==='binhi')return async()=>binhiHtml(D);
    if(D.kind==='analyst')return async()=>dcSec('Analyst report · '+(D.at?sysWhen(D.at):'first one tonight'),sysReport())+sysJob(D.job);}
   if(s.id==='moderate')return async()=>{let d;try{d=await loadPaper()}catch(e){d=JSON.parse(localStorage.getItem('max_cache_paper')||'null');if(!d)throw e}return Array.isArray(d.cats)?pvOverview(d):paperHtml(d)};
   if(s.id==='risk')return async()=>riskOverview(s.detail||{});
@@ -6946,7 +6959,7 @@ function mountHobbyIsleUpdate(root, apiFetch) {
 }
 
  const hiApiFetch=async(path,init)=>{const {r,data}=await fetchJson(workerBase()+path,init||{},30000);return {ok:r.ok,status:r.status,json:async()=>data}};
- async function dcStatus(kind,sub,box){if(kind==='sites'){if(sub.id==='hobbyisle'&&box.parentNode){let hu=document.getElementById('hobbyisle-update');if(!hu){hu=document.createElement('div');hu.id='hobbyisle-update'}box.parentNode.insertBefore(hu,box);try{mountHobbyIsleUpdate(hu,hiApiFetch)}catch(_q){maxQuiet(_q,'hobbyUpdate')}}box.innerHTML=siteVisitorsHtml((sub.detail||{}).analytics);siteWire(box,(sub.detail||{}).analytics);let d=null;try{d=await loadStatus()}catch(_q){maxQuiet(_q,'dcSites')}if(deptSubOpen!==sub.id)return;const x=((d&&d.sites)||[]).find(a=>String(a.name||'').toLowerCase().includes(sub.name.toLowerCase().split(' ')[0]));if(x&&x.analytics&&!x.analytics.error){box.innerHTML=siteVisitorsHtml(x.analytics);siteWire(box,x.analytics)}return}
+ async function dcStatus(kind,sub,box){if(sub&&sub.id==='binhi'){box.innerHTML=binhiHtml(sub.detail);return}if(kind==='sites'){if(sub.id==='hobbyisle'&&box.parentNode){let hu=document.getElementById('hobbyisle-update');if(!hu){hu=document.createElement('div');hu.id='hobbyisle-update'}box.parentNode.insertBefore(hu,box);try{mountHobbyIsleUpdate(hu,hiApiFetch)}catch(_q){maxQuiet(_q,'hobbyUpdate')}}box.innerHTML=siteVisitorsHtml((sub.detail||{}).analytics);siteWire(box,(sub.detail||{}).analytics);let d=null;try{d=await loadStatus()}catch(_q){maxQuiet(_q,'dcSites')}if(deptSubOpen!==sub.id)return;const x=((d&&d.sites)||[]).find(a=>String(a.name||'').toLowerCase().includes(sub.name.toLowerCase().split(' ')[0]));if(x&&x.analytics&&!x.analytics.error){box.innerHTML=siteVisitorsHtml(x.analytics);siteWire(box,x.analytics)}return}
   box.innerHTML=dcSec('',dcInfo(sub))+'<p class="dept-note">Loading checks…</p>';let d=null;try{d=await loadStatus()}catch(e){try{d=JSON.parse(localStorage.getItem('max_cache_status')||'null')}catch(_q){maxQuiet(_q,'dcStatus')}}
   if(deptSubOpen!==sub.id)return;const L=(d&&d[kind])||[],x=L.find(a=>String(a.name||'').toLowerCase().includes(sub.name.toLowerCase().split(' ')[0]));
   box.innerHTML=(kind==='apps'?appMoneyHtml(sub):'')+((sub.info||[]).filter(l=>!/^https?:|^Google Play:/.test(l)).length?dcSec('',dcInfo(sub)):'')+(x?dcSec('Live check',(kind==='sites'?siteFull:appFull)(x).replace('<details class="pv-strat st-item">','<details class="pv-strat st-item" open>')):'');if(kind==='apps')appMoneyWire(box,sub)}
