@@ -345,7 +345,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-13a";
+const WORKER_VERSION = "max-worker-2026-12-13b";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -3639,6 +3639,65 @@ function webPageCheck(url, html) {
   return {title: cleanText(t, 120), seo, photo, srcs, imgs: imgs.length};
 }
 // 10 Dec 2026 (Mark): "all departments that need updates should be updated daily, no AI" — Hobby Isle's nightly rebuild (GitHub Actions) is started by Max
+
+// ---------- 13 Dec 2026 (Mark approved, kit from the Hobby Isle session): Websites › Hobby Isle weekly update — Review / Approve ----------
+// Claude's Monday task leaves the week's changes on a branch update-YYYY-MM-DD with data/update-summary.json. Max shows it; Mark taps
+// Approve (that tap is his approval of the content change); Max merges it into main, waits for the site to rebuild, checks the changed
+// pages, deletes the branch. Any failed step: the Secretary emails Mark once with the error and what to do. No AI brain is used.
+// Key: GITHUB_HOBBYISLE_TOKEN (fine-grained, ONLY navigator-isle/hobbyisle, Contents: Read and write); Max's GITHUB_TOKEN works too
+// if it covers navigator-isle/hobbyisle with Contents: Read and write.
+const HIU = {api: "https://api.github.com/repos/navigator-isle/hobbyisle", site: "https://hobbyisle.com", branch: /^update-\d{4}-\d{2}-\d{2}$/, key: "hobbyisle_update_status", info: "hobbyisle_update_info", rebuildMs: 15 * 60e3};
+const hiuToken = env => env.GITHUB_HOBBYISLE_TOKEN || (env.GITHUB_TOKEN && allowedRepos(env).includes("navigator-isle/hobbyisle") ? env.GITHUB_TOKEN : "");
+async function hiuGh(env, path, init = {}) {
+  const r = await fetch(HIU.api + path, {...init, headers: {Authorization: "Bearer " + hiuToken(env), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "Max-HobbyIsle", ...(init.body ? {"Content-Type": "application/json"} : {}), ...(init.headers || {})}, signal: AbortSignal.timeout(20000)});
+  const exp = r.headers.get("github-authentication-token-expiration"); if (exp) { try { const I = (await setting(env, HIU.info, null)) || {}; if (I.tokenExp !== exp) { I.tokenExp = exp; await srvSetting(env, HIU.info, JSON.stringify(I)); } } catch {} }
+  return r;
+}
+async function hiuJson(env, path) { const r = await hiuGh(env, path); if (!r.ok) throw new Error(`GitHub GET ${path} -> ${r.status}`); return r.json(); }
+async function hiuPending(env) {
+  if (!hiuToken(env)) return null;
+  const branches = await hiuJson(env, "/branches?per_page=100"), names = branches.map(b => b.name).filter(n => HIU.branch.test(n)).sort().reverse();
+  for (const branch of names) { const cmp = await hiuJson(env, `/compare/main...${branch}`);
+    if (cmp.ahead_by > 0) { let summary = null; const f = await hiuGh(env, `/contents/data/update-summary.json?ref=${branch}`, {headers: {Accept: "application/vnd.github.raw+json"}}); if (f.ok) summary = await f.json().catch(() => null);
+      const P = {branch, date: branch.slice(7), preview: `https://${branch}.hobbyisle.pages.dev`, summary: summary || {headline: (cmp.commits || []).map(c => c.commit.message.split("\n")[0]).join(" · ").slice(0, 300), groups: [], checkPages: ["/gundam/releases/"]}};
+      try { const I = (await setting(env, HIU.info, null)) || {}; if (I.branch !== branch) { I.branch = branch; I.seenAt = Date.now(); } I.checkedAt = Date.now(); I.pending = true; await srvSetting(env, HIU.info, JSON.stringify(I)); } catch {}
+      return P; } }
+  try { const I = (await setting(env, HIU.info, null)) || {}; I.pending = false; I.branch = ""; I.checkedAt = Date.now(); await srvSetting(env, HIU.info, JSON.stringify(I)); } catch {}
+  return null;
+}
+const hiuStatus = async env => (await setting(env, HIU.key, null));
+const hiuSave = async (env, st) => { await srvSetting(env, HIU.key, JSON.stringify(st)); return st; };
+async function hiuApprove(env, branch) {
+  if (!HIU.branch.test(String(branch || ""))) throw new Error("Not an update branch");
+  if (!hiuToken(env)) throw new Error("Max has no GitHub key for Hobby Isle yet (GITHUB_HOBBYISLE_TOKEN)");
+  const pending = await hiuPending(env);
+  const st = {branch, approvedAt: new Date().toISOString(), checkPages: (pending?.summary?.checkPages || ["/gundam/releases/"]).filter(p => /^\/[\w\-./]*$/.test(p)).slice(0, 10), steps: {sent: false, rebuilt: false, checked: false, cleaned: false}, liveAt: null, error: null, emailed: false};
+  const m = await hiuGh(env, "/merges", {method: "POST", body: JSON.stringify({base: "main", head: branch, commit_message: `Merge weekly update ${branch.slice(7)} (approved in Max)`})});
+  if (m.status === 201 || m.status === 204) st.steps.sent = true;   // 204 = already merged (approved in chat)
+  else st.error = m.status === 409 ? "GitHub could not merge the update (conflict). Ask Claude to fix the update branch." : `GitHub merge failed (${m.status}). Check that the GitHub key is still valid.`;
+  await logAct(env, {dept: "websites", kind: "hobby isle update", text: (st.steps.sent ? "Approved by Mark and sent to GitHub: " : "Approve failed: ") + branch, detail: st.error || ""}).catch(() => {});
+  return hiuSave(env, st);
+}
+async function hiuAdvance(env) {
+  const s = await hiuStatus(env);
+  if (!s || !s.steps?.sent || s.steps.cleaned || s.error) return hiuFailOnce(env, s);
+  if (!s.steps.rebuilt) { const h = await fetch(`${HIU.site}/api/health`, {cf: {cacheTtl: 0}, signal: AbortSignal.timeout(15000)}).then(r => r.json()).catch(() => null);
+    if (h?.build?.at && Date.parse(h.build.at) > Date.parse(s.approvedAt)) { s.steps.rebuilt = true; s.liveAt = new Date().toISOString(); }
+    else if (Date.now() - Date.parse(s.approvedAt) > HIU.rebuildMs) s.error = "The site did not rebuild within 15 minutes. Check GitHub → Actions → Deploy to Cloudflare Pages.";
+    await hiuSave(env, s); }
+  if (s.steps.rebuilt && !s.steps.checked && !s.error) { for (const p of s.checkPages) { const r = await fetch(HIU.site + p, {cf: {cacheTtl: 0}, signal: AbortSignal.timeout(15000)}).catch(() => ({status: 0}));
+      if (r.status !== 200) { s.error = `Page ${p} returned ${r.status || "no answer"} after the update.`; break; } }
+    if (!s.error) s.steps.checked = true; await hiuSave(env, s); }
+  if (s.steps.checked && !s.steps.cleaned && !s.error) { const d = await hiuGh(env, `/git/refs/heads/${s.branch}`, {method: "DELETE"});
+    if (d.status === 204 || d.status === 422) s.steps.cleaned = true; else s.error = `Could not delete branch ${s.branch} (${d.status}).`;
+    await hiuSave(env, s); if (s.steps.cleaned) { try { const I = (await setting(env, HIU.info, null)) || {}; I.pending = false; I.branch = ""; I.lastLive = s.liveAt; await srvSetting(env, HIU.info, JSON.stringify(I)); } catch {} } }
+  return hiuFailOnce(env, s);
+}
+async function hiuFailOnce(env, s) {   // the Secretary emails Mark once per failure (one email system)
+  if (s && s.error && !s.emailed) { s.emailed = true; await hiuSave(env, s);
+    await secretarySend(env, "Websites", "Hobby Isle update: approve failed", `The weekly Hobby Isle update (${s.branch}) did not finish.\n\nWhat went wrong: ${s.error}\n\nWhat to do: ${/conflict/i.test(s.error) ? "ask Claude in the Hobby Isle session to fix the update branch, then approve again in Max." : /key|401|403/i.test(s.error) ? "check the GitHub key GITHUB_HOBBYISLE_TOKEN in Cloudflare (it may have expired)." : /rebuild/i.test(s.error) ? "open GitHub → navigator-isle/hobbyisle → Actions and re-run 'Deploy to Cloudflare Pages'." : "open Max › Websites › Hobby Isle for details."}`).catch(() => {}); }
+  return s;
+}
 async function webRebuild(env) {
   const repo = "navigator-isle/hobbyisle"; if (!githubReady(env) || !allowedRepos(env).includes(repo)) return "no GitHub access for " + repo;
   const st = await setting(env, "web_rebuild", {});
@@ -3972,6 +4031,8 @@ async function deptCtx(env) {
   await tryi("adv", async () => await setting(env, "adv_state", {}));
   for (const k of ["chief_register", "ai_budget", "backup_state"]) await tryi(k, async () => await setting(env, k, {}));
   await tryi("ratew", async () => await setting(env, "max_rate_watch", null));
+  await tryi("hiu_info", async () => await setting(env, "hobbyisle_update_info", null));
+  await tryi("hiu_status", async () => await setting(env, "hobbyisle_update_status", null));
   await tryi("beat", async () => { const a = await setting(env, "max_cron_beat", null), b = await setting(env, "max_posts_beat", null); return a || b ? {...(b || {}), ...(a || {})} : null; });
   await tryi("brainNight", async () => { const n = JSON.parse((await srvSetting(env, "max_brain_nightly")) || "{}"); return n.day && !String(n.day).endsWith("~") ? Date.parse(n.day + "T17:30:00Z") : 0; });
   await tryi("liveAt", async () => (await setting(env, "max_live_px", null))?.at || 0);
@@ -4115,6 +4176,11 @@ const DEPT_BUILD = {
       const checks = [dc("Site online", !s || s.up, s ? (s.up ? "up" : "DOWN") : "not checked yet", {soft: !s}), dc("Health page", !h || h.state === "ok", h ? (h.errors?.length ? h.errors.map(e => e.text).join(" · ") : h.state) : "not checked yet", {soft: !h, fix: h?.errors?.map(e => e.fix).filter(Boolean).join(" ") || ""}),
         ...(s?.analytics?.error ? [dc("Visitor numbers", false, s.analytics.error, {soft: true})] : s?.analytics?.notConnected ? [dc("Visitor numbers", false, "not connected", {soft: true, fix: s.analytics.notConnected})] : [])];
       if (st.photo?.some(x => /^Broken picture/.test(x))) checks.push(dc("No broken pictures", false, st.photo.filter(x => /^Broken/.test(x)).length + " broken"));
+      if (id === "hobbyisle") { const I = ctx.hiu_info || {}, U = ctx.hiu_status;
+        if (I.pending && I.seenAt && now - I.seenAt > 7 * 864e5) checks.push(dc("Weekly update approved", false, "waiting " + Math.round((now - I.seenAt) / 864e5) + " days (" + I.branch + ")", {soft: true, fix: "Websites › Hobby Isle › Review, then Approve"}));
+        if (U && U.error) checks.push(dc("Weekly update published", false, U.error, {fix: "the Secretary emailed you what to do"}));
+        if (I.tokenExp) { const left = (Date.parse(I.tokenExp.replace(" UTC", "Z").replace(" ", "T")) - now) / 864e5; if (left < 14) checks.push(dc("GitHub key for Hobby Isle", false, left < 0 ? "expired" : "expires in " + Math.max(0, Math.round(left)) + " days", {soft: left >= 0, fix: "GitHub › Settings › Developer settings › Fine-grained tokens › Regenerate, then update GITHUB_HOBBYISLE_TOKEN in Cloudflare"})); }
+      }
       if (id === "hobbyisle") { const rb = ctx.web_rebuild || {};
         if (!githubReady(env) || !allowedRepos(env).includes("navigator-isle/hobbyisle")) checks.push(dc("Daily rebuild", false, "Max can't start it yet", {soft: true, fix: "Cloudflare › max-ai-backend › Settings › Variables: add the secret GITHUB_TOKEN (fine-grained token for navigator-isle/hobbyisle with Actions: Read and write) and the variable MAX_GITHUB_REPOS = navigator-isle/hobbyisle."}));
         else if (rb.err) checks.push(dc("Daily rebuild", false, rb.err, {soft: true, fix: /403|not accessible|permission/i.test(rb.err) ? "The GITHUB_TOKEN needs Actions: Read and write on navigator-isle/hobbyisle." : ""})); }
@@ -7225,7 +7291,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {asPost, captionTags, captionProblems, priceProbe, rateFix, rateWatch, rateNums, rateKey, liveMark, livePrices, liveWanted, rbMarked, scalpLive, secCalSync, secCalPrune, deptDates, sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {hiuPending, hiuApprove, hiuAdvance, asPost, captionTags, captionProblems, priceProbe, rateFix, rateWatch, rateNums, rateKey, liveMark, livePrices, liveWanted, rbMarked, scalpLive, secCalSync, secCalPrune, deptDates, sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -7242,6 +7308,7 @@ export default {
       const job = (name, fn) => ctx.waitUntil(fn().then(r => console.log(name + ":", r)).catch(e => console.log(name + " failed:", e.message)));
       // drafting gets a run of its own (it needs the most outside calls); prices and the rate check share the first run
       if (run === 0) { job("prices", () => liveMark(env, event.scheduledTime)); job("rates", () => rateWatch(env, event.scheduledTime, {dividends: true, maxPages: 10})); }
+      job("Hobby Isle update", async () => { const st = await hiuStatus(env); if (st && st.steps?.sent && !st.steps.cleaned && !st.error) return JSON.stringify((await hiuAdvance(env))?.steps); if (run === 1 && hr === 2 && hiuToken(env)) return (await hiuPending(env)) ? "update waiting" : "no update waiting"; return "idle"; });
       if (run === 1) { job("All About Sea posts", () => socialCron(env, event.scheduledTime, "sea")); job("calendar sync", () => secCalSync(env, event.scheduledTime)); }
       if (run === 2) { job("Gundam Isle posts", () => socialCron(env, event.scheduledTime, "gundam")); job("rate re-check", () => rateFix(env, event.scheduledTime)); if (hr === 2) job("price sources", () => priceProbe(env, event.scheduledTime)); } }
     if (event && event.cron && event.cron !== "45 * * * *" && env.MAX_MEMORY) ctx.waitUntil(scalpStep(env, event.scheduledTime).then(r => console.log("scalp:", r)).catch(e => console.log("scalp failed:", e.message)));   // risk-trade desk every 20 minutes
@@ -7692,6 +7759,15 @@ export default {
         const fd = await request.formData(), r = await socialFetch(env, "/api/posts/" + id + "/approve", {method: "POST", body: fd, signal: AbortSignal.timeout(30000)});
         const j = await r.json().catch(() => ({})); await logAct(env, {dept: "advertising", kind: "facebook posts", text: (j.ok ? "Approved by Mark: post #" : "Approve failed: post #") + id, detail: j.error || j.scheduled_utc || ""}).catch(() => {});
         return json(j, r.ok ? 200 : r.status, origin, env); } catch (e) { return json({error: String(e.message || e).slice(0, 120)}, 500, origin, env); }
+    }
+    if (url.pathname === "/api/websites/hobbyisle/update" && request.method === "GET") {
+      try { return json({pending: await hiuPending(env), last: await hiuStatus(env), keyed: !!hiuToken(env)}, 200, origin, env); } catch (e) { return json({pending: null, last: await hiuStatus(env).catch(() => null), error: String(e.message || e).slice(0, 160)}, 200, origin, env); }
+    }
+    if (url.pathname === "/api/websites/hobbyisle/update/approve" && request.method === "POST") {
+      try { const b = await request.json().catch(() => ({})); return json(await hiuApprove(env, b.branch), 200, origin, env); } catch (e) { return json({error: String(e.message || e).slice(0, 160), steps: {}}, 400, origin, env); }
+    }
+    if (url.pathname === "/api/websites/hobbyisle/update/status") {
+      try { return json(await hiuAdvance(env) || {}, 200, origin, env); } catch (e) { return json({error: String(e.message || e).slice(0, 160), steps: {}}, 500, origin, env); }
     }
     if (url.pathname === "/api/social/reject" && request.method === "POST") {
       try { const id = Number(url.searchParams.get("id")); if (!socialCfg(env) || !(id > 0)) return json({error: "bad request"}, 400, origin, env);
