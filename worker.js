@@ -3655,7 +3655,7 @@ async function playSync(env, id, a, st) {
 // nothing on the website is changed by Max, and never its DNS or settings. Analytics come from Cloudflare when Mark adds
 // a read-only API token (CF_ANALYTICS_TOKEN) and the zone id (HOBBY_ZONE_ID).
 // 13 Dec 2026: Binhi Guide (Philippine seed-variety guide + affiliate site) — handoff from Mark's Binhi session. Not live yet: the website files
-// are kept in Max's code (binhi/site/), nothing is published, changed or deleted without Mark's approval. It joins SITES (online checks,
+// are kept in Max's code (binhi/website/), nothing is published, changed or deleted without Mark's approval. It joins SITES (online checks,
 // visitors) only once it has a live address.
 const BINHI = {name: "Binhi Guide", updated: "2026-12-13", status: "Website files ready · not published yet", preview: "https://claude.ai/artifact/8TuinTjDaFHyjW2tnTJD9p", tool: "binhi/keyword-tool.html",
   pages: ["Home", "Sili varieties", "Planting", "Labuyo vs haba", "About", "Contact", "Disclosure", "Privacy"],
