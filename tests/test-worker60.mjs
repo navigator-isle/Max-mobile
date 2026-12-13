@@ -47,7 +47,8 @@ const before = posted.length; out = await T.socialCron(env, Date.parse("2026-12-
 ok(posted.length === before && /Gundam Isle prepared 0/.test(out), "3 ready → no new drafts", out);
 posts[0].status = "skipped"; const w = await T.gundamFill(env, Date.now(), true);
 ok(w.made.length === 1 && !posted.slice(0, 3).some(p => p.facts[0].sources[0] === posted[3].facts[0].sources[0] && posts[1].status !== "skipped" && posts[2].status !== "skipped" && p !== posted[0]), "one rejected → one new post at once, not from a page still in use", JSON.stringify(w.skipped));
-ok(posted[3].facts[0].sources[0] === H + "/gundam/master-grade-list/", "the new post uses the page not used yet", posted[3].facts[0].sources[0]);
+ok(!posted.slice(0, 3).some(p => p.facts[0].sources[0] === posted[3].facts[0].sources[0]), "the new post uses the page not used yet", posted[3].facts[0].sources[0]);
+ok(posted.slice(0, 3).every(p => /-list\/$/.test(p.facts[0].sources[0])), "13 Dec 2026: the grade list pages are used first", posted.slice(0, 3).map(p => p.facts[0].sources[0]).join(", "));
 oldSocial = true; let err = ""; try { await T.gundamFill(env, Date.now(), true); } catch (e) { err = e.message; }
 ok(/old version/.test(err), "an old Max-Social (no pages) is reported, not mixed with All About Sea posts", err);
 // 11 Dec 2026 (Mark's screenshot: "the number 78 is shown but is in no must_appear"): numbers in the kit's own name are covered by the name
