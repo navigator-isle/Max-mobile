@@ -3640,6 +3640,67 @@ function webPageCheck(url, html) {
 }
 // 10 Dec 2026 (Mark): "all departments that need updates should be updated daily, no AI" — Hobby Isle's nightly rebuild (GitHub Actions) is started by Max
 
+
+// ---------- 13 Dec 2026 (Mark: "Obsidian export … as back-up") ----------
+// System › Backup › "Download backup file": every Library note (journal, to-do, research, notes) as a Markdown file in its category
+// folders, pictures as files in _attachments, Max's memories in one file — a .zip that opens as an Obsidian vault. No AI.
+function mdInline(h) {
+  return h.replace(/<br\s*\/?>/gi, "  \n")
+    .replace(/<(b|strong)>([\s\S]*?)<\/\1>/gi, (_, t, x) => x.trim() ? "**" + x.trim() + "**" : "")
+    .replace(/<(i|em)>([\s\S]*?)<\/\1>/gi, (_, t, x) => x.trim() ? "*" + x.trim() + "*" : "")
+    .replace(/<code>([\s\S]*?)<\/code>/gi, "`$1`")
+    .replace(/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_, u, t) => { const x = t.replace(/<[^>]+>/g, "").trim(); return x && x !== u ? `[${x}](${u.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/ /g, "%20")})` : u; })
+    .replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+}
+function htmlToMd(html, imgs) {
+  let h = String(html || "").replace(/\r/g, "").replace(/<(script|style)[\s\S]*?<\/\1>/gi, "");
+  h = h.replace(/<img\s[^>]*src="([^"]+)"[^>]*>/gi, (_, src) => { const m = src.match(/^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,([A-Za-z0-9+/=]+)$/); if (!m) return `![](${src})`;
+    const ext = m[1].replace("jpeg", "jpg").replace("svg+xml", "svg"), name = "img-" + (imgs.length + 1) + "." + ext; imgs.push({name, b64: m[2]}); return `![[${name}]]`; });
+  h = h.replace(/<table[\s\S]*?<\/table>/gi, t => { const rows = [...t.matchAll(/<tr[\s\S]*?<\/tr>/gi)].map(r => [...r[0].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(c => mdInline(c[1]).replace(/\|/g, "\\|").replace(/\s+/g, " ").trim()));
+    if (!rows.length) return ""; const n = Math.max(...rows.map(r => r.length)), pad = r => [...r, ...Array(n - r.length).fill("")];
+    return "\n\n" + ["| " + pad(rows[0]).join(" | ") + " |", "|" + Array(n).fill(" --- ").join("|") + "|", ...rows.slice(1).map(r => "| " + pad(r).join(" | ") + " |")].join("\n") + "\n\n"; });
+  h = h.replace(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi, (_, n, t) => "\n\n" + "#".repeat(+n) + " " + mdInline(t).trim() + "\n\n");
+  h = h.replace(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi, (_, t) => "\n\n" + mdInline(t).trim().split("\n").map(l => "> " + l).join("\n") + "\n\n");
+  h = h.replace(/<pre[^>]*>([\s\S]*?)<\/pre>/gi, (_, t) => "\n\n```\n" + t.replace(/<[^>]+>/g, "") + "\n```\n\n");
+  const list = (src, depth) => src.replace(/<(ul|ol)[^>]*>([\s\S]*?)<\/\1>/i, (all, kind, inner) => { let i = 0;
+    return "\n" + [...inner.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/gi)].map(m => { i++; const sub = /<(ul|ol)/i.test(m[1]) ? m[1].replace(/<(ul|ol)[\s\S]*$/i, "") : m[1], nest = (m[1].match(/<(ul|ol)[\s\S]*$/i) || [""])[0];
+      return "  ".repeat(depth) + (kind.toLowerCase() === "ol" ? i + ". " : "- ") + mdInline(sub).trim() + (nest ? list(nest, depth + 1).replace(/^\n/, "\n") : ""); }).join("\n") + "\n"; });
+  // innermost lists first; each is indented by how many lists it sits inside
+  for (let k = 0; k < 50 && /<(ul|ol)[^>]*>/i.test(h); k++) h = h.replace(/<(ul|ol)[^>]*>(?:(?!<(?:ul|ol)[^>]*>)[\s\S])*?<\/\1>/i, (m, _k, at, all) => { const before = all.slice(0, at), depth = (before.match(/<(ul|ol)[^>]*>/gi) || []).length - (before.match(/<\/(ul|ol)>/gi) || []).length; return list(m, Math.max(0, depth)).replace(/\n$/, depth ? "" : "\n"); });
+  h = h.replace(/<\/?(p|div|section|article)[^>]*>/gi, "\n\n").replace(/<hr[^>]*>/gi, "\n\n---\n\n");
+  return mdInline(h).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+}
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zipStore(files) {   // a plain .zip (stored, no compression) — opens on every phone and computer
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  const d = new Date(), dt = ((d.getUTCHours() << 11) | (d.getUTCMinutes() << 5) | (d.getUTCSeconds() >> 1)), dd = (((d.getUTCFullYear() - 1980) << 9) | ((d.getUTCMonth() + 1) << 5) | d.getUTCDate());
+  for (const f of files) { const name = enc.encode(f.name), data = f.bytes || enc.encode(f.text || ""), crc = crc32(data), h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true); h.setUint16(10, dt, true); h.setUint16(12, dd, true);
+    h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true); c.setUint16(12, dt, true); c.setUint16(14, dd, true);
+    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name); off += 30 + name.length + data.length; }
+  const cs = central.reduce((a, x) => a + x.length, 0), e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+  const all = [...parts, ...central, new Uint8Array(e.buffer)], out = new Uint8Array(all.reduce((a, x) => a + x.length, 0)); let p = 0; for (const x of all) { out.set(x, p); p += x.length; } return out;
+}
+const vaultName = t => String(t || "Untitled").replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 90) || "Untitled";
+async function obsidianBackup(env, now = Date.now()) {
+  const notes = (await listNotes(env.MAX_MEMORY)).filter(n => !n.deleted).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id))), mems = await listMemories(env.MAX_MEMORY), files = [], used = new Set(), day = new Date(now + 8 * 3600e3).toISOString().slice(0, 10);
+  const yq = v => JSON.stringify(String(v || ""));
+  for (const n of notes) { const folder = String(n.category || "Unsorted").split(/\s*[›>\/]\s*/).map(vaultName).filter(Boolean).join("/") || "Unsorted", imgs = [];
+    let md = htmlToMd(n.body, imgs), base = folder + "/" + vaultName(n.title), name = base + ".md"; for (let k = 2; used.has(name.toLowerCase()); k++) name = base + " (" + k + ").md"; used.add(name.toLowerCase());
+    const fm = ["---", "title: " + yq(n.title), "category: " + yq(n.category), "tags: [" + (n.tags || []).map(t => yq(t)).join(", ") + "]", "created: " + (n.createdAt ? new Date(n.createdAt).toISOString() : ""), "updated: " + (n.updatedAt ? new Date(n.updatedAt).toISOString() : ""), "max_id: " + yq(n.id), "---", ""].join("\n");
+    for (const im of imgs) { const nm = "_attachments/" + String(n.id).replace(/[^\w-]/g, "").slice(0, 20) + "-" + im.name; md = md.replace("![[" + im.name + "]]", "![[" + nm.slice(13) + "]]");
+      try { files.push({name: nm, bytes: Uint8Array.from(atob(im.b64), c => c.charCodeAt(0))}); } catch {} }
+    files.push({name, text: fm + (n.title ? "# " + n.title + "\n\n" : "") + md}); }
+  if (mems.length) files.push({name: "Max/Max memories.md", text: "---\ntitle: \"Max memories\"\nupdated: " + new Date(now).toISOString() + "\n---\n\n# Max memories\n\n" + mems.map(m => "- " + String(m.text || "").replace(/\n+/g, " ") + (m.source ? " *(" + m.source + ")*" : "")).join("\n") + "\n"});
+  files.push({name: "README.md", text: `# Max backup ${day}\n\nYour Library from Max: ${notes.length} notes and ${mems.length} memories, as Markdown.\n\nTo open in Obsidian: unzip this file, then Obsidian → Open folder as vault → choose the unzipped folder.\nPictures are in _attachments. Each note keeps its category as folders and its tags in the header.\n`});
+  const zip = zipStore(files), info = {at: now, file: "Max-Library-" + day + ".zip", notes: notes.length, memories: mems.length, size: zip.length};
+  await srvSetting(env, "max_obsidian_backup", JSON.stringify(info));
+  return {zip, info};
+}
 // ---------- 13 Dec 2026 (Mark approved, kit from the Hobby Isle session): Websites › Hobby Isle weekly update — Review / Approve ----------
 // Claude's Monday task leaves the week's changes on a branch update-YYYY-MM-DD with data/update-summary.json. Max shows it; Mark taps
 // Approve (that tap is his approval of the content change); Max merges it into main, waits for the site to rebuild, checks the changed
@@ -4031,6 +4092,7 @@ async function deptCtx(env) {
   await tryi("adv", async () => await setting(env, "adv_state", {}));
   for (const k of ["chief_register", "ai_budget", "backup_state"]) await tryi(k, async () => await setting(env, k, {}));
   await tryi("ratew", async () => await setting(env, "max_rate_watch", null));
+  await tryi("obsidian", async () => await setting(env, "max_obsidian_backup", null));
   await tryi("hiu_info", async () => await setting(env, "hobbyisle_update_info", null));
   await tryi("hiu_status", async () => await setting(env, "hobbyisle_update_status", null));
   await tryi("beat", async () => { const a = await setting(env, "max_cron_beat", null), b = await setting(env, "max_posts_beat", null); return a || b ? {...(b || {}), ...(a || {})} : null; });
@@ -4250,7 +4312,7 @@ const DEPT_BUILD = {
          "Department AI today: " + Object.entries(AI_BUDGET).map(([k, cap]) => k + " " + ((U.day === new Date(now).toISOString().slice(0, 10) && U.used?.[k]) || 0) + "/" + cap).join(", ")], ""), {detail: {kind: "brain", ais: sysBrains(meter, now), job: SYS_JOBS.brain}}),
       Object.assign(deptSub("backup", "Backup", [dc("Notes readable for backup", !!ctx.notes, ctx.notes ? ctx.notes.length + " notes" : "no"), dc("No big drop in notes or memories", !lc?.drop, lc?.drop ? "notes or memories fell 20% or more — restore from Cloudflare's database copy or your last Download all" : "steady")],
         [lc ? `Last count: ${lc.notes} notes, ${lc.memories} memories, ${lc.settings} settings (${new Date(lc.at).toISOString().slice(0, 10)})` : "First count tonight", ...(B.history || []).slice(1, 4).map(h => `${new Date(h.at).toISOString().slice(0, 10)}: ${h.notes} notes, ${h.memories} memories`),
-         "Cloudflare keeps copies of Max's database (Time Travel)", "Download everything: ⚙ Settings → Download all", "No backup email (your rule)"], ""), {detail: {kind: "backup", last: lc ? {at: lc.at, notes: lc.notes, memories: lc.memories, settings: lc.settings, drop: !!lc.drop} : null, history: (B.history || []).slice(0, 6).map(h => ({at: h.at, notes: h.notes, memories: h.memories, settings: h.settings})), job: SYS_JOBS.backup}}),
+         "Cloudflare keeps copies of Max's database (Time Travel)", "Download everything: ⚙ Settings → Download all", "No backup email (your rule)"], ""), {detail: {kind: "backup", last: lc ? {at: lc.at, notes: lc.notes, memories: lc.memories, settings: lc.settings, drop: !!lc.drop} : null, history: (B.history || []).slice(0, 6).map(h => ({at: h.at, notes: h.notes, memories: h.memories, settings: h.settings})), file: ctx.obsidian || null, job: SYS_JOBS.backup}}),
       Object.assign(deptSub("chiefanalyst", "Chief Analyst", [dc("Digest written in the last 2 days", !ctx.digestAt || now - ctx.digestAt < 2 * 864e5, ctx.digestAt ? dayAgo(ctx.digestAt, now) + " day(s) ago" : "first one tonight", {soft: true}), dc("Message board flowing", (ctx.board || 0) < 200, (ctx.board || 0) + " waiting", {soft: true})],
         ["Chain: each sub-department Analyst → department (Lead Analyst) → Chief Analyst → Max", "Writes the note “Max departments digest” every day, and the Library Lead Analyst writes the “Library brief”; Max studies both as part of his brain"], ""), {detail: {kind: "analyst", at: ctx.digestAt || 0, job: SYS_JOBS.chiefanalyst}})];
   }
@@ -4260,7 +4322,7 @@ const DEPT_BUILD = {
 const SYS_JOBS = {
   chiefguard: "Checks every department every day for errors and information that is too old. Errors show at once, warnings after 3 days in a row. Each fix is saved in Max's lessons.",
   brain: "Runs the free AIs that answer Max. Gemini is the main brain; when it rests (quota) or fails, the next AI takes over. AI only when needed: notes are studied when new or edited, checks and self-tests run once a night (1 am), rates research 2 am, Facebook posts 3 am; hourly price and rate checks use no AI.",
-  backup: "Counts notes, memories and settings every night and warns if 20% or more disappear. Cloudflare keeps a copy of Max's whole database for 30 days (Time Travel); Settings → Export all saves a file to your phone.",
+  backup: "Counts notes, memories and settings every night and warns if 20% or more disappear. Cloudflare keeps a copy of Max's whole database for 30 days (Time Travel). The backup file (Download backup file) saves your whole Library as Markdown that opens in Obsidian.",
   chiefanalyst: "Reads every department's Analyst every morning (7 am) and writes one report for Max to study: what each department holds and what needs a fix."};
 function sysErrors(ctx) {
   const reg = Object.values(ctx.chief_register || {}).map(r => ({level: r.hard ? "error" : "warning", text: r.text, days: r.days || 0}));
@@ -7291,7 +7353,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {hiuPending, hiuApprove, hiuAdvance, asPost, captionTags, captionProblems, priceProbe, rateFix, rateWatch, rateNums, rateKey, liveMark, livePrices, liveWanted, rbMarked, scalpLive, secCalSync, secCalPrune, deptDates, sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {htmlToMd, zipStore, obsidianBackup, hiuPending, hiuApprove, hiuAdvance, asPost, captionTags, captionProblems, priceProbe, rateFix, rateWatch, rateNums, rateKey, liveMark, livePrices, liveWanted, rbMarked, scalpLive, secCalSync, secCalPrune, deptDates, sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -7759,6 +7821,10 @@ export default {
         const fd = await request.formData(), r = await socialFetch(env, "/api/posts/" + id + "/approve", {method: "POST", body: fd, signal: AbortSignal.timeout(30000)});
         const j = await r.json().catch(() => ({})); await logAct(env, {dept: "advertising", kind: "facebook posts", text: (j.ok ? "Approved by Mark: post #" : "Approve failed: post #") + id, detail: j.error || j.scheduled_utc || ""}).catch(() => {});
         return json(j, r.ok ? 200 : r.status, origin, env); } catch (e) { return json({error: String(e.message || e).slice(0, 120)}, 500, origin, env); }
+    }
+    if (url.pathname === "/api/backup/obsidian" && request.method === "GET") {
+      try { const {zip, info} = await obsidianBackup(env); return new Response(zip, {headers: {...corsHeaders(origin, env), "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${info.file}"`, "X-Backup-Notes": String(info.notes)}}); }
+      catch (e) { return json({error: String(e.message || e).slice(0, 160)}, 500, origin, env); }
     }
     if (url.pathname === "/api/websites/hobbyisle/update" && request.method === "GET") {
       try { return json({pending: await hiuPending(env), last: await hiuStatus(env), keyed: !!hiuToken(env)}, 200, origin, env); } catch (e) { return json({pending: null, last: await hiuStatus(env).catch(() => null), error: String(e.message || e).slice(0, 160)}, 200, origin, env); }

@@ -1,0 +1,27 @@
+// 13 Dec 2026 (Mark): backup file — the whole Library as Markdown (Obsidian vault) in a .zip
+import { DatabaseSync } from "node:sqlite"; import fs from "node:fs"; import { execFileSync } from "node:child_process";
+const D1 = (await import("data:text/javascript," + encodeURIComponent(fs.readFileSync(new URL("./test-worker47.mjs", import.meta.url), "utf8").split("\n").slice(1, 9).join("\n") + "\nexport {D1};"))).D1;
+let pass = 0, fail = 0; const ok = (c, l, x = "") => { c ? pass++ : fail++; console.log((c ? "PASS " : "FAIL ") + l + (c ? "" : "  → " + x)); };
+globalThis.fetch = async () => new Response("{}", { status: 404 });
+const { __test: T, default: W } = await import(process.argv[2]);
+const env = { MAX_MEMORY: new D1(new DatabaseSync(":memory:")) }; await T.srvSetting(env, "x", "1");
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const body = `<h2>Key facts</h2><p>Adopted <b>1 November 1974</b>, in force <i>25 May 1980</i>. See <a href="https://www.imo.org/x">IMO page</a>.</p><ul><li>Chapter II-1<ul><li>Construction</li></ul></li><li>Chapter III: LSA</li></ul><table><tr><th>Item</th><th>Rule</th></tr><tr><td>Lifeboats</td><td>Reg. III/31</td></tr></table><p><img src="data:image/png;base64,${PNG}"></p>`;
+const db = env.MAX_MEMORY.db;
+const add = (id, title, category, tags, b) => db.prepare("INSERT INTO max_notes (id, title, category, tags, body, created_at, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, 0)").run(id, title, category, JSON.stringify(tags), b, Date.now(), Date.now());
+add("n1", "SOLAS 1974", "Maritime › IMO › Conventions", ["solas", "imo"], body); add("n2", "SOLAS 1974", "Maritime › IMO › Conventions", [], "<p>second copy</p>"); add("n3", "Dec 13: a good day?", "Journal", [], "<p>Calm sea.</p>");
+const r = await W.fetch(new Request("http://x/api/backup/obsidian"), env, { waitUntil() {} });
+const buf = Buffer.from(await r.arrayBuffer()), dir = fs.mkdtempSync("/tmp/obs-"); fs.writeFileSync(dir + "/b.zip", buf);
+ok(r.status === 200 && /application\/zip/.test(r.headers.get("content-type")) && /Max-Library-\d{4}-\d\d-\d\d\.zip/.test(r.headers.get("content-disposition") || ""), "the backup file downloads as Max-Library-<date>.zip", r.status + " " + r.headers.get("content-disposition"));
+const list = execFileSync("python3", ["-I", "-c", "import zipfile,sys,json;z=zipfile.ZipFile(sys.argv[1]);print(json.dumps({'n':z.namelist(),'bad':z.testzip()}))", dir + "/b.zip"]).toString(), Z = JSON.parse(list);
+ok(Z.bad === null, "the zip opens with no damaged files (checked by Python's zip reader)");
+ok(Z.n.includes("Maritime/IMO/Conventions/SOLAS 1974.md") && Z.n.includes("Maritime/IMO/Conventions/SOLAS 1974 (2).md") && Z.n.some(x => /^Journal\/Dec 13 a good day\.md$/.test(x)) && Z.n.includes("README.md"), "categories become folders; same names get (2); unsafe characters removed", JSON.stringify(Z.n));
+const md = execFileSync("python3", ["-I", "-c", "import zipfile,sys;print(zipfile.ZipFile(sys.argv[1]).read('Maritime/IMO/Conventions/SOLAS 1974.md').decode())", dir + "/b.zip"]).toString();
+ok(/^---\ntitle: "SOLAS 1974"\ncategory: "Maritime › IMO › Conventions"\ntags: \["solas", "imo"\]/.test(md), "each note keeps its title, category and tags in the header (Obsidian properties)", md.slice(0, 200));
+ok(/## Key facts/.test(md) && /\*\*1 November 1974\*\*/.test(md) && /\*25 May 1980\*/.test(md) && /\[IMO page\]\(https:\/\/www\.imo\.org\/x\)/.test(md), "headings, bold, italic and links become Markdown", md);
+ok(/- Chapter II-1\n  - Construction\n- Chapter III: LSA/.test(md), "lists, including lists inside lists", md);
+ok(/\| Item \| Rule \|\n\| --- \| --- \|\n\| Lifeboats \| Reg\. III\/31 \|/.test(md), "tables become Markdown tables", md);
+ok(/!\[\[[\w-]+-img-1\.png\]\]/.test(md) && Z.n.some(x => /^_attachments\/[\w-]+-img-1\.png$/.test(x)), "pictures are saved as files in _attachments and shown in the note", md);
+const st = await T.deptStatus(env), bk = st.depts.find(d => d.id === "system").subs.find(x => x.id === "backup");
+ok(bk.detail.file && bk.detail.file.notes === 3 && /^Max-Library-/.test(bk.detail.file.file), "System › Backup shows the last backup file", JSON.stringify(bk.detail.file));
+console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
