@@ -99,6 +99,7 @@ run "Social-media rules for both pages; posts in their own runs (server)" tests/
 run "Hobby Isle weekly update approve (server)" tests/test-worker69.mjs "$TMP/worker.mjs"
 run "Backup file for Obsidian (server)" tests/test-worker70.mjs "$TMP/worker.mjs"
 run "Play reports 403: wait and retry hourly (server)" tests/test-worker71.mjs "$TMP/worker.mjs"
+run "All About Sea hand-made posts + AI example (server)" tests/test-worker72.mjs "$TMP/worker.mjs"
 run "Phone: System dropdowns and pages; smaller home tiles" tests/e2e64.mjs "$PWD/index.html" "$TMP/worker.mjs"
 run "Advertising department (server)" tests/test-worker53.mjs "$TMP/worker.mjs"
 run "Websites department and Mark's to-dos (server)" tests/test-worker52.mjs "$TMP/worker.mjs"
