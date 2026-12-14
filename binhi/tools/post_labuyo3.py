@@ -168,7 +168,7 @@ body = f'''<section class="hero"><div class="wrap"><p class="crumbs"><a href="/"
 <div class="wrap lb-wide">
 <section class="answer" id="answer"><span class="kicker">Quick answer</span><p><b>Siling labuyo</b> ranks first ({T['Siling labuyo']}/10): native, very hot and easy to grow. For extreme heat, <b>Piquante Yellow F1</b>; for the rainy season, <b>Pinatubo F1</b>; for pots, <b>Hot Bird</b>; for pests and disease, <b>Cordelia F1</b>.</p></section>
 <h2 id="ranking">The ranking</h2><div class="lb-minis">{"".join(mini(v) for v in V)}</div>
-<p class="muted small">Scores come from seller, DA, research and grower information; climate counts twice. Striped bars are our estimates.</p>
+<p class="muted small">Scores come from seller, DA, research and grower information; climate counts twice. Where nothing is published, the score is our estimate.</p>
 <div class="lb-vs">{"".join(card(v) for v in V)}</div>
 <div class="prose"><h2 id="before">Before you buy</h2>
 <ul class="lb-tips"><li><b>Rainy season:</b> Pinatubo F1, Piquante F1 or Super Heat F1. Red Hot, Cordelia and Portia do best in the dry season.</li>
@@ -193,7 +193,6 @@ CSS = '''
 .lb-mn{font-weight:700;min-width:0}.lb-mn small{display:block;font-weight:400;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lb-mini b{font-size:15px;color:#2f6b3f;text-align:right}
 .lb-rank{background:#2f7d46;color:#fff;font-weight:800;border-radius:9px;padding:3px 8px;font-size:15px;white-space:nowrap}.lb-rank.s{font-size:13px;padding:2px 6px;text-align:center}
 .lb-dash{display:inline-flex;gap:3px}.lb-dash i{width:11px;height:6px;border-radius:3px;background:#dde3da}.lb-dash i.on{background:#e0472f}.lb-dash.s i{width:7px}
-.lb-dash.est i.on{background:repeating-linear-gradient(90deg,#ee8c74 0 3px,#f7c3b5 3px 6px)}
 .lb-vs{display:flex;flex-direction:column;gap:14px;margin:16px 0}
 .lb-v{display:grid;grid-template-columns:260px 1fr 330px;gap:18px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:var(--shadow);align-items:start}
 .lb-media{margin:0}.lb-media img,.lb-media svg{width:100%;height:auto;display:block;border-radius:12px;aspect-ratio:4/3;object-fit:cover}.lb-media figcaption{font-size:11px;color:var(--muted);text-align:center;margin-top:4px}
