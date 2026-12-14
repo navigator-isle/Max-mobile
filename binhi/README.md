@@ -39,7 +39,7 @@
 
 **Blog writer, team lead** (Max: content worker)
 - Flow: SEO brief, facts, 3 titles, write, pictures, SEO check, approval
-- Post: title, search description, author, date, quick answer, comparison table, pros and cons, who should choose what, how to plant, problems, real grower feedback only, FAQ, related posts, Tagalog summary, sources, disclosure, one Facebook caption
+- Post: title, search description, date (no author), quick answer, pros and cons, who should choose what, how to plant, problems, real grower feedback only, FAQ, comparison table (near the end), related posts, sources, disclosure, one Facebook caption (14 Dec 2026: Mark removed the author line and the Tagalog summary, and moved the table near the end)
 - Affiliate links: only links Mark provides; keep a log (post, variety, store, link, date checked, status); check exact variety and pack; flag dead or wrong links; disclosure near the top; rel="nofollow sponsored"
 
 **Visual researcher** (Max: photo worker)
