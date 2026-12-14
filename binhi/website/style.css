@@ -413,3 +413,29 @@ ul.pro li:before{content:"✓";position:absolute;left:0;color:#2f7d46;font-weigh
 .bp-buy{font-size:13px;font-weight:700;padding:7px 12px;border-radius:10px;background:#ee4d2d;color:#fff;text-decoration:none}
 .bp-tips li{margin:6px 0}.bp-srcs{columns:2;font-size:14px}
 @media(max-width:600px){.bp-qa{grid-template-columns:1fr}.bp-pc{grid-template-columns:1fr}.bp-srcs{columns:1}.bp-vs,.bp-uses{grid-template-columns:1fr}}
+
+/* 14 Dec 2026: best-siling-labuyo post */
+.lb-fig{margin:18px auto;max-width:860px}.lb-fig img{width:100%;height:auto;border-radius:14px;display:block}.lb-fig figcaption{font-size:12.5px;color:var(--muted);text-align:center;margin-top:6px}
+.lb-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin:14px 0}
+.lb-pick{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:var(--shadow)}
+.lb-ic{font-size:26px;line-height:1}.lb-u{margin:0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.lb-w{margin:2px 0 4px;font-size:18px;font-weight:800}.lb-w a{color:#c0392b;text-decoration:none}.lb-why{margin:0;font-size:14px;line-height:1.45}
+.lb-ids{background:#fbf7f0;border-radius:16px;padding:8px 14px;margin:12px 0}
+.lb-id{display:grid;grid-template-columns:minmax(150px,46%) 1fr;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #eee4d6}.lb-id:last-child{border:0}
+.lb-fr{display:flex;align-items:center;gap:6px;color:#b0a08a}.lb-id b{display:block;font-size:15px}.lb-id div>span{font-size:13.5px;color:#5d6b60}
+.lb-crit p{margin:6px 0}
+.lb-vs{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin:12px 0}
+.lb-v{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.lb-v header{display:flex;justify-content:space-between;gap:8px}.lb-v h3{margin:0;font-size:20px}.lb-by{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.lb-heat{font-size:15px;white-space:nowrap;color:#d9481c;letter-spacing:1px}.lb-heat i{font-style:normal;color:#e6dccf}
+.lb-extra{margin:8px 0 0;padding:8px 12px;background:#fdf1ee;border-radius:10px;font-size:13.5px;color:#8a2c1d}
+.lb-spec{margin:10px 0}.lb-spec div{display:grid;grid-template-columns:96px 1fr;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line)}.lb-spec dt{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding-top:2px}.lb-spec dd{margin:0;font-size:14px}
+.lb-v ul{margin:0;padding:0;list-style:none;font-size:14px;line-height:1.45}.lb-v li{position:relative;padding-left:20px;margin:3px 0}
+.lb-pc{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+ul.pro li:before{content:"✓";position:absolute;left:0;color:#2f7d46;font-weight:700}ul.con li:before{content:"✕";position:absolute;left:0;color:#b4532a;font-weight:700}
+.lb-best{margin:10px 0;font-size:14px}
+.lb-v footer{margin-top:auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px}
+.lb-src{font-size:12px;color:var(--muted)}.lb-src a{color:var(--muted)}
+.lb-buy{font-size:13px;font-weight:700;padding:7px 12px;border-radius:10px;background:#ee4d2d;color:#fff;text-decoration:none}
+.lb-tips li{margin:6px 0}.lb-srcs{columns:2;font-size:14px}
+@media(max-width:600px){.lb-pc{grid-template-columns:1fr}.lb-srcs{columns:1}.lb-vs,.lb-picks{grid-template-columns:1fr}.lb-id{grid-template-columns:1fr}}
