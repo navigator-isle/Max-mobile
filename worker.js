@@ -3658,7 +3658,7 @@ async function playSync(env, id, a, st) {
 // are kept in Max's code (binhi/website/), nothing is published, changed or deleted without Mark's approval. It joins SITES (online checks,
 // visitors) only once it has a live address.
 const BINHI = {name: "Binhi Guide", updated: "2026-12-13", status: "Website files ready · not published yet", preview: "https://claude.ai/artifact/8TuinTjDaFHyjW2tnTJD9p", tool: "binhi/keyword-tool.html",
-  pages: ["Home", "Sili varieties", "Planting", "Labuyo vs haba", "About", "Contact", "Disclosure", "Privacy"],
+  pages: ["Home", "All guides", "Sili varieties", "Planting", "Labuyo vs haba", "Post layout", "About", "Contact", "Disclosure", "Privacy", "Page not found"],
   sili: {listed: 28, compared: 12, research: 16},
   needed: ["Contact email", "Shopee and Lazada affiliate links (buttons are plain Shopee searches now)", "Confirm the name “Binhi Guide”", "Real photos of the F1 varieties, with permission"],
   workers: [

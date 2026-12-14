@@ -372,3 +372,16 @@ footer .wrap{justify-content:center;text-align:center}
 .svgfig{max-width:720px;margin:20px auto}.svgfig figcaption{font-size:13px;color:var(--muted);text-align:center}
 .hero.home h1{margin-left:auto;margin-right:auto}.table-wrap table{min-width:560px}
 .wrap article h2{text-align:center}.prose ol li{margin-bottom:6px}.card.pc img{aspect-ratio:1200/630;object-fit:cover}
+/* 14 Dec 2026: guides index, post layout, 404 */
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 4px}.chips a{padding:7px 14px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px;background:var(--card)}.chips a:hover{border-color:var(--accent);color:var(--accent)}
+.tpl-note{background:#fff7d6;border-bottom:1px solid #ecd98a;font-size:14px;padding:10px 0;color:#5b4a00}
+.ph{background:#eef6ee;border:1px dashed #9cc7a4;border-radius:6px;padding:0 6px;color:#2f6b3f;font-style:normal}
+.ph-img{aspect-ratio:1200/630;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;background:repeating-linear-gradient(45deg,#f2f7f1,#f2f7f1 12px,#e8f1e7 12px,#e8f1e7 24px);border-radius:14px;border:1px dashed #9cc7a4}
+.answer{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:14px;padding:16px 20px;box-shadow:var(--shadow);margin:24px auto}
+.answer .kicker,.kicker{display:block;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:4px}
+.pc-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pc-grid>div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px}.pc-grid h3{margin:0 0 6px;font-size:17px}.pros h3{color:#2f7d46}.cons h3{color:#b4532a}.pc-grid ul{margin:0;padding-left:20px}
+.steps{padding-left:22px}.steps li{margin:6px 0}
+.growers{margin:12px auto;padding:12px 18px;border-left:4px solid var(--line);color:var(--muted);font-style:italic}
+.faq details{border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin:8px 0;background:var(--card)}.faq summary{font-weight:600;cursor:pointer}.faq p{margin:8px 0 2px}
+.tagalog{background:#f3f8f1;border-radius:14px;padding:6px 20px 14px;margin:28px auto}
+@media(max-width:600px){.pc-grid{grid-template-columns:1fr}}
