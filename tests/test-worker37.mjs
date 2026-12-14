@@ -12,6 +12,7 @@ let sent = [], fetches = 0, siteDown = false, buildFail = false, traderAge = 2, 
 const HOBBY = `<!doctype html><html><head><title>Hobby Isle — Gundam Gunpla kits, guides and the best deals for collectors</title><meta name="viewport" content="width=device-width"><meta name="description" content="Gunpla guides and deals for collectors who want the best kits at fair prices, updated every week."><link rel="canonical" href="https://hobbyisle.com/"></head><body><h1>Hobby Isle</h1><p>As an Amazon Associate we earn from qualifying purchases.</p><a href="/guides">Guides</a></body></html>`;
 globalThis.fetch = async (u, o = {}) => {
   const url = String(u); fetches++;
+  if (/^https:\/\/(www\.)?binhiguide\.com/.test(String(u.url || u))) return new Response(HOBBY.replace(/Hobby Isle/g, "Binhi Guide"), { headers: { "content-type": "text/html" } });   // 14 Dec 2026: Binhi Guide is always checked too
   if (url.startsWith("https://oauth2.googleapis.com/token")) { const p = new URLSearchParams(o.body);
     if (p.get("grant_type") === "authorization_code") return new Response(JSON.stringify({ access_token: "AT1", expires_in: 3600, refresh_token: "RT", scope: "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.send", id_token: "h." + b64u({ email: "mark@example.com" }) + ".s" }));
     return new Response(JSON.stringify({ access_token: "AT2", expires_in: 3600 })); }

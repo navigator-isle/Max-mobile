@@ -11,6 +11,7 @@ let sent = [], fetches = 0, siteDown = false, buildFail = true, traderAge = 2;
 const HOBBY = `<!doctype html><html><head><title>Hobby Isle — Gundam Gunpla kits, guides and the best deals for collectors</title><meta name="viewport" content="width=device-width"><meta name="description" content="Gunpla guides and deals for collectors who want the best kits at fair prices, updated every week."><link rel="canonical" href="https://hobbyisle.com/"></head><body><h1>Hobby Isle</h1><p>As an Amazon Associate we earn from qualifying purchases.</p><a href="/guides">Guides</a></body></html>`;
 globalThis.fetch = async (u, o = {}) => {
   const url = String(u); fetches++;
+  if (/^https:\/\/(www\.)?binhiguide\.com/.test(String(u.url || u))) return new Response(HOBBY.replace(/Hobby Isle/g, "Binhi Guide"), { headers: { "content-type": "text/html" } });   // 14 Dec 2026: Binhi Guide is always checked too
   if (url.startsWith("https://oauth2.googleapis.com/token")) { const p = new URLSearchParams(o.body);
     if (p.get("grant_type") === "authorization_code") return new Response(JSON.stringify({ access_token: "AT1", expires_in: 3600, refresh_token: "RT", scope: "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.send", id_token: "h." + b64u({ email: "mark@example.com" }) + ".s" }));
     return new Response(JSON.stringify({ access_token: "AT2", expires_in: 3600 })); }
@@ -53,7 +54,7 @@ await at("2026-11-04T13:45:00Z");
 ok(!sqlite.prepare("SELECT value FROM max_settings WHERE key='max_srv_guard_report'").get(), "the hourly job doesn't run the Guard at other hours");
 await at("2026-11-04T22:45:00Z"); // Thursday 6:45 am in Manila
 let rep = JSON.parse(sqlite.prepare("SELECT value FROM max_settings WHERE key='max_srv_guard_report'").get().value);
-ok(rep.sites.length === 4 && rep.sites.every(s => s.up) && rep.sites.find(s => s.name === "Hobby Isle").score >= 60, "checks every site: up, speed, and a full security & SEO score for Hobby Isle", JSON.stringify(rep.sites.map(s => [s.name, s.up, s.score])));
+ok(rep.sites.length === 5 && rep.sites.some(s => s.name === "Binhi Guide") && rep.sites.every(s => s.up) && rep.sites.find(s => s.name === "Hobby Isle").score >= 60, "checks every site: up, speed, and a full security & SEO score for Hobby Isle", JSON.stringify(rep.sites.map(s => [s.name, s.up, s.score])));
 ok(rep.problems.some(p => /passage-planner-android: "Android build" failed/.test(p)), "spots a failed app build on GitHub", JSON.stringify(rep.problems));
 ok(rep.max.some(x => /^Paper trading:/.test(x)), "checks Max's own paper trading (last step, crypto and PSE checks)", JSON.stringify(rep.max));
 ok(rep.max.some(x => /Gemini key working/.test(x)) && rep.max.some(x => /Google connected/.test(x)), "checks Max himself (brain key, Google connection)", JSON.stringify(rep.max));
@@ -84,7 +85,7 @@ ok(!summary || !/all clear this week/.test(summary), "…and no separate ‘all 
 r = await call("/api/guard", { session });
 ok(r.status === 200 && r.data.report, "the phone can read the last Guard report");
 r = await call("/api/guard/run", { method: "POST", body: {}, session });
-ok(r.status === 200 && Array.isArray(r.data.report.problems) && r.data.report.sites.length === 4, "“check everything now” runs a fresh check");
+ok(r.status === 200 && Array.isArray(r.data.report.problems) && r.data.report.sites.length === 5, "“check everything now” runs a fresh check");
 sent = [];
 r = await call("/api/guard/run", { method: "POST", body: { backup: true }, session });
 ok(r.data.report.backup.ok && sent.length === 1 && /max-backup-/.test(sent[0]), "“back up now” emails a backup right away");
