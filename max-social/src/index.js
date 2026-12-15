@@ -4,7 +4,7 @@ import { WIDTHS } from '../public/widths.js';
 const measure = tableMeasure(WIDTHS);
 const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
 const now = () => Math.floor(Date.now() / 1000);
-export const MAX_SOCIAL_VERSION = 'max-social-2026-12-11b';
+export const MAX_SOCIAL_VERSION = 'max-social-2026-12-15a';
 const MAX_PAGE_BYTES = 450_000;
 const MIN_LEAD = 11 * 60; // Facebook minimum for scheduled posts is 10 min
 const SLOT_WEEKDAY = { keyfacts: 1, checklist: 3, timeline: 5, didyouknow: 5 }; // UTC weekday; 20:00 PH = 12:00 UTC

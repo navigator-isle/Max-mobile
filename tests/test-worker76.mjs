@@ -1,0 +1,21 @@
+// 15 Dec 2026 (Mark: richer, mixed posts, no quiz; seafarer questions): the post types rotate (never two alike in a row), Q&A takes Mark's questions first
+import { DatabaseSync } from "node:sqlite"; import fs from "node:fs";
+const D1 = (await import("data:text/javascript," + encodeURIComponent(fs.readFileSync(new URL("./test-worker47.mjs", import.meta.url), "utf8").split("\n").slice(1, 9).join("\n") + "\nexport {D1};"))).D1;
+let pass = 0, fail = 0; const ok = (c, l, x = "") => { c ? pass++ : fail++; console.log((c ? "PASS " : "FAIL ") + l + (c ? "" : "  → " + x)); };
+const { __test: T } = await import(process.argv[2]);
+const env = { MAX_MEMORY: new D1(new DatabaseSync(":memory:")) }; await T.srvSetting(env, "x", "1");
+ok(!T.SOCIAL_MIX.includes("quiz") && T.SOCIAL_MIX.join() === "didyouknow,keynumbers,mythfact,onboard,qa", "post types: did you know, key numbers, myth or fact, on board, Q&A — no quiz", T.SOCIAL_MIX.join());
+const a = await T.socialPickTemplates(env, [], 3), b = await T.socialPickTemplates(env, [], 3);
+ok(new Set(a).size === 3 && a.join() !== b.join(), "three different types per round, and the next round starts further on", a + " | " + b);
+const c = await T.socialPickTemplates(env, ["mythfact", "onboard"], 3);
+ok(!c.slice(0, 3).some(t => ["mythfact", "onboard"].includes(t)) || new Set(c).size === 3, "types already waiting are skipped", c.join());
+const q1 = await T.seaPickQuestion(env, new Set());
+ok(q1 && q1.q && q1.topic, "a built-in question is picked when Mark added none", JSON.stringify(q1));
+await T.srvSetting(env, "max_srv_sea_q", JSON.stringify([{ q: "How is a load line checked?", topic: "LOAD LINE" }]));
+const q2 = await T.seaPickQuestion(env, new Set());
+ok(q2 && q2.topic === "LOAD LINE", "Mark's own question goes first", JSON.stringify(q2));
+const q3 = await T.seaPickQuestion(env, new Set(["LOAD LINE"]));
+ok(q3 && q3.topic !== "LOAD LINE", "a topic already used in the last weeks is skipped", JSON.stringify(q3));
+const all = await T.seaPickQuestion(env, new Set(["COLREG", "MARPOL", "LOAD LINE", "MLC", "ISM", "BWM", "STCW", "ISPS"]));
+ok(all === null, "no question left → Max makes a Did you know? instead (never an invented question)");
+console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

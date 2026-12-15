@@ -13,7 +13,7 @@ export const THEMES = {
   gundam: { brand: 'Gundam Isle', C: { bg: '#12161F', teal: '#F5C518', white: '#FFFFFF', muted: '#B9C3D3', amber: '#E5484D' }, logo: 'vfin', crewLine: false },
 };
 export const themeOf = (c) => THEMES[(c && c.page) || 'sea'] || THEMES.sea;
-export const TAGS = { keyfacts: 'Key facts', checklist: 'Checklist', timeline: 'Timeline', didyouknow: 'Did you know?', kitcard: 'Featured kit' };   // kitcard: 11 Dec 2026, Gundam Isle
+export const TAGS = { keyfacts: 'Key facts', checklist: 'Checklist', timeline: 'Timeline', didyouknow: 'Did you know?', mythfact: 'Myth or fact', keynumbers: 'Key numbers', onboard: 'On board', qa: 'Seafarer Q&A', kitcard: 'Featured kit' };   // 15 Dec 2026 (Mark): mixed post types with more information; no quiz   // kitcard: 11 Dec 2026, Gundam Isle
 export const TEMPLATES = Object.keys(TAGS);
 
 const LOGO = [
@@ -49,6 +49,19 @@ export function buildLayout(content, measure) {
     if (!isStr(text)) { errors.push(`${what} is missing`); return; }
     const w = measure(text, size, weight);
     if (w > max) errors.push(`${what} is too long (${Math.round(w)}px, limit ${max}px): "${text}"`);
+  };
+  // 15 Dec 2026 (Mark: "posts are too short, not enough information"): text that wraps onto several lines. Returns the lines, or null with an error.
+  const wrap = (text, size, weight, max, maxLines, what) => {
+    if (!isStr(text)) { errors.push(`${what} is missing`); return []; }
+    const lines = []; let cur = '';
+    for (const w of String(text).trim().split(/\s+/)) {
+      if (measure(w, size, weight) > max) { errors.push(`${what}: the word "${w}" is too long for one line`); return []; }
+      const t = cur ? cur + ' ' + w : w;
+      if (measure(t, size, weight) <= max) cur = t; else { lines.push(cur); cur = w; }
+    }
+    if (cur) lines.push(cur);
+    if (lines.length > maxLines) errors.push(`${what} is too long (${lines.length} lines, limit ${maxLines}): "${String(text).slice(0, 40)}…"`);
+    return lines;
   };
   const T = (x, y, s, size, weight, color, anchor = 'start') => prims.push({ k: 'text', x, y, s, size, weight, color, anchor });
   const P = (dd, o = {}) => prims.push({ k: 'path', d: dd, ...o });
@@ -179,18 +192,69 @@ export function buildLayout(content, measure) {
   } else if (c.template === 'didyouknow') {
     const rows = d.rows || [];
     if (rows.length < 3 || rows.length > 9) errors.push('didyouknow needs 3 to 9 rows');
-    const y0 = y + 34;
+    let yy = y + 34;
     const keyW = Math.max(0, ...rows.map((r) => (isStr(r.key) ? measure(r.key, 16, 500) : 0)));
     const tx = Math.round(24 + keyW + 16);
     rows.forEach((r, i) => {
       if (!isStr(r.key) || !isStr(r.text)) { errors.push(`rows[${i}] needs key and text`); return; }
-      T(24, y0 + 38 * i, r.key, 16, 500, C.teal);
+      T(24, yy, r.key, 16, 500, C.teal);
       fit(r.key, 16, 500, 40, `rows[${i}].key`);
-      T(tx, y0 + 38 * i, r.text, 16, 500, C.white);
+      T(tx, yy, r.text, 16, 500, C.white);
       fit(r.text, 16, 500, 356 - tx, `rows[${i}].text`);
+      const sub = isStr(r.sub) ? wrap(r.sub, 13, 400, 356 - tx, 2, `rows[${i}].sub`) : [];
+      sub.forEach((ln, k) => T(tx, yy + 17 + 15 * k, ln, 13, 400, C.muted));
+      yy += sub.length ? 17 + 15 * sub.length + 12 : 38;
     });
-    y = y0 + 38 * Math.max(rows.length - 1, 0) + 24;
+    y = yy - 14;
     lastH = hline(y);
+  } else if (c.template === 'mythfact') {
+    // a belief, what the rule really says, and up to 3 extra points
+    const myth = wrap(d.myth, 17, 500, 332, 3, 'myth'), fact = wrap(d.fact, 15, 500, 332, 6, 'fact'), pts = Array.isArray(d.points) ? d.points : [];
+    if (pts.length > 3) errors.push('mythfact allows up to 3 points');
+    let yy = y + 28; T(24, yy, 'MYTH', 12, 500, C.amber); yy += 20;
+    myth.forEach((ln) => { T(24, yy, ln, 17, 500, C.white); yy += 22; });
+    yy += 4; lastH = hline(yy); yy += 26; T(24, yy, 'FACT', 12, 500, C.teal); yy += 20;
+    fact.forEach((ln) => { T(24, yy, ln, 15, 500, C.white); yy += 20; });
+    pts.slice(0, 3).forEach((pt, i) => { const ls = wrap(pt, 14, 400, 318, 2, `points[${i}]`); yy += 6; P(`M30 ${yy - 4} a3 3 0 1 0 -6 0 a3 3 0 1 0 6 0`, { fill: C.amber }); ls.forEach((ln) => { T(38, yy, ln, 14, 400, C.muted); yy += 18; }); });
+    y = yy + 4; lastH = hline(y);
+  } else if (c.template === 'keynumbers') {
+    // 3 to 6 big figures, each with a label and an optional two-line explanation
+    const items = d.items || [];
+    if (items.length < 3 || items.length > 6) errors.push('keynumbers needs 3 to 6 items');
+    let yy = y + 20;
+    for (let r = 0; r < Math.ceil(items.length / 2); r++) {
+      const row = items.slice(r * 2, r * 2 + 2), subs = row.map((it, k) => (it && isStr(it.sub) ? wrap(it.sub, 12, 400, 156, 3, `items[${r * 2 + k}].sub`) : []));
+      row.forEach((it, k) => {
+        const x = 24 + k * 176, idx = r * 2 + k; if (!it || !isStr(it.value) || !isStr(it.label)) { errors.push(`items[${idx}] needs value and label`); return; }
+        T(x, yy + 30, it.value, 30, 500, C.teal); fit(it.value, 30, 500, 156, `items[${idx}].value`);
+        T(x, yy + 50, it.label, 14, 500, C.white); fit(it.label, 14, 500, 156, `items[${idx}].label`);
+        subs[k].forEach((ln, m) => T(x, yy + 66 + 14 * m, ln, 12, 400, C.muted));
+      });
+      yy += 68 + 14 * Math.max(0, ...subs.map((a) => a.length)) + 14;
+    }
+    y = yy - 6; lastH = hline(y);
+  } else if (c.template === 'onboard') {
+    // what a rule means in practice: 2 to 4 points, each a heading and up to 3 lines
+    const items = d.items || [];
+    if (items.length < 2 || items.length > 4) errors.push('onboard needs 2 to 4 items');
+    let yy = y + 30;
+    items.forEach((it, i) => {
+      if (!it || !isStr(it.head) || !isStr(it.text)) { errors.push(`items[${i}] needs head and text`); return; }
+      P(`M31 ${yy - 5} a4 4 0 1 0 -8 0 a4 4 0 1 0 8 0`, { fill: C.amber });
+      T(38, yy, it.head, 16, 500, C.white); fit(it.head, 16, 500, 318, `items[${i}].head`);
+      wrap(it.text, 14, 400, 332, 3, `items[${i}].text`).forEach((ln, k) => T(24, yy + 20 + 18 * k, ln, 14, 400, C.muted));
+      yy += 20 + 18 * Math.max(1, wrap(it.text, 14, 400, 332, 9, 'x').length) + 16;
+    });
+    y = yy - 8; lastH = hline(y);
+  } else if (c.template === 'qa') {
+    // a question seafarers ask, answered from verified notes: question up to 3 lines, answer up to 3 short paragraphs
+    const q = wrap(d.question, 18, 500, 318, 3, 'question'), ans = Array.isArray(d.answer) ? d.answer : [];
+    if (ans.length < 1 || ans.length > 3) errors.push('qa needs 1 to 3 answer paragraphs');
+    let yy = y + 30; T(24, yy, 'Q', 18, 500, C.amber);
+    q.forEach((ln) => { T(46, yy, ln, 18, 500, C.white); yy += 23; });
+    yy += 0; lastH = hline(yy); yy += 24;
+    ans.forEach((a, i) => { const ls = wrap(a, 14, 400, 332, 5, `answer[${i}]`); ls.forEach((ln) => { T(24, yy, ln, 14, 400, C.white); yy += 19; }); yy += 8; });
+    y = yy - 2; lastH = hline(y);
   }
 
   // footer

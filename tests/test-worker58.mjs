@@ -29,7 +29,7 @@ const tue10 = Date.parse("2026-12-08T19:45:00Z"), tue5 = Date.parse("2026-12-08T
 let out = await T.socialCron(env, Date.parse("2026-12-05T05:45:00Z")); let wk = JSON.parse(await T.srvSetting(env, "max_srv_social_week"));
 ok(/All About Sea prepared 3/.test(out) && wk.ids.length === 3, "11 Dec 2026: posts missing → Max drafts at once, any hour; first batch: 3 posts sent to the review page", out + JSON.stringify(wk));
 out = await T.socialCron(env, tue10); ok(/All About Sea ready: 3/.test(out), "the next hour: 3 ready → no AI, nothing new", out);
-ok(posted.length === 4 && posted[0].auth === "Bearer tok" && posted.map(p => p.b.template).join() === "didyouknow,didyouknow,didyouknow,didyouknow", "a refused layout is fixed and resent; all 3 posts are “Did you know?” (11 Dec 2026, Mark)", posted.map(p => p.b.template).join());
+ok(posted.length === 4 && posted[0].auth === "Bearer tok" && posted.map(p => p.b.template).join() === "didyouknow,didyouknow,keynumbers,mythfact", "a refused layout is fixed and resent; the 3 posts are different types (15 Dec 2026: Did you know?, Key numbers, Myth or fact)", posted.map(p => p.b.template).join());
 ok(posted.every(p => !/Pasta/.test(JSON.stringify(p))), "only IMO/ILO maritime notes are used");
 const mem = sqlite.prepare("SELECT text FROM max_memories").all().filter(m => /Max-Social held/.test(m.text));
 ok(mem.length === 1 && /Cause: Fact 1/.test(mem[0].text) && /Nothing was posted/.test(mem[0].text), "held post: cause + fix saved in Max's memory", JSON.stringify(mem));

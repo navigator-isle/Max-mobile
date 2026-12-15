@@ -355,7 +355,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-15a";
+const WORKER_VERSION = "max-worker-2026-12-15b";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -4976,6 +4976,31 @@ async function runAgentReport(env, id, opts = {}) {
 // Max-Social; Max-Social checks every fact against 2+ websites; nothing is posted until Mark approves on the review page.
 // Runs Saturday 4, 6 or 8 pm Manila (after Gemini's daily reset) until 3 posts are in; the very first batch is drafted at the next of those hours.
 // No email (Mark: email off for now) — the "All about sea" window shows the posts waiting for approval.
+// 15 Dec 2026 (Mark: posts too short, too alike; no quiz): Max keeps 3 posts ready and rotates these types so two in a row are never alike.
+const SOCIAL_MIX = ["didyouknow", "keynumbers", "mythfact", "onboard", "qa"];
+// Common seafarer questions Max may answer (the QUESTION is only a topic; every fact in the answer must be on an IMO/ILO page and a second website).
+// Mark's own questions are added through POST /api/social/question and go first.
+const SEA_QUESTIONS = [{q: "Who must follow the COLREGs, and where do they apply?", topic: "COLREG"}, {q: "What is the difference between MARPOL Annex I and Annex VI?", topic: "MARPOL"},
+  {q: "What does the Load Line Convention control?", topic: "LOAD LINE"}, {q: "What does the Maritime Labour Convention give seafarers?", topic: "MLC"}, {q: "What is the ISM Code and who has to follow it?", topic: "ISM"},
+  {q: "What is the Ballast Water Management Convention for?", topic: "BWM"}, {q: "What does STCW cover for seafarers?", topic: "STCW"}, {q: "What are the ISPS Code and its security levels for?", topic: "ISPS"}];
+async function seaPickQuestion(env, taken) {
+  const mine = JSON.parse((await srvSetting(env, "max_srv_sea_q").catch(() => null)) || "[]"), done = JSON.parse((await srvSetting(env, "max_srv_sea_qdone").catch(() => null)) || "[]").filter(d => Date.now() - d.at < 90 * 864e5).map(d => d.q);
+  for (const x of [...mine, ...SEA_QUESTIONS]) { const topic = x.topic || socialTopic(x.q); if (!SOCIAL_SRC[topic] || taken.has(topic) || done.includes(x.q)) continue; return {q: x.q, topic}; }
+  return null;
+}
+async function seaQuestionDone(env, q) {
+  const done = JSON.parse((await srvSetting(env, "max_srv_sea_qdone").catch(() => null)) || "[]"); done.push({q, at: Date.now()}); await srvSetting(env, "max_srv_sea_qdone", JSON.stringify(done.slice(-200))).catch(() => {});
+  const mine = JSON.parse((await srvSetting(env, "max_srv_sea_q").catch(() => null)) || "[]").filter(x => x.q !== q); await srvSetting(env, "max_srv_sea_q", JSON.stringify(mine)).catch(() => {});
+}
+async function seaNoteFor(env, topic) {   // Mark's own note on that topic, if there is one (the answer is written from it first)
+  try { const n = (await listNotes(env.MAX_MEMORY)).find(x => !x.deleted && /maritime/i.test(x.category || "") && socialTopic(x.title) === topic && String(x.body || "").length > 500); return n ? n.body : ""; } catch { return ""; }
+}
+async function socialPickTemplates(env, have, need) {
+  let i = Number(await srvSetting(env, "max_srv_social_rot").catch(() => null)) || 0; const out = [], n = SOCIAL_MIX.length;
+  for (let k = 0; k < n && out.length < need; k++) { const t = SOCIAL_MIX[i % n]; i++; if (!have.includes(t) && !out.includes(t)) out.push(t); }
+  while (out.length < need) { out.push(SOCIAL_MIX[i % n]); i++; }
+  await srvSetting(env, "max_srv_social_rot", String(i % 1000)).catch(() => {}); return out;
+}
 const SOCIAL_TEMPLATES = ["didyouknow", "didyouknow", "didyouknow"];   // 11 Dec 2026 (Mark): All About Sea posts are all "Did you know?" — simple maritime facts from Library › Research
 const SOCIAL_PRIMARY = "imo.org, ilo.org, treaties.un.org or legal.un.org";
 function socialCfg(env) { const u = String(env.MAXSOCIAL_URL || "").trim().replace(/\/+$/, "").replace(/\/review$/, ""), t = String(env.MAXSOCIAL_TOKEN || "").trim(); return t && (env.MAXSOCIAL?.fetch || /^https:\/\/[^/\s]+$/.test(u)) ? {u: u || "https://max-social", t} : null; }
@@ -5041,7 +5066,12 @@ Templates and data shapes:
 keyfacts: {"cols":{"a":{"label":"Adopted","value":"23 Feb 2006","sub":["ILO, Geneva"]},"b":{"label":"In force","value":"20 Aug 2013","sub":["line","line"]}},"blocks":[{"label":"Applies to","lines":["line","line"],"sub":["small line"]}],"list":{"label":"The Code: 5 Titles","items":["max 5 short items"]}}
 checklist (1 to 5 items): {"items":[{"head":"Fire drill","sub":["Every crew member, at least once","every month"]}]}  — only rules whose cited regulation states that exact frequency.
 timeline (3 to 6 items): {"items":[{"year":"1978","head":"Convention adopted","sub":"7 July 1978"}]}
-didyouknow (5 or 6 rows — 12 Dec 2026, Mark: cover what it is, when adopted / in force, who or what it applies to, the main things it requires, and one fact a seafarer will remember): {"rows":[{"key":"1","text":"one simple fact a seafarer would enjoy"}]} — plain, informative facts from the note (what it is, why it exists, one surprising detail); no advice, no opinions. Title = the convention or code's short name, e.g. "The MLC, 2006" (the card already says "Did you know?").
+didyouknow (4 or 5 rows — 15 Dec 2026, Mark: posts must carry more information: each row has a short headline AND a "sub" explanation of one sentence, up to 2 lines of about 45 characters; cover what it is, when adopted / in force, who or what it applies to, the main things it requires, and one fact a seafarer will remember): {"rows":[{"key":"1","text":"short headline (max 34 characters)","sub":"one sentence that explains it (max about 85 characters)"}]} — plain, informative facts from the note (what it is, why it exists, one surprising detail); no advice, no opinions. Title = the convention or code's short name, e.g. "The MLC, 2006" (the card already says "Did you know?").
+mythfact (15 Dec 2026): a common wrong belief and what the source really says: {"myth":"the belief in one sentence (max 3 lines)","fact":"what the convention really says, 2 to 4 sentences copied from the pages (max 6 lines)","points":["up to 3 extra short facts, each max 2 lines"]}; title = the topic as a short question, max 28 characters.
+keynumbers (3 to 6 items): {"items":[{"value":"41","label":"rules","sub":"one short explanation, max 3 lines of about 26 characters"}]} — value max 8 characters, every number inside a must_appear.
+onboard (2 to 4 items): {"items":[{"head":"The marks","text":"what the rule means in practice on board, 1 to 3 lines of about 44 characters"}]} — only what the source says; no advice of your own.
+qa (only when a QUESTION is given): {"question":"the question as a seafarer would ask it (max 3 lines)","answer":["1 to 3 short paragraphs, each max 5 lines, copied from the pages and the note"]} — answer ONLY the question asked, from the note and the pages; if they do not answer it, {"skip":"pages do not answer this"}.
+Captions for these types: 4 to 6 short sentences that add what the picture cannot show; all facts also in facts[].
 "Pages show too little" is almost never true: the IMO page's first lines give the adoption and entry-into-force dates and the page describes what the convention does — 4 to 6 short facts are always there. Copy them word for word.
 EXAMPLE of a correct post (made 13 Dec 2026 from the IMO page and Wikipedia; every row is one short fact, every number is inside a must_appear found on both pages):
 ` + JSON.stringify({post: SEA_READY[0].post});
@@ -5127,20 +5157,20 @@ function seaAutoPost(note, P, O) {
     caption: `${title} was adopted on ${fmt(ad)} and entered into force on ${fmt(ef)}.${parts.length ? " It has " + parts.join(" and ") + "." : ""}\n\nWhich part of it matters most on your ship? Tell us in the comments.`,
     facts: rows.map(r => ({text: r.f, must_appear: r.m}))};
 }
-async function socialMakeOne(env, template, note, ready) {
-  template = "didyouknow";   // 11 Dec 2026 (Mark): All About Sea posts are only "Did you know?"
+async function socialMakeOne(env, template, note, ready, question) {
+  if (!SOCIAL_MIX.includes(template) || ready) template = "didyouknow";   // 15 Dec 2026: a mix of post types (no quiz); hand-made and automatic posts are "Did you know?"
   let feedback = "", auto = false; const pages = await socialPages(env, note), P = pages.filter(x => x.primary), O = pages.filter(x => !x.primary);
   if (!P.length || !O.length) return {skipped: "source pages could not be opened (" + (P.length ? "no second website" : "no IMO/ILO page") + ")"};
   const norm = t => String(t || "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").toLowerCase();
   const pagesTxt = pages.map(x => `--- PAGE ${x.url} ---\n${x.text.slice(0, x.primary ? 5000 : 4000)}`).join("\n\n");
   for (let i = 0; i < 3; i++) {
-    const prompt = `Template: ${template}\nNote title: ${note.title}\nNote text (Mark's verified notes):\n${socialPlain(note.body).slice(0, 3000)}\n\nSOURCE PAGES (Max opened them; use ONLY these addresses as sources and copy must_appear words exactly from their text — each fact must be written on one IMO/ILO page AND one other page):\n${pagesTxt}` + (feedback ? `\n\nYour previous post was refused. Fix these problems and answer again:\n${feedback}` : "");
+    const prompt = `Template: ${template}\n${question ? "QUESTION to answer: " + question + "\n" : ""}Note title: ${note.title}\nNote text (Mark's verified notes):\n${socialPlain(note.body).slice(0, 3000)}\n\nSOURCE PAGES (Max opened them; use ONLY these addresses as sources and copy must_appear words exactly from their text — each fact must be written on one IMO/ILO page AND one other page):\n${pagesTxt}` + (feedback ? `\n\nYour previous post was refused. Fix these problems and answer again:\n${feedback}` : "");
     let d; if (ready) d = {post: JSON.parse(JSON.stringify(ready))};   // a hand-made post: no AI needed
     else { const r = await brainAsk(env, SOCIAL_SYSTEM, prompt, 3500);
       if (r.error || (r.data && r.data.skip)) { const au = seaAutoPost(note, P, O); if (au) { d = {post: au}; auto = true; } else if (r.error) throw new Error(r.error); else return {skipped: cleanText(String(r.data.skip), 120)}; } else d = r.data; }
     if (d && d.skip) return {skipped: cleanText(String(d.skip), 120)};
     const post = asPost(d); if (!post) { feedback = 'answer was not a post object — answer ONLY with {"post": {...}} in JSON, or {"skip": "reason"}'; continue; }
-    post.template = template;
+    post.template = (auto || ready) ? "didyouknow" : template;
     if (SOCIAL_TOPICS.includes(socialTopic(post.title)) && socialTopic(post.title) !== socialTopic(note.title)) { feedback = `the post must be about ${note.title} only (its title must name it)`; continue; }
     // Max checks every fact on the pages he opened before sending: one IMO/ILO page and one other page must show its words
     const errs = []; post.facts = (Array.isArray(post.facts) ? post.facts : []).filter(f => f && typeof f === "object");
@@ -5168,7 +5198,7 @@ async function socialFill(env, when, force) {
   const need = Math.max(0, SOCIAL_TEMPLATES.length - active.length); if (!need) return {ids: [], skipped: [], stock: active.length};
   const today = new Date(when || Date.now()).toISOString().slice(0, 10);
   if (!force && week.triesDay === today && (week.tries || 0) >= 8) return {ids: [], skipped: ["8 tries today already — again tomorrow (or tap Remake)"], stock: active.length};
-  const have = active.map(p => week.tpl?.[p.id]).filter(Boolean), tpls = SOCIAL_TEMPLATES.filter(t => !have.includes(t)).concat(SOCIAL_TEMPLATES).slice(0, need);
+  const have = active.map(p => week.tpl?.[p.id]).filter(Boolean), tpls = await socialPickTemplates(env, have, need);
   const w = await socialPrepare(env, when, tpls); w.stock = active.length + w.ids.length; return w;
 }
 async function socialPrepare(env, when, tpls) {
@@ -5177,11 +5207,17 @@ async function socialPrepare(env, when, tpls) {
   if (week.triesDay !== today) { week.triesDay = today; week.tries = 0; }
   week.date = today; week.tries = (week.tries || 0) + 1; week.skipped = []; week.made = []; await srvSetting(env, "max_srv_social_week", JSON.stringify(week));
   const taken = await socialTakenTopics(env);
-  const usedNow = [], need = tpls || SOCIAL_TEMPLATES;
-  for (const t of need) {
-    const rd = await socialReadyNext(env, taken);
+  const usedNow = [], need = tpls || await socialPickTemplates(env, [], SOCIAL_TEMPLATES.length);
+  for (const t0 of need) {
+    let t = t0; const qq = t === "qa" ? await seaPickQuestion(env, taken) : null; if (t === "qa" && !qq) t = "didyouknow";   // no question waiting → a "Did you know?"
+    if (qq) {   // 15 Dec 2026: Seafarer Q&A — answered from Mark's note on that topic and the official pages, checked on two sites
+      try { const body = await seaNoteFor(env, qq.topic), r = await socialMakeOne(env, "qa", {id: "q-" + qq.topic, title: qq.topic, body}, null, qq.q);
+        if (r.id) { taken.add(qq.topic); week.ids.push(r.id); week.made.push(r.id); week.titles[r.id] = r.title; week.notes[r.id] = "Q: " + qq.q; week.tpl = {...(week.tpl || {}), [r.id]: "qa"}; await socialTopicUsed(env, qq.topic); await seaQuestionDone(env, qq.q); continue; }
+        week.skipped.push("qa (" + qq.q + "): " + r.skipped); } catch (e) { week.skipped.push("qa: " + cleanText(String(e.message || e), 120)); }
+      t = "didyouknow"; }
+    const rd = t === "didyouknow" ? await socialReadyNext(env, taken) : null;
     if (rd) { taken.add(rd.topic); await srvSetting(env, "max_srv_social_ready", JSON.stringify([...rd.used, rd.topic])).catch(() => {});
-      try { const r = await socialMakeOne(env, t, {id: "ready-" + rd.topic, title: rd.note, body: ""}, rd.post);
+      try { const r = await socialMakeOne(env, "didyouknow", {id: "ready-" + rd.topic, title: rd.note, body: ""}, rd.post);
         if (r.id) { week.ids.push(r.id); week.made.push(r.id); week.titles[r.id] = r.title; week.notes[r.id] = rd.note + " (hand-made)"; week.tpl = {...(week.tpl || {}), [r.id]: t}; await socialTopicUsed(env, rd.note); continue; }
         week.skipped.push(t + " (" + rd.note + ", hand-made): " + r.skipped);
       } catch (e) { week.skipped.push(t + " (hand-made): " + cleanText(String(e.message || e), 120)); } }
@@ -7462,7 +7498,7 @@ Current text:\n${current || "(empty)"}\n\nHis instruction: ${instruction}\nRetur
   } catch (e) { return json({error: String(e.message || e).slice(0, 300)}, 502, origin, env); }
   return json({error: "Not found."}, 404, origin, env);
 }
-export const __test = {BINHI, SITES, guardSites, extractJson, jsonRepair, appsReportsRetry, socialPages, socialMakeOne, SOCIAL_SRC, SEA_READY, seaAutoPost, SOCIAL_SYSTEM, htmlToMd, zipStore, obsidianBackup, hiuPending, hiuApprove, hiuAdvance, asPost, captionTags, captionProblems, priceProbe, rateFix, rateWatch, rateNums, rateKey, liveMark, livePrices, liveWanted, rbMarked, scalpLive, secCalSync, secCalPrune, deptDates, sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
+export const __test = {BINHI, SITES, guardSites, extractJson, jsonRepair, appsReportsRetry, socialPages, socialMakeOne, SOCIAL_SRC, SEA_READY, seaAutoPost, SOCIAL_MIX, socialPickTemplates, seaPickQuestion, SOCIAL_SYSTEM, htmlToMd, zipStore, obsidianBackup, hiuPending, hiuApprove, hiuAdvance, asPost, captionTags, captionProblems, priceProbe, rateFix, rateWatch, rateNums, rateKey, liveMark, livePrices, liveWanted, rbMarked, scalpLive, secCalSync, secCalPrune, deptDates, sysBrains, sysErrors, SYS_JOBS, playCsv, unzipFirst, playReports, markTodosTick, sxParsePanama, sxParseIri, secretarySend, sxDaily, sxEmail, sxEmailBody, sxArea, gundamFill, gundamMakeOne, gundamPick, gundamSources, gundamNumbers, socialFill, socialTopic, socialApi, socialRedo, socialCron, socialPrepare, socialFollow, socialPlain, scalpKlines, usRiskScan, usRiskBooks, pseRiskScan, pseRiskBooks, rotPick, isoWeek, RISK_START, refreshGuide, usTopPick, US_TOP, US_STOP, COPY_N, pseTvScan, psePick, copySteadyOk, usDualPick, markTodosTick, freshRows, refreshMarket, freshRepair, freshNoteSeed, FRESH, aiAllow, chiefGuard, backupCheck, advDaily, webWeekly, webPageCheck, markTodosSeed, MARK_TODOS, appsDaily, appsState, playSync, APPS, usStep, usCloses, US_STOCKS, scalpStep, scalpReplay, scalpView, SCALP_COINS, secDaily, secMail, secCalendar, secRoute, secDeadlines, finInvoices, gmailSend, libFinanceChecker, libChecker, sxRecheck, libLeadAnalyst, libForceDates, deptStatus, genoDaily, dispatch, dispatchTake, libSubOf, IMO_NOTES, sxDeskRun, sxCron, sxParseFeed, sxParseImo, noteToSealexEntry, sxData, SX_DESKS, priceRemember, priceMatch, priceCompare, backupBrain, brainProviders, callsSync, skipUntil, backupSkip, modelChain, quietAdd, quietLoad, notesOnly, lessonFor, lessonsMatched, lessonsForPrompt, LESSONS, extractJson, restSet, restClear, restLoad, quotaWait, nextQuotaReset, gemini, brainAsk, REG_QUESTION, quietProblems, aiNote, aiMeter, aiFlush, callsRates, callsScore, callsPrompt, twoAiCheck, HIGH_STAKES, ncIntake, deckLogDay, weeklyAudit, examGrade, stopStartContinue, improveDaily, improveWeekly, improveStatus, rulesPrompt, paperCryptoStep, deepCleanup, brainStudy, brainStatus, brainVerify, brainExam, brainRecall, brainDb, brainCron, renderReport, vCredit, srvSetting, shortSym, gmailSend, paperSendEmail, paperNew, sundaySummary, agentsCron, WEEKLY_AUTO, investGuide, GUIDE_SEED, paperLoad, paperTotals, paperEmailText, paperView, backgroundStep, divRows, divAmount, cryptoSwing, trendBook, pseStep, pseScanStep, notesLiveStep, investNotesSync, investAlert, siteStatus, appStatus, withLiveBox, relevantNotes, invGuideLines, mdToNoteHtml, applyNoteFixes, notesDailyCheck, cryptoCandles, CRYPTO_SOURCES, usdPhp, tvPse, phisixPrice, paperCryptoStep, firstOk, fxRates, fxOnDate, cryptoSpotUsd, pseQuoteBackup, fxStep, copyStep, etfStep, paperMigrate, rbMove, PBOOK, PCAT, investStep, investView, vPick, vCap, vTermDays};
 export default {
   // Hourly: email any new paper-trading updates to you (see traderNotify).
   async scheduled(event, env, ctx) {
@@ -7920,6 +7956,17 @@ export default {
         const week = JSON.parse((await srvSetting(env, "max_srv_social_week").catch(() => null)) || "null");
         return json({last: week ? {date: week.date, made: (week.made || []).length, skipped: week.skipped || []} : null, posts: full, scheduled: all.filter(p => p.status === "scheduled" && (p.slot_utc || 0) * 1000 > Date.now() - 3600e3).slice(0, 8).map(p => ({id: p.id, title: p.title, slot_utc: p.slot_utc || null})), redo: week?.redo || [], notes: week?.notes || {}}, 200, origin, env);
       } catch (e) { return json({error: "Max-Social could not be read: " + String(e.message || e).slice(0, 120)}, 502, origin, env); }
+    }
+    // 15 Dec 2026: Seafarer Q&A questions. Mark's own questions go first; each is answered once from his notes and the official pages.
+    if (url.pathname === "/api/social/question" && request.method === "GET") {
+      const mine = JSON.parse((await srvSetting(env, "max_srv_sea_q").catch(() => null)) || "[]"); return json({mine, built_in: SEA_QUESTIONS.map(x => x.q)}, 200, origin, env);
+    }
+    if (url.pathname === "/api/social/question" && request.method === "POST") {
+      let b = {}; try { b = await request.json(); } catch {} const q = cleanText(String(b.q || ""), 160), topic = String(b.topic || "").toUpperCase() || socialTopic(q);
+      if (q.length < 8 || !q.includes(" ")) return json({error: "Write the question in a full sentence"}, 400, origin, env);
+      if (!SOCIAL_SRC[topic]) return json({error: "Max has no official page for that topic yet (" + topic + "). Topics he knows: " + Object.keys(SOCIAL_SRC).join(", ")}, 400, origin, env);
+      const mine = JSON.parse((await srvSetting(env, "max_srv_sea_q").catch(() => null)) || "[]"); mine.push({q, topic}); await srvSetting(env, "max_srv_sea_q", JSON.stringify(mine.slice(-30)));
+      return json({ok: true, queued: mine.length, topic}, 200, origin, env);
     }
     if (url.pathname === "/api/social/prepare" && request.method === "POST") {
       try { const w = url.searchParams.get("page") === "gundam" ? await gundamFill(env, Date.now(), true) : await socialFill(env, Date.now(), true); return json({ok: true, made: (w.made || []).map(x => w.titles[x]), skipped: w.skipped || [], ready: w.stock}, 200, origin, env); }

@@ -24,7 +24,7 @@ r = await T.investStep(env, iso(Date.now()));
 v = await T.investView(env);
 const p = k => v.parts.find(x => x.key === k);
 ok(Math.abs(p("mp2").accrued - 100000 * 0.0712 * 200 / 365) < 30 && p("mp2").php === 100000 && p("mp2").taxPaid === 0, "MP2 after 200 days: about +3.9% earned, tax-free — but it counts only when credited (yearly)", p("mp2").accrued);
-ok(Math.abs(p("hysa").php - 100000 * (1 + 0.04 * 0.8 * 200 / 365)) < 120 && p("hysa").taxPaid > 0, "savings after 200 days: 4.00% − 20% tax, paid monthly", p("hysa").php);
+ok(Math.abs(p("hysa").php - 100000 * (1 + 0.04 * 0.8 * 200 / 365)) < 280 /* 15 Dec 2026: interest is paid monthly, so how much of the last month is credited depends on today's date (up to ~₱267); was < 120 and failed on 15 Dec */ && p("hysa").taxPaid > 0, "savings after 200 days: 4.00% − 20% tax, paid monthly", p("hysa").php);
 ok(v.journal.some(e => e.kind === "MATURED" && e.book === "deposits") && v.journal.filter(e => e.kind === "OPEN" && e.book === "deposits").length === 2, "time deposit matured after 180 days → interest credited, rolled into the best deposit then", JSON.stringify(v.journal.filter(e => e.book === "deposits").map(e => e.kind)));
 ok(v.total - p("funds").php > 400000 && v.total - p("funds").php < 400000 * 1.04, "total grows like real interest (no magic)", v.total);
 ok(p("funds").taxPaid === 0 && p("funds").php > 100000, "mutual fund: grows at its last-12-month return after fee, no withholding tax", p("funds").php);

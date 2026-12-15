@@ -103,6 +103,7 @@ run "All About Sea hand-made posts + AI example (server)" tests/test-worker72.mj
 run "AI answers with line breaks or quotes are repaired (server)" tests/test-worker73.mjs "$TMP/worker.mjs"
 run "Binhi Guide checked like Hobby Isle (server)" tests/test-worker74.mjs "$TMP/worker.mjs"
 run "Post without AI (automatic builder)" tests/test-worker75.mjs "$TMP/worker.mjs"
+run "Mixed post types and seafarer questions" tests/test-worker76.mjs "$TMP/worker.mjs"
 run "Phone: System dropdowns and pages; smaller home tiles" tests/e2e64.mjs "$PWD/index.html" "$TMP/worker.mjs"
 run "Advertising department (server)" tests/test-worker53.mjs "$TMP/worker.mjs"
 run "Websites department and Mark's to-dos (server)" tests/test-worker52.mjs "$TMP/worker.mjs"
