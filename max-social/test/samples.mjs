@@ -1,4 +1,30 @@
 export const SAMPLES = {
+  // 15 Dec 2026 (Mark): richer post types — no quiz
+  didyouknow2: {
+    template: 'didyouknow', title: 'COLREGs, 1972', source_line: 'Source: IMO, COLREG 1972',
+    caption: 'The COLREGs. Share with your crew.',
+    data: { rows: [ { key: '1', text: 'Adopted 20 October 1972', sub: 'They replaced the Collision Regulations of 1960, which were adopted with SOLAS 1960.' }, { key: '2', text: 'In force 15 July 1977', sub: 'Rule 1 applies to all vessels on the high seas and connected waters.' }, { key: '3', text: '41 rules, four annexes', sub: 'Rule 10 gives guidance on safe speed and traffic separation schemes.' }, { key: '4', text: 'First traffic scheme: 1967' } ] },
+  },
+  mythfact: {
+    template: 'mythfact', title: 'Where do the COLREGs apply?', source_line: 'Source: IMO, COLREG 1972',
+    caption: 'A common belief about the COLREGs. Share with your crew.',
+    data: { myth: 'The COLREGs only apply in open sea, far from land.', fact: 'Rule 1 says the rules apply to all vessels upon the high seas and in all waters connected to the high seas that are navigable by seagoing vessels.', points: ['Rule 2 covers the responsibility of the master, owner and crew.', 'Rule 3 gives the definitions used in all the rules.'] },
+  },
+  keynumbers: {
+    template: 'keynumbers', title: 'COLREGs at a glance', source_line: 'Source: IMO, COLREG 1972',
+    caption: 'The COLREGs in numbers. Share with your crew.',
+    data: { items: [ { value: '41', label: 'rules', sub: 'Six sections, Parts A to F, and four annexes.' }, { value: '1972', label: 'adopted', sub: '20 October 1972, replacing the 1960 rules.' }, { value: '1977', label: 'in force', sub: '15 July 1977.' }, { value: '1967', label: 'first TSS', sub: 'The first traffic separation scheme, in the Dover Strait.' } ] },
+  },
+  onboard: {
+    template: 'onboard', title: 'Load lines on board', source_line: 'Source: IMO, Load Lines 1966',
+    caption: 'What the Load Lines Convention means on board. Share with your crew.',
+    data: { items: [ { head: 'The marks', text: 'Load lines are marked amidships on each side of the ship, so the freeboard can be checked at a glance.' }, { head: 'Zones and seasons', text: 'The limits change with the zone and season the ship sails through, so check them against the voyage plan.' }, { head: 'The certificate', text: 'The ship carries an International Load Line Certificate.' } ] },
+  },
+  qa: {
+    template: 'qa', title: 'MARPOL: Annex I or Annex VI?', source_line: 'Source: IMO, MARPOL',
+    caption: 'A question seafarers ask. Share with your crew.',
+    data: { question: 'What is the difference between MARPOL Annex I and Annex VI?', answer: ['Annex I covers prevention of pollution by oil, from operational measures and from accidental discharges.', 'Annex VI covers the prevention of air pollution from ships. It entered into force on 19 May 2005.'] },
+  },
   keyfacts: {
     template: 'keyfacts', title: 'MLC 2006 at a glance', source_line: 'Source: ILO, MLC 2006',
     caption: 'The Maritime Labour Convention 2006 at a glance. Share with your crew.',
