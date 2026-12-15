@@ -18,4 +18,14 @@ const q3 = await T.seaPickQuestion(env, new Set(["LOAD LINE"]));
 ok(q3 && q3.topic !== "LOAD LINE", "a topic already used in the last weeks is skipped", JSON.stringify(q3));
 const all = await T.seaPickQuestion(env, new Set(["COLREG", "MARPOL", "LOAD LINE", "MLC", "ISM", "BWM", "STCW", "ISPS"]));
 ok(all === null, "no question left → Max makes a Did you know? instead (never an invented question)");
+// background question bank (15 Dec 2026): real questions from Google suggestions, only about the topic, no noise; two topics every 12 hours
+ok(T.seaQuestionOk("what is load line in ship", "load") && !T.seaQuestionOk("what is load line in electrical", "load") && !T.seaQuestionOk("marpol annex 6 pdf", "marpol") && !T.seaQuestionOk("what is the weather", "marpol"), "bank keeps real questions about the topic, drops pdf / exam / other-subject noise");
+const env2 = env; for (const k of ["max_srv_sea_q", "max_srv_sea_qdone", "max_srv_sea_qbank", "max_srv_sea_qbank_at", "max_srv_sea_qbank_i"]) await T.srvSetting(env2, k, "null");
+await T.srvSetting(env2, "max_srv_sea_qbank_at", "0"); await T.srvSetting(env2, "max_srv_sea_qbank", "[]"); await T.srvSetting(env2, "max_srv_sea_q", "[]"); await T.srvSetting(env2, "max_srv_sea_qdone", "[]");   // the database layout is created once per run, so the same one is reused
+let asked = []; globalThis.fetch = async u => { asked.push(String(u)); const q = decodeURIComponent(String(u).split("q=")[1]); return new Response(JSON.stringify([q, [q + " cover", q + " pdf", q + " annex 6 apply to ships"]])); };
+const n1 = await T.seaBankRefresh(env2, Date.parse("2026-12-15T04:00:00Z")), bank = JSON.parse(await T.srvSetting(env2, "max_srv_sea_qbank"));
+ok(n1 > 0 && bank.every(b => /\?$/.test(b.q) && /^[A-Z]/.test(b.q) && !/pdf/i.test(b.q)) && asked.length === 12, "refresh adds clean questions (capital letter, question mark) from 2 topics × 6 searches", n1 + " " + asked.length + " " + JSON.stringify(bank.slice(0, 2)));
+ok(await T.seaBankRefresh(env2, Date.parse("2026-12-15T05:00:00Z")) === 0, "no second refresh within 12 hours (keeps the request count low)");
+const qb = await T.seaPickQuestion(env2, new Set());
+ok(qb && bank.some(b => b.q === qb.q), "a question from the bank is picked when Mark added none", JSON.stringify(qb));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
