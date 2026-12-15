@@ -162,6 +162,8 @@ const LESSONS = [
     title: "All About Sea posts slow to create (\"no sure source\")", cause: "The AI had to name the IMO/ILO source pages from memory and often gave up ('no sure source'); it also picked news notes (IMO Council, tanker strikes) that are not 'Did you know?' material; and after 11 Dec drafting ran only at 3 am, so a post day could pass empty (11 Dec 2026).", fix: "Max now opens the source pages himself (the convention's IMO/ILO page from the note's links or his list, plus its Wikipedia page), gives their text to the AI and checks every fact on both pages before sending; only convention and code notes are used; when a post day is within 2 days and has no post, Max drafts at once, any hour.", you: "", prevent: "Give the AI the real source text instead of asking it to remember addresses; a schedule saving AI must never let a deadline pass."},
   {id: "ai-json-linebreaks", kind: "code", match: /not valid JSON|no free AI answered|not a post object|No AI failing/i,
     title: "Brain system: Gemini and Cloudflare AI 'Failing — answer was not valid JSON'", cause: "Posts ask for a caption with empty lines and quoted words; the AIs wrote real line breaks and unescaped quotes inside the JSON text, so Max could not read the answer and counted the AI as failing. With every AI 'failing' Max reported 'no free AI answered' and made no posts (13 Dec 2026).", fix: "Max now repairs both slips before reading the answer (line breaks become \\n, a quote that does not end the text is kept as text); an answer that really stopped early is still reported as cut off. The Chief Guard page also shows the checks of this moment, so fixed problems leave at once.", you: "", prevent: "When an AI answer cannot be read, look at the raw answer first: repair the format, don't blame the AI."},
+  {id: "sea-ai-down-still-posts", kind: "code", match: /(keynumbers|mythfact|onboard|qa|didyouknow): no free AI answered|quota exhausted/i,
+    title: "All About Sea: \"keynumbers: no free AI answered\" — posts not made when the AI is out", cause: "Max's plain-post fallback only worked for a COLREG-type page (it needed 3 dates or counts), every other note gave nothing, an AI failure stopped the run at the first note, and the hand-made posts were only used for \"Did you know?\" slots (15 Dec 2026).", fix: "The plain post now also works with just the IMO dates (a short Seafarer Q&A, checked on a second website — tested on 10 real conventions); on an AI failure Max tries the next notes; hand-made posts are the last resort for any slot.", you: "", prevent: "Every post type must have a way to be made without the AI; test the 'all AIs down' case, not only one AI failing."},
   {id: "sea-auto-post", kind: "code", match: /pages show too little|no free AI answered|did not pass the layout/i,
     title: "All About Sea: Max could not make a post when the AI failed", cause: "Every post depended on one free AI: out of quota, wrong answer shape, or a wrong 'pages show too little'. Each failure also used up the topic (15 Dec 2026).", fix: "Max now builds a plain post himself from the IMO/ILO page (Adoption / Entry into force line plus counted parts like '41 rules'), keeps only rows shown on a second website too, and an AI failure no longer uses up the topic.", you: "", prevent: "Never let one AI be the only way to make a post; the page's own dates are always enough for a valid post."},
   {id: "sea-handmade-posts", kind: "code", match: /pages show too little|no free AI answered|fewer than 3 posts/i,
@@ -355,7 +357,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-15d";
+const WORKER_VERSION = "max-worker-2026-12-15e";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -5146,21 +5148,30 @@ function captionProblems(cap, gundam) {
 // "six Annexes"). Every row is checked on both pages afterwards, exactly like an AI post. Plain, but always valid.
 const SEA_UNITS = "annexes|chapters|rules|regulations|parts|titles|articles|sections|protocols";
 function seaAutoPost(note, P, O) {
-  const txt = P.map(x => x.text).join(" ").replace(/\s+/g, " "), D = "(\\d{1,2}) ([A-Z][a-z]+),? (\\d{4})";
+  const txt = P.map(x => x.text).join(" ").replace(/&#58;/g, ":").replace(/&#160;/g, " ").replace(/\s+/g, " "), D = "(\\d{1,2}) ([A-Z][a-z]+),? (\\d{4})";
   const ad = txt.match(new RegExp("Adoption:? " + D)) || txt.match(new RegExp("adopted (?:on |in )?" + D)), ef = txt.match(new RegExp("Entry into force:? " + D)) || txt.match(new RegExp("entered into force (?:on )?" + D));
-  if (!ad || !ef) return null;
-  const fmt = m => `${m[1]} ${m[2]} ${m[3]}`, short = m => `${m[1]} ${m[2].slice(0, 3)} ${m[3]}`, ent = m => [`${m[1]} ${m[2]}`, m[3]];
-  const rows = [{t: "Adopted " + fmt(ad), f: "It was adopted on " + fmt(ad), m: ent(ad)}, {t: "In force " + fmt(ef), f: "It entered into force on " + fmt(ef), m: ent(ef)}];
+  if (!ad && !ef) return null;
+  const fmt = m => `${m[1]} ${m[2]} ${m[3]}`, ent = m => [`${m[1]} ${m[2]}`, m[3]], rows = [];
+  if (ad) rows.push({t: "Adopted " + fmt(ad), f: "It was adopted on " + fmt(ad), m: ent(ad), say: "was adopted on " + fmt(ad)});
+  if (ef) rows.push({t: "In force " + fmt(ef), f: "It entered into force on " + fmt(ef), m: ent(ef), say: "entered into force on " + fmt(ef)});
   const seen = new Set(); for (const c of txt.matchAll(new RegExp("\\b(\\d{1,2}|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:technical |main )?(" + SEA_UNITS + ")\\b", "gi"))) {
     const k = c[0].toLowerCase(); if (seen.has(k) || rows.length >= 6) continue; seen.add(k); const w = c[0].replace(/^./, ch => ch.toUpperCase());
-    rows.push({t: (/^\d/.test(c[0]) || c[0].length > 3 ? w : w).slice(0, 34), f: `It has ${c[0]}`, m: [c[0]]}); }
+    rows.push({t: w.slice(0, 34), f: `It has ${c[0]}`, m: [c[0]], count: c[0]}); }
   // keep only rows whose words are on an IMO/ILO page AND on a second page (the same test the post must pass later)
   const nm = t => String(t || "").replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").toLowerCase(), both = r => !O || (P.some(x => r.m.every(w => nm(x.text).includes(nm(w)))) && O.some(x => r.m.every(w => nm(x.text).includes(nm(w)))));
   rows.splice(0, rows.length, ...rows.filter(both));
-  if (rows.length < 3) return null;
-  const title = String(note.title || "").replace(/\s+/g, " ").slice(0, 28), parts = rows.slice(2).map(r => r.f.replace(/^It has /, "").toLowerCase());
-  return {template: "didyouknow", title, source_line: "Source: IMO, " + title, data: {rows: rows.map((r, i) => ({key: String(i + 1), text: r.t}))},
-    caption: `${title} was adopted on ${fmt(ad)} and entered into force on ${fmt(ef)}.${parts.length ? " It has " + parts.join(" and ") + "." : ""}\n\nWhich part of it matters most on your ship? Tell us in the comments.`,
+  const title = String(note.title || "").replace(/\s+/g, " ").slice(0, 28), dates = rows.filter(r => r.say), counts = rows.filter(r => r.count);
+  if (!dates.length) return null;
+  if (rows.length >= 3)   // enough rows for a "Did you know?"
+    return {template: "didyouknow", title, source_line: "Source: IMO, " + title, data: {rows: rows.map((r, i) => ({key: String(i + 1), text: r.t}))},
+      caption: `${title} ${dates.map(r => r.say).join(" and ")}.${counts.length ? " It has " + counts.map(r => r.count.toLowerCase()).join(" and ") + "." : ""}\n\nWhich part of it matters most on your ship? Tell us in the comments.`,
+      facts: rows.map(r => ({text: r.f, must_appear: r.m}))};
+  // only the dates are confirmed on both pages → a short Seafarer Q&A (never padded with unconfirmed facts)
+  const nameTitle = ("" + (P[0].text.match(/^(.{8,110}?)(?: -->|\s{2,}|$)/) || [])[1]).replace(/\s+/g, " ").trim(), name = nameTitle && nameTitle !== "undefined" && nameTitle.length <= 100 ? nameTitle : title;
+  return {template: "qa", title: (title + " key dates").slice(0, 28), source_line: "Source: IMO, " + title,
+    data: {question: dates.length > 1 ? `When was ${title} adopted and when did it enter into force?` : dates[0].t.startsWith("Adopted") ? `When was ${title} adopted?` : `When did ${title} enter into force?`,
+      answer: [`${name === title ? title : "The " + name.replace(/^The /, "")} ${dates.map(r => r.say).join(" and ")}.`, ...(counts.length ? [`It has ${counts.map(r => r.count.toLowerCase()).join(" and ")}.`] : [])]},
+    caption: `${title} ${dates.map(r => r.say).join(" and ")}. These are the dates every seafarer should know before looking at the details of the rules.\n\nWhich part of ${title} do you deal with most on board? Tell us in the comments.`,
     facts: rows.map(r => ({text: r.f, must_appear: r.m}))};
 }
 async function socialMakeOne(env, template, note, ready, question) {
@@ -5176,7 +5187,7 @@ async function socialMakeOne(env, template, note, ready, question) {
       if (r.error || (r.data && r.data.skip)) { const au = seaAutoPost(note, P, O); if (au) { d = {post: au}; auto = true; } else if (r.error) throw new Error(r.error); else return {skipped: cleanText(String(r.data.skip), 120)}; } else d = r.data; }
     if (d && d.skip) return {skipped: cleanText(String(d.skip), 120)};
     const post = asPost(d); if (!post) { feedback = 'answer was not a post object — answer ONLY with {"post": {...}} in JSON, or {"skip": "reason"}'; continue; }
-    post.template = (auto || ready) ? "didyouknow" : template;
+    post.template = ready ? "didyouknow" : auto ? (post.template || "didyouknow") : template;   // an automatic post may be a "Did you know?" or a short Q&A
     if (SOCIAL_TOPICS.includes(socialTopic(post.title)) && socialTopic(post.title) !== socialTopic(note.title)) { feedback = `the post must be about ${note.title} only (its title must name it)`; continue; }
     // Max checks every fact on the pages he opened before sending: one IMO/ILO page and one other page must show its words
     const errs = []; post.facts = (Array.isArray(post.facts) ? post.facts : []).filter(f => f && typeof f === "object");
@@ -5213,7 +5224,7 @@ async function socialPrepare(env, when, tpls) {
   if (week.triesDay !== today) { week.triesDay = today; week.tries = 0; }
   week.date = today; week.tries = (week.tries || 0) + 1; week.skipped = []; week.made = []; await srvSetting(env, "max_srv_social_week", JSON.stringify(week));
   const taken = await socialTakenTopics(env);
-  const usedNow = [], need = tpls || await socialPickTemplates(env, [], SOCIAL_TEMPLATES.length);
+  const usedNow = [], triedNow = [], need = tpls || await socialPickTemplates(env, [], SOCIAL_TEMPLATES.length);
   for (const t0 of need) {
     let t = t0; const qq = t === "qa" ? await seaPickQuestion(env, taken) : null; if (t === "qa" && !qq) t = "didyouknow";   // no question waiting → a "Did you know?"
     if (qq) {   // 15 Dec 2026: Seafarer Q&A — answered from Mark's note on that topic and the official pages, checked on two sites
@@ -5221,19 +5232,24 @@ async function socialPrepare(env, when, tpls) {
         if (r.id) { taken.add(qq.topic); week.ids.push(r.id); week.made.push(r.id); week.titles[r.id] = r.title; week.notes[r.id] = "Q: " + qq.q; week.tpl = {...(week.tpl || {}), [r.id]: "qa"}; await socialTopicUsed(env, qq.topic); await seaQuestionDone(env, qq.q); continue; }
         week.skipped.push("qa (" + qq.q + "): " + r.skipped); await seaQuestionDone(env, qq.q); } catch (e) { week.skipped.push("qa: " + cleanText(String(e.message || e), 120)); }
       t = "didyouknow"; }
-    const rd = t === "didyouknow" ? await socialReadyNext(env, taken) : null;
-    if (rd) { taken.add(rd.topic); await srvSetting(env, "max_srv_social_ready", JSON.stringify([...rd.used, rd.topic])).catch(() => {});
+    // a hand-made post (Claude made it from the IMO page and Wikipedia): first for a "Did you know?" slot, and for any other slot when nothing else worked
+    const tryReady = async () => { const rd = await socialReadyNext(env, taken); if (!rd) return false;
+      taken.add(rd.topic); await srvSetting(env, "max_srv_social_ready", JSON.stringify([...rd.used, rd.topic])).catch(() => {});
       try { const r = await socialMakeOne(env, "didyouknow", {id: "ready-" + rd.topic, title: rd.note, body: ""}, rd.post);
-        if (r.id) { week.ids.push(r.id); week.made.push(r.id); week.titles[r.id] = r.title; week.notes[r.id] = rd.note + " (hand-made)"; week.tpl = {...(week.tpl || {}), [r.id]: t}; await socialTopicUsed(env, rd.note); continue; }
+        if (r.id) { week.ids.push(r.id); week.made.push(r.id); week.titles[r.id] = r.title; week.notes[r.id] = rd.note + " (hand-made)"; week.tpl = {...(week.tpl || {}), [r.id]: t}; await socialTopicUsed(env, rd.note); return true; }
         week.skipped.push(t + " (" + rd.note + ", hand-made): " + r.skipped);
-      } catch (e) { week.skipped.push(t + " (hand-made): " + cleanText(String(e.message || e), 120)); } }
+      } catch (e) { week.skipped.push(t + " (hand-made): " + cleanText(String(e.message || e), 120)); }
+      return false; };
+    if (t === "didyouknow" && await tryReady()) continue;
+    const madeBefore = week.made.length;
     for (let k = 0; k < 4; k++) {   // a note whose facts the pages do not confirm → the next topic (up to 4 notes per post; the next hour tries again)
-      const note = await socialPickNote(env, usedNow, taken); if (!note) { week.skipped.push(t + ": no maritime note on a new topic"); break; }
+      const note = await socialPickNote(env, [...usedNow, ...triedNow], taken); if (!note) { week.skipped.push(t + ": no maritime note on a new topic"); break; }
       usedNow.push(note.id);
       try { const r = await socialMakeOne(env, t, note);
         if (r.id) { week.ids.push(r.id); week.made.push(r.id); week.titles[r.id] = r.title; week.notes[r.id] = note.title; week.tpl = {...(week.tpl || {}), [r.id]: t}; await socialTopicUsed(env, note.title); break; } week.skipped.push(t + " (" + note.title + "): " + r.skipped);
-      } catch (e) { const ix = usedNow.indexOf(note.id); if (ix >= 0) usedNow.splice(ix, 1); taken.delete(socialTopic(note.title)); week.skipped.push(t + ": " + cleanText(String(e.message || e), 120)); break; }   // 15 Dec 2026: an AI failure never uses up a topic
+      } catch (e) { const ix = usedNow.indexOf(note.id); if (ix >= 0) usedNow.splice(ix, 1); taken.delete(socialTopic(note.title)); triedNow.push(note.id); week.skipped.push(t + ": " + cleanText(String(e.message || e), 120)); }   // 15 Dec 2026: an AI failure never uses up a topic; the next note may still work without the AI
     }
+    if (week.made.length === madeBefore && t !== "didyouknow") await tryReady();
   }
   await srvSetting(env, "max_srv_social_week", JSON.stringify(week));
   const used = JSON.parse((await srvSetting(env, "max_srv_social_used").catch(() => null)) || "[]"); await srvSetting(env, "max_srv_social_used", JSON.stringify([...used, ...usedNow].slice(-400)));
