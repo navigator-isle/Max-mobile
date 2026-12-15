@@ -16,7 +16,7 @@ globalThis.fetch = async (u, o = {}) => { const url = String(u.url || u);
 const T = T0;
 const env = { MAX_MEMORY: new D1(new DatabaseSync(":memory:")), MAXSOCIAL_URL: SOC, MAXSOCIAL_TOKEN: "tok", AI: { run: async () => { aiCalls++; return { response: "{}" }; } } };
 await T.srvSetting(env, "x", "1");
-ok(T.SEA_READY.map(r => r.topic).join() === "LONDON,LOAD LINE" && T.SEA_READY.every(r => r.post.template === "didyouknow" && r.post.data.rows.length === 6), "two hand-made “Did you know?” posts, 6 rows each");
+ok(T.SEA_READY.map(r => r.topic).join() === "LONDON,LOAD LINE,NAIROBI,COLREG,MARPOL" && T.SEA_READY.every(r => r.post.template === "didyouknow" && r.post.data.rows.length >= 5 && r.post.data.rows.length <= 6), "five hand-made “Did you know?” posts, 5–6 rows each (Nairobi, COLREG, MARPOL added 15 Dec 2026)");
 ok(T.SEA_READY.every(r => /\?\s*Tell us in the comments\.\n\n#\w+ #\w+$/.test(r.post.caption) && (r.post.caption.match(/#\w+/g) || []).length === 2), "captions follow the social rules: a question, then exactly 2 hashtags");
 const w = await T.socialPrepare(env, Date.parse("2026-12-13T12:20:00Z"), ["didyouknow", "didyouknow"]);
 ok(posted.length === 2 && posted[0].title === "The London Convention" && posted[1].title === "Load Lines, 1966" && aiCalls === 0, "the 2 missing posts are filled with the hand-made ones — no AI needed", JSON.stringify({ t: posted.map(p => p.title), aiCalls, w: w.skipped }));
