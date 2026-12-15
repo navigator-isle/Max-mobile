@@ -16,16 +16,16 @@ const q2 = await T.seaPickQuestion(env, new Set());
 ok(q2 && q2.topic === "LOAD LINE", "Mark's own question goes first", JSON.stringify(q2));
 const q3 = await T.seaPickQuestion(env, new Set(["LOAD LINE"]));
 ok(q3 && q3.topic !== "LOAD LINE", "a topic already used in the last weeks is skipped", JSON.stringify(q3));
-const all = await T.seaPickQuestion(env, new Set(["COLREG", "MARPOL", "LOAD LINE", "MLC", "ISM", "BWM", "STCW", "ISPS"]));
-ok(all === null, "no question left → Max makes a Did you know? instead (never an invented question)");
-// background question bank (15 Dec 2026): real questions from Google suggestions, only about the topic, no noise; two topics every 12 hours
-ok(T.seaQuestionOk("what is load line in ship", "load") && !T.seaQuestionOk("what is load line in electrical", "load") && !T.seaQuestionOk("marpol annex 6 pdf", "marpol") && !T.seaQuestionOk("what is the weather", "marpol"), "bank keeps real questions about the topic, drops pdf / exam / other-subject noise");
-const env2 = env; for (const k of ["max_srv_sea_q", "max_srv_sea_qdone", "max_srv_sea_qbank", "max_srv_sea_qbank_at", "max_srv_sea_qbank_i"]) await T.srvSetting(env2, k, "null");
-await T.srvSetting(env2, "max_srv_sea_qbank_at", "0"); await T.srvSetting(env2, "max_srv_sea_qbank", "[]"); await T.srvSetting(env2, "max_srv_sea_q", "[]"); await T.srvSetting(env2, "max_srv_sea_qdone", "[]");   // the database layout is created once per run, so the same one is reused
-let asked = []; globalThis.fetch = async u => { asked.push(String(u)); const q = decodeURIComponent(String(u).split("q=")[1]); return new Response(JSON.stringify([q, [q + " cover", q + " pdf", q + " annex 6 apply to ships"]])); };
-const n1 = await T.seaBankRefresh(env2, Date.parse("2026-12-15T04:00:00Z")), bank = JSON.parse(await T.srvSetting(env2, "max_srv_sea_qbank"));
-ok(n1 > 0 && bank.every(b => /\?$/.test(b.q) && /^[A-Z]/.test(b.q) && !/pdf/i.test(b.q)) && asked.length === 12, "refresh adds clean questions (capital letter, question mark) from 2 topics × 6 searches", n1 + " " + asked.length + " " + JSON.stringify(bank.slice(0, 2)));
-ok(await T.seaBankRefresh(env2, Date.parse("2026-12-15T05:00:00Z")) === 0, "no second refresh within 12 hours (keeps the request count low)");
-const qb = await T.seaPickQuestion(env2, new Set());
-ok(qb && bank.some(b => b.q === qb.q), "a question from the bank is picked when Mark added none", JSON.stringify(qb));
+const allTopics = new Set(T.SEA_QBANK.map(l => l.split("|")[0]).concat(["COLREG", "MARPOL", "LOAD LINE", "MLC", "ISM", "BWM", "STCW", "ISPS"]));
+const all = await T.seaPickQuestion(env, allTopics);
+ok(all === null, "every topic already used → no question → Max makes a Did you know? instead (never an invented question)");
+// question bank (15 Dec 2026, Mark: "gather 1,000 questions now, no more gathering"): collected once, stored in Max, picked one at a time
+ok(T.SEA_QBANK.length >= 1000, "the bank holds at least 1,000 questions", T.SEA_QBANK.length);
+ok(T.SEA_QBANK.every(l => /^[A-Z ]+\|[A-Z].{10,}\?$/.test(l)) && new Set(T.SEA_QBANK).size === T.SEA_QBANK.length, "every entry is TOPIC|question, ends with a question mark, no exact duplicates");
+ok(!T.SEA_QBANK.some(l => /\b(pdf|download|exam|salary|shaders?|solasta|minecraft)\b/i.test(l)), "no other-subject noise (pdf, exam, games)");
+for (const k of ["max_srv_sea_q", "max_srv_sea_qdone"]) await T.srvSetting(env, k, "[]");
+const first = await T.seaPickQuestion(env, new Set()), second = await T.seaPickQuestion(env, new Set([first.topic]));
+ok(first && second && first.topic !== second.topic, "a question comes from the bank; a topic already used is skipped", JSON.stringify([first, second]));
+const topics = new Set(T.SEA_QBANK.map(l => l.split("|")[0]));
+ok(topics.size >= 12 && ["SOLAS", "MARPOL", "COLREG", "STCW", "MLC", "ISM", "ISPS"].every(x => topics.has(x)), "questions cover the main conventions (" + topics.size + " topics)");
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
