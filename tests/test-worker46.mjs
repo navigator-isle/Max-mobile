@@ -11,7 +11,7 @@ let pass = 0, fail = 0; const ok = (c, l, x = "") => { c ? pass++ : fail++; cons
 const day = n => new Date(Date.now() - n * 864e5).toUTCString();
 const rss = items => `<?xml version="1.0"?><rss><channel>${items.map(i => `<item><title>${i.t}</title><link>${i.l}</link><pubDate>${i.d}</pubDate><description><![CDATA[${i.x}]]></description></item>`).join("")}</channel></rss>`;
 const imoList = `<html><a href="/en/MediaCentre/PressBriefings/Pages/Default.aspx">Home</a><a href="/en/MediaCentre/PressBriefings/Pages/MEPC-adopts-new-MARPOL-amendments.aspx">MEPC adopts new MARPOL amendments</a></html>`;
-const imoPage = `<html><meta property="og:description" content="MEPC adopted MARPOL Annex VI amendments." />25 November 2026</html>`;
+const imoPage = `<html><meta property="og:description" content="MEPC adopted MARPOL Annex VI amendments." />${(d => d.getUTCDate() + " " + d.toLocaleString("en-GB", { month: "long", timeZone: "UTC" }) + " " + d.getUTCFullYear())(new Date(Date.now() - 5 * 864e5))}</html>`;
 globalThis.fetch = async (u) => { const x = new URL(u);
   if (x.host === "www.imo.org" && /MeetingSummaries/.test(x.pathname)) return new Response("<html></html>");
   if (x.host === "www.imo.org" && /Default/i.test(x.pathname)) return new Response(imoList);
@@ -38,7 +38,7 @@ const r3 = await T.sxDeskRun(env, "imo", { ai: false });
 ok(r3.added === 1 && r3.errors.some(e => /IMO meeting summaries/.test(e)) && !r3.errors.some(e => /ICS/.test(e)), "IMO desk reads the page date and tolerates a source that fails (ICS removed 12 Dec 2026)", JSON.stringify(r3));
 const upd = JSON.parse((await db.prepare("SELECT value FROM max_settings WHERE key='sx_updates'").first()).value);
 const imo = upd.find(u => u.desk === "imo");
-ok(imo && imo.date === "25 Nov 2026" && imo.official && imo.codes.includes("MARPOL"), "IMO update has page date, official flag and MARPOL tag", JSON.stringify(imo));
+ok(imo && imo.date === (d => d.getUTCDate() + " " + d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" }) + " " + d.getUTCFullYear())(new Date(Date.now() - 5 * 864e5)) && imo.official && imo.codes.includes("MARPOL"), "IMO update has page date, official flag and MARPOL tag", JSON.stringify(imo));
 const note = await db.prepare("SELECT * FROM max_notes WHERE id='sealex-weekly-updates'").first();
 ok(note && /SOLAS rule for lifeboats/.test(note.body) && /Maritime › SeaLex › Updates/.test(note.category), "updates are forwarded to a Max note");
 const solas = await db.prepare("SELECT body FROM max_notes WHERE id='n-solas'").first();
