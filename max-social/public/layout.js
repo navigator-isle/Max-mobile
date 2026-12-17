@@ -172,29 +172,38 @@ export function buildLayout(content, measure) {
   } else if (c.template === 'kitcard') {
     // 11 Dec 2026 (Mark): one featured Gunpla kit — a spec grid (3 per row) and short highlights
     const specs = d.specs || [], hi = d.highlights || [], pic = d.image;
-    // 17 Dec 2026 (Mark): a featured kit that has a picture on Hobby Isle shows it (150 px) with up to 4 specs beside it
+    // 17 Dec 2026 (Mark): a featured kit that has a picture on Hobby Isle shows it full width
     const hasPic = pic !== undefined && pic !== null;
     if (hasPic && !(isStr(pic) && /^\/images\/[a-z0-9-]{3,90}\.webp$/.test(pic))) errors.push('kitcard image must be a Hobby Isle picture path such as /images/rg-sazabi-md.webp');
     if (hasPic && specs.length > 4) errors.push('kitcard with a picture needs 3 or 4 specs');
     if (specs.length < 3 || specs.length > 6) errors.push('kitcard needs 3 to 6 specs');
     if (hi.length < 1 || hi.length > 4) errors.push('kitcard needs 1 to 4 highlights');
-    if (hasPic) {
-      prims.push({ k: 'img', src: pic, x: 24, y: y + 4, w: 150, h: 150 });
-      T(24, y + 170, 'Picture: AI illustration, not the actual kit or box', 11, 400, C.muted); fit('Picture: AI illustration, not the actual kit or box', 11, 400, 332, 'picture note');
-    }
+    if (hasPic) {   // 17 Dec 2026 (Mark: larger picture, smaller words): the picture is the post — full width, specs in one row, 2 highlights
+      prims.push({ k: 'img', src: pic, x: 24, y: y + 2, w: 332, h: 200 });
+      P(`M24 ${y + 184} h332 v18 h-332 Z`, { fill: '#0B0F1A' });
+      T(190, y + 197, 'Picture: AI illustration, not the actual kit or box', 10, 400, C.muted, 'middle'); fit('Picture: AI illustration, not the actual kit or box', 10, 400, 322, 'picture note');
+      if (hi.length > 2) errors.push('kitcard with a picture needs 1 or 2 highlights');
+      specs.forEach((sp, i) => {
+        if (!isStr(sp.label) || !isStr(sp.value)) { errors.push(`specs[${i}] needs label and value`); return; }
+        const x = 24 + i * 83, yy = y + 222;
+        T(x, yy, sp.label, 11, 500, C.teal); fit(sp.label, 11, 500, 78, `specs[${i}].label`);
+        T(x, yy + 18, sp.value, 15, 500, C.white); fit(sp.value, 15, 500, 78, `specs[${i}].value`);
+      });
+      y = y + 222 + 18 + 12; lastH = hline(y);
+      T(24, y + 20, 'Highlights', 12, 500, C.teal);
+      hi.forEach((h, i) => {
+        P(`M30 ${y + 34 + 19 * i} a3 3 0 1 0 -6 0 a3 3 0 1 0 6 0`, { fill: C.amber });
+        T(38, y + 38 + 19 * i, h, 13, 500, C.white); fit(h, 13, 500, 318, `highlights[${i}]`);
+      });
+      y = y + 38 + 19 * Math.max(hi.length - 1, 0) + 14; lastH = hline(y);
+    } else {
     specs.forEach((sp, i) => {
       if (!isStr(sp.label) || !isStr(sp.value)) { errors.push(`specs[${i}] needs label and value`); return; }
-      if (hasPic) {
-        const yy = y + 22 + i * 38;
-        T(188, yy, sp.label, 12, 500, C.teal); fit(sp.label, 12, 500, 168, `specs[${i}].label`);
-        T(188, yy + 17, sp.value, 16, 500, C.white); fit(sp.value, 16, 500, 168, `specs[${i}].value`);
-        return;
-      }
       const x = 24 + (i % 3) * 112, yy = y + 22 + Math.floor(i / 3) * 48;
       T(x, yy, sp.label, 12, 500, C.teal); fit(sp.label, 12, 500, 104, `specs[${i}].label`);
       T(x, yy + 22, sp.value, 16, 500, C.white); fit(sp.value, 16, 500, 104, `specs[${i}].value`);
     });
-    y = hasPic ? y + 184 : y + 22 + 48 * Math.ceil(Math.max(specs.length, 1) / 3) - 12;
+    y = y + 22 + 48 * Math.ceil(Math.max(specs.length, 1) / 3) - 12;
     lastH = hline(y);
     T(24, y + 20, 'Highlights', 13, 500, C.teal);
     hi.forEach((h, i) => {
@@ -203,6 +212,7 @@ export function buildLayout(content, measure) {
     });
     y = y + 41 + 21 * Math.max(hi.length - 1, 0) + 16;
     lastH = hline(y);
+    }
   } else if (c.template === 'didyouknow') {
     const rows = d.rows || [];
     if (rows.length < 3 || rows.length > 9) errors.push('didyouknow needs 3 to 9 rows');
