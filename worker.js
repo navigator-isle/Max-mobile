@@ -361,7 +361,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-18a";
+const WORKER_VERSION = "max-worker-2026-12-18b";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -5369,6 +5369,7 @@ async function gundamMakeOne(env, template, src, avoid) {
     const d = r.data; if (d && d.skip) return {skipped: cleanText(String(d.skip), 120)};
     const post = asPost(d); if (!post) { feedback = 'answer was not a post object — answer ONLY with {"post": {...}} in JSON, or {"skip": "reason"}'; continue; }
     post.page = "gundam"; post.template = template; post.facts = Array.isArray(post.facts) ? post.facts : [];
+    if (src.image && String(post.caption || "").replace(/#\w+/g, "").trim().length < 90) { feedback = "the caption must tell the details of the kit (grade, scale, release date, what is special) in 3 or 4 short sentences BEFORE the question and hashtags — it was empty or too short"; continue; }
     if (src.image) { post.data = {image: src.image}; const nw = w => gNorm(String(w)).split(/\s+/).filter(x => x.length > 1), nm = nw(src.name); if (!nw(post.title).every(w => nm.includes(w))) { feedback = `the title must be the kit "${src.name}" (you may drop words) — it must not name another kit`; continue; } }
     const errs = [];
     for (const [i, f] of post.facts.entries()) { if (!f || typeof f !== "object") continue;

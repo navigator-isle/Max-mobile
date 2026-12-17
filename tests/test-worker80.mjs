@@ -23,7 +23,7 @@ const { __test: T } = await import(process.argv[2]);
 const sqlite = new DatabaseSync(":memory:"); let prompts = [];
 const env = { MAX_MEMORY: new D1(sqlite), MAXSOCIAL_URL: SOC, MAXSOCIAL_TOKEN: "tok",
   AI: { run: async (m, req) => { prompts.push(req.messages[1].content);
-    return { response: JSON.stringify({ post: { title: "RG Test Gundam Ver. 2.0", source_line: "Source: Hobby Isle", caption: "RG 1/144, released Aug 2024. Which RG was your first? #Gunpla #Gundam", data: {},
+    return { response: JSON.stringify({ post: { title: "RG Test Gundam Ver. 2.0", source_line: "Source: Hobby Isle", caption: "RG 1/144, released Aug 2024. The first RG kit with an inner frame, and it keeps the classic look. Which RG was your first? #Gunpla #Gundam", data: {},
       facts: [{ text: "scale and date", must_appear: ["1/144", "Aug 2024", "Ver. 2.0"] }] } }) }; } } };
 await T.srvSetting(env, "x", "1");
 const w = await T.gundamFill(env, Date.now(), true);
@@ -31,6 +31,7 @@ const p = posted[0];
 ok(p && p.data.image === "/images/rg-test-gundam-md.webp", "the kit with a picture is chosen (not the one without) and its picture is added by Max", JSON.stringify(p?.data));
 ok(p && Object.keys(p.data).join() === "image", "the post data is only the picture (no specs or highlights)", JSON.stringify(p?.data));
 ok(/PICTURE KIT/.test(prompts[0] || "") && !/RG Plain Kit/.test(prompts[0] || ""), "the AI is told to put the details into the caption and only sees the picture kit's text");
+ok(p && p.caption.replace(/#\w+/g,"").trim().length >= 90, "the caption carries the kit details", p?.caption);
 ok(p && p.facts.length && p.title === "RG Test Gundam Ver. 2.0", "title is the kit's name", p?.title);
 // an old Max-Social cannot draw it → the usual flow (no image)
 posted.length = 0; posts.length = 0; version = "max-social-2026-12-10a"; await T.srvSetting(env, "max_srv_gundam_used", "[]"); T.resetSocialVer?.();
