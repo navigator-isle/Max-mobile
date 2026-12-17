@@ -3,7 +3,7 @@ export const SAMPLES = {
   kitpic: {
     page: 'gundam', template: 'kitcard', title: 'RG Force Impulse Spec II', source_line: 'Source: Hobby Isle',
     caption: 'A Gunpla kit with its picture.\n\nSee all RG Gunpla >> https://hobbyisle.com/gundam/real-grade-list/',
-    data: { image: '/images/rg-force-impulse-gundam-spec-ii-md.webp', series: 'Mobile Suit Gundam SEED Destiny', specs: [ { label: 'Grade', value: 'RG' }, { label: 'Scale', value: '1/144' }, { label: 'Released', value: 'Feb 2024' }, { label: 'Type', value: 'Regular' } ], highlights: ['Three Impulse silhouettes', 'Advanced MS Joint inner frame'] },
+    data: { image: '/images/rg-force-impulse-gundam-spec-ii-md.webp', series: 'Mobile Suit Gundam SEED Destiny' },
     facts: [ { text: 'RG 1/144 released 2024-02', must_appear: ['RG', '1/144'], sources: ['https://hobbyisle.com/gundam/real-grade-list/'] } ],
   },
   // 15 Dec 2026 (Mark): richer post types — no quiz

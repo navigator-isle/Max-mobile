@@ -175,27 +175,12 @@ export function buildLayout(content, measure) {
     // 17 Dec 2026 (Mark): a featured kit that has a picture on Hobby Isle shows it full width
     const hasPic = pic !== undefined && pic !== null;
     if (hasPic && !(isStr(pic) && /^\/images\/[a-z0-9-]{3,90}\.webp$/.test(pic))) errors.push('kitcard image must be a Hobby Isle picture path such as /images/rg-sazabi-md.webp');
-    if (hasPic && specs.length > 4) errors.push('kitcard with a picture needs 3 or 4 specs');
-    if (specs.length < 3 || specs.length > 6) errors.push('kitcard needs 3 to 6 specs');
-    if (hi.length < 1 || hi.length > 4) errors.push('kitcard needs 1 to 4 highlights');
-    if (hasPic) {   // 17 Dec 2026 (Mark: larger picture, smaller words): the picture is the post — full width, specs in one row, 2 highlights
-      prims.push({ k: 'img', src: pic, x: 24, y: y + 2, w: 332, h: 200 });
-      P(`M24 ${y + 184} h332 v18 h-332 Z`, { fill: '#0B0F1A' });
-      T(190, y + 197, 'Picture: AI illustration, not the actual kit or box', 10, 400, C.muted, 'middle'); fit('Picture: AI illustration, not the actual kit or box', 10, 400, 322, 'picture note');
-      if (hi.length > 2) errors.push('kitcard with a picture needs 1 or 2 highlights');
-      specs.forEach((sp, i) => {
-        if (!isStr(sp.label) || !isStr(sp.value)) { errors.push(`specs[${i}] needs label and value`); return; }
-        const x = 24 + i * 83, yy = y + 222;
-        T(x, yy, sp.label, 11, 500, C.teal); fit(sp.label, 11, 500, 78, `specs[${i}].label`);
-        T(x, yy + 18, sp.value, 15, 500, C.white); fit(sp.value, 15, 500, 78, `specs[${i}].value`);
-      });
-      y = y + 222 + 18 + 12; lastH = hline(y);
-      T(24, y + 20, 'Highlights', 12, 500, C.teal);
-      hi.forEach((h, i) => {
-        P(`M30 ${y + 34 + 19 * i} a3 3 0 1 0 -6 0 a3 3 0 1 0 6 0`, { fill: C.amber });
-        T(38, y + 38 + 19 * i, h, 13, 500, C.white); fit(h, 13, 500, 318, `highlights[${i}]`);
-      });
-      y = y + 38 + 19 * Math.max(hi.length - 1, 0) + 14; lastH = hline(y);
+    if (!hasPic && (specs.length < 3 || specs.length > 6)) errors.push('kitcard needs 3 to 6 specs');
+    if (!hasPic && (hi.length < 1 || hi.length > 4)) errors.push('kitcard needs 1 to 4 highlights');
+    if (hasPic) {   // 17 Dec 2026 (Mark): upper words only (tag, name, series) + the WHOLE picture; the details go into the caption
+      prims.push({ k: 'img', src: pic, x: 45, y: y + 2, w: 290, h: 290 });
+      T(190, y + 310, 'Picture: AI illustration, not the actual kit or box', 10, 400, C.muted, 'middle'); fit('Picture: AI illustration, not the actual kit or box', 10, 400, 322, 'picture note');
+      y = y + 320; lastH = hline(y);
     } else {
     specs.forEach((sp, i) => {
       if (!isStr(sp.label) || !isStr(sp.value)) { errors.push(`specs[${i}] needs label and value`); return; }
