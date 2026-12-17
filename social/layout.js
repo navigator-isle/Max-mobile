@@ -79,7 +79,7 @@ export function buildLayout(content, measure) {
   T(24, 66, c.title, 22, 500, C.white);
   fit(c.title, 22, 500, 332, 'title');
   let y = 86;
-  if (c.template === 'kitcard') {   // the kit's series under its name
+  if (c.template === 'kitcard' && !(d && d.image)) {   // the kit's series under its name (a kit with a picture shows the picture instead)
     if (isStr(d.series)) { T(24, 88, d.series, 14, 400, C.muted); fit(d.series, 14, 400, 332, 'series'); y = 102; } else errors.push('kitcard needs series (the anime it comes from)');
   }
   lastH = hline(y);
@@ -178,9 +178,9 @@ export function buildLayout(content, measure) {
     if (!hasPic && (specs.length < 3 || specs.length > 6)) errors.push('kitcard needs 3 to 6 specs');
     if (!hasPic && (hi.length < 1 || hi.length > 4)) errors.push('kitcard needs 1 to 4 highlights');
     if (hasPic) {   // 17 Dec 2026 (Mark): upper words only (tag, name, series) + the WHOLE picture; the details go into the caption
-      prims.push({ k: 'img', src: pic, x: 45, y: y + 2, w: 290, h: 290 });
-      T(190, y + 310, 'Picture: AI illustration, not the actual kit or box', 10, 400, C.muted, 'middle'); fit('Picture: AI illustration, not the actual kit or box', 10, 400, 322, 'picture note');
-      y = y + 320; lastH = hline(y);
+      prims.splice(lastH, 1); prims.push({ k: 'img', src: pic, x: 30, y: y - 6, w: 320, h: 320 });
+      T(190, y + 330, 'Picture: AI illustration, not the actual kit or box', 10, 400, C.muted, 'middle'); fit('Picture: AI illustration, not the actual kit or box', 10, 400, 322, 'picture note');
+      y = y + 340; lastH = hline(y);
     } else {
     specs.forEach((sp, i) => {
       if (!isStr(sp.label) || !isStr(sp.value)) { errors.push(`specs[${i}] needs label and value`); return; }

@@ -107,6 +107,7 @@ run "Mixed post types and seafarer questions" tests/test-worker76.mjs "$TMP/work
 run "All AIs failing: posts still made" tests/test-worker77.mjs "$TMP/worker.mjs"
 run "Old Max-Social still gets posts" tests/test-worker78.mjs "$TMP/worker.mjs"
 run "Old Max-Social is detected and named" tests/test-worker79.mjs "$TMP/worker.mjs"
+run "Gundam Isle picture kit" tests/test-worker80.mjs "$TMP/worker.mjs"
 run "Phone: System dropdowns and pages; smaller home tiles" tests/e2e64.mjs "$PWD/index.html" "$TMP/worker.mjs"
 run "Advertising department (server)" tests/test-worker53.mjs "$TMP/worker.mjs"
 run "Websites department and Mark's to-dos (server)" tests/test-worker52.mjs "$TMP/worker.mjs"

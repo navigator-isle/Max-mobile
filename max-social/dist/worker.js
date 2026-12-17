@@ -84,7 +84,7 @@ function buildLayout(content, measure2) {
   T(24, 66, c.title, 22, 500, C2.white);
   fit(c.title, 22, 500, 332, "title");
   let y = 86;
-  if (c.template === "kitcard") {
+  if (c.template === "kitcard" && !(d && d.image)) {
     if (isStr(d.series)) {
       T(24, 88, d.series, 14, 400, C2.muted);
       fit(d.series, 14, 400, 332, "series");
@@ -205,30 +205,41 @@ function buildLayout(content, measure2) {
     y = y0 + 58 * Math.max(n - 1, 0) + (lastSub ? 18 : 0) + 26;
     lastH = hline(y);
   } else if (c.template === "kitcard") {
-    const specs = d.specs || [], hi = d.highlights || [];
-    if (specs.length < 3 || specs.length > 6) errors.push("kitcard needs 3 to 6 specs");
-    if (hi.length < 1 || hi.length > 4) errors.push("kitcard needs 1 to 4 highlights");
-    specs.forEach((sp, i) => {
-      if (!isStr(sp.label) || !isStr(sp.value)) {
-        errors.push(`specs[${i}] needs label and value`);
-        return;
-      }
-      const x = 24 + i % 3 * 112, yy = y + 22 + Math.floor(i / 3) * 48;
-      T(x, yy, sp.label, 12, 500, C2.teal);
-      fit(sp.label, 12, 500, 104, `specs[${i}].label`);
-      T(x, yy + 22, sp.value, 16, 500, C2.white);
-      fit(sp.value, 16, 500, 104, `specs[${i}].value`);
-    });
-    y = y + 22 + 48 * Math.ceil(Math.max(specs.length, 1) / 3) - 12;
-    lastH = hline(y);
-    T(24, y + 20, "Highlights", 13, 500, C2.teal);
-    hi.forEach((h, i) => {
-      P(`M30 ${y + 36 + 21 * i} a3 3 0 1 0 -6 0 a3 3 0 1 0 6 0`, { fill: C2.amber });
-      T(38, y + 41 + 21 * i, h, 15, 500, C2.white);
-      fit(h, 15, 500, 318, `highlights[${i}]`);
-    });
-    y = y + 41 + 21 * Math.max(hi.length - 1, 0) + 16;
-    lastH = hline(y);
+    const specs = d.specs || [], hi = d.highlights || [], pic = d.image;
+    const hasPic = pic !== void 0 && pic !== null;
+    if (hasPic && !(isStr(pic) && /^\/images\/[a-z0-9-]{3,90}\.webp$/.test(pic))) errors.push("kitcard image must be a Hobby Isle picture path such as /images/rg-sazabi-md.webp");
+    if (!hasPic && (specs.length < 3 || specs.length > 6)) errors.push("kitcard needs 3 to 6 specs");
+    if (!hasPic && (hi.length < 1 || hi.length > 4)) errors.push("kitcard needs 1 to 4 highlights");
+    if (hasPic) {
+      prims.splice(lastH, 1);
+      prims.push({ k: "img", src: pic, x: 30, y: y - 6, w: 320, h: 320 });
+      T(190, y + 330, "Picture: AI illustration, not the actual kit or box", 10, 400, C2.muted, "middle");
+      fit("Picture: AI illustration, not the actual kit or box", 10, 400, 322, "picture note");
+      y = y + 340;
+      lastH = hline(y);
+    } else {
+      specs.forEach((sp, i) => {
+        if (!isStr(sp.label) || !isStr(sp.value)) {
+          errors.push(`specs[${i}] needs label and value`);
+          return;
+        }
+        const x = 24 + i % 3 * 112, yy = y + 22 + Math.floor(i / 3) * 48;
+        T(x, yy, sp.label, 12, 500, C2.teal);
+        fit(sp.label, 12, 500, 104, `specs[${i}].label`);
+        T(x, yy + 22, sp.value, 16, 500, C2.white);
+        fit(sp.value, 16, 500, 104, `specs[${i}].value`);
+      });
+      y = y + 22 + 48 * Math.ceil(Math.max(specs.length, 1) / 3) - 12;
+      lastH = hline(y);
+      T(24, y + 20, "Highlights", 13, 500, C2.teal);
+      hi.forEach((h, i) => {
+        P(`M30 ${y + 36 + 21 * i} a3 3 0 1 0 -6 0 a3 3 0 1 0 6 0`, { fill: C2.amber });
+        T(38, y + 41 + 21 * i, h, 15, 500, C2.white);
+        fit(h, 15, 500, 318, `highlights[${i}]`);
+      });
+      y = y + 41 + 21 * Math.max(hi.length - 1, 0) + 16;
+      lastH = hline(y);
+    }
   } else if (c.template === "didyouknow") {
     const rows = d.rows || [];
     if (rows.length < 3 || rows.length > 9) errors.push("didyouknow needs 3 to 9 rows");
@@ -393,7 +404,7 @@ var WIDTHS = { "400": { "32": 281, "33": 288, "34": 466, "35": 633, "36": 642, "
 var measure = tableMeasure(WIDTHS);
 var J = (o, status2 = 200) => new Response(JSON.stringify(o), { status: status2, headers: { "content-type": "application/json" } });
 var now = () => Math.floor(Date.now() / 1e3);
-var MAX_SOCIAL_VERSION = "max-social-2026-12-15a";
+var MAX_SOCIAL_VERSION = "max-social-2026-12-17a";
 var MAX_PAGE_BYTES = 45e4;
 var MIN_LEAD = 11 * 60;
 var SLOT_WEEKDAY = { keyfacts: 1, checklist: 3, timeline: 5, didyouknow: 5 };
@@ -674,6 +685,13 @@ async function handle(req, env) {
   if (!authed(req, env)) return J({ error: "unauthorized" }, 401);
   await ensureSchema(env);
   if (path === "/api/status" && m === "GET") return J(await status(env));
+  if (path === "/api/kitimg" && m === "GET") {
+    const p = url.searchParams.get("path") || "";
+    if (!/^\/images\/[a-z0-9-]{3,90}\.webp$/.test(p)) return J({ error: "not a Hobby Isle picture path" }, 400);
+    const r = await fetch("https://hobbyisle.com" + p, { headers: { "User-Agent": "Mozilla/5.0 (compatible; MaxSocial)" }, cf: { cacheTtl: 86400 } });
+    if (!r.ok) return J({ error: "picture not found (" + r.status + ")" }, 404);
+    return new Response(r.body, { status: 200, headers: { "content-type": "image/webp", "cache-control": "private, max-age=86400" } });
+  }
   if (path === "/api/posts" && m === "GET") {
     const pf = url.searchParams.get("page");
     const { results } = pf ? await env.DB.prepare(`SELECT id,page,status,template,title,slot_utc,created_at FROM posts WHERE page=? ORDER BY id DESC LIMIT 60`).bind(pf).all() : await env.DB.prepare(`SELECT id,page,status,template,title,slot_utc,created_at FROM posts ORDER BY id DESC LIMIT 60`).all();
