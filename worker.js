@@ -162,6 +162,8 @@ const LESSONS = [
     title: "All About Sea posts slow to create (\"no sure source\")", cause: "The AI had to name the IMO/ILO source pages from memory and often gave up ('no sure source'); it also picked news notes (IMO Council, tanker strikes) that are not 'Did you know?' material; and after 11 Dec drafting ran only at 3 am, so a post day could pass empty (11 Dec 2026).", fix: "Max now opens the source pages himself (the convention's IMO/ILO page from the note's links or his list, plus its Wikipedia page), gives their text to the AI and checks every fact on both pages before sending; only convention and code notes are used; when a post day is within 2 days and has no post, Max drafts at once, any hour.", you: "", prevent: "Give the AI the real source text instead of asking it to remember addresses; a schedule saving AI must never let a deadline pass."},
   {id: "ai-json-linebreaks", kind: "code", match: /not valid JSON|no free AI answered|not a post object|No AI failing/i,
     title: "Brain system: Gemini and Cloudflare AI 'Failing — answer was not valid JSON'", cause: "Posts ask for a caption with empty lines and quoted words; the AIs wrote real line breaks and unescaped quotes inside the JSON text, so Max could not read the answer and counted the AI as failing. With every AI 'failing' Max reported 'no free AI answered' and made no posts (13 Dec 2026).", fix: "Max now repairs both slips before reading the answer (line breaks become \\n, a quote that does not end the text is kept as text); an answer that really stopped early is still reported as cut off. The Chief Guard page also shows the checks of this moment, so fixed problems leave at once.", you: "", prevent: "When an AI answer cannot be read, look at the raw answer first: repair the format, don't blame the AI."},
+  {id: "sea-old-social-layout", kind: "code", match: /OLD version|Did you know.*one line|did not pass the layout/i,
+    title: "All About Sea: \"didyouknow (...): did not pass the layout/source rules\" and \"the installed Max-Social does not know the qa type yet\"", cause: "The Max-Social on Mark's account was still the old version (before 2026-12-15a): it shows a \"Did you know?\" row on one short line and does not know the new post types, so Max's longer, richer posts failed its layout check (17 Dec 2026). Installing Max-Social is a separate step from installing the Max update.", fix: "Max asks Max-Social for its version (/api/status). If it is old, Max makes only 'Did you know?' posts with short one-line rows, and its note says plainly to install max-social/dist/worker.js. With the new Max-Social the new types and longer rows work again.", at: "2026-12-17"},
   {id: "sea-old-social-templates", kind: "code", match: /template must be one of|mythfact.*did not pass|did not pass the layout/i,
     title: "All About Sea: \"mythfact: did not pass the layout/source rules ... template must be one of keyfacts, checklist, timeline, didyouknow, kitcard; myth\"", cause: "Max (15e) asked for the new post types (mythfact, keynumbers, onboard, qa), but the Max-Social on Mark's account was still the old version, which only knows the old types, so it refused every one of them (16 Dec 2026).", fix: "Max now reads Max-Social's list of allowed types from its refusal, remembers it, remakes that post as 'Did you know?' and only picks types the installed Max-Social supports. Installing the new Max-Social (max-social/dist/worker.js) turns the new types on again.", at: "2026-12-16"},
   {id: "sea-ai-down-still-posts", kind: "code", match: /(keynumbers|mythfact|onboard|qa|didyouknow): no free AI answered|quota exhausted/i,
@@ -359,7 +361,7 @@ async function claude(env, system, history, message, maxTokens) {
     return {text: (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim(), cutOff: data.stop_reason === "max_tokens", model: data.model || cleanText(env.CLAUDE_MODEL, 80) || DEFAULT_CLAUDE};
   } catch { return {failed: "Could not reach Claude"}; }
 }
-const WORKER_VERSION = "max-worker-2026-12-16a";
+const WORKER_VERSION = "max-worker-2026-12-17a";
 // Max's own pages: the phone app now also lives on this Worker (same address), so its own origin is always allowed.
 const originOk = (origin, env) => !!origin && (origin === (env.ALLOWED_ORIGIN || "").trim() || origin === env.SELF_ORIGIN);
 function corsHeaders(origin, env) {
@@ -5005,8 +5007,15 @@ async function seaQuestionDone(env, q) {
 async function seaNoteFor(env, topic) {   // Mark's own note on that topic, if there is one (the answer is written from it first)
   try { const n = (await listNotes(env.MAX_MEMORY)).find(x => !x.deleted && /maritime/i.test(x.category || "") && socialTopic(x.title) === topic && String(x.body || "").length > 500); return n ? n.body : ""; } catch { return ""; }
 }
+// 17 Dec 2026: an OLD Max-Social (before 2026-12-15a) shows a "Did you know?" row on one short line and does not know the new post types. Max asks it which version it is.
+let SOCIAL_VER = {at: 0, old: false, v: ""};
+async function socialOld(env) {
+  if (Date.now() - SOCIAL_VER.at < 300e3) return SOCIAL_VER.old;
+  try { const r = await socialApi(env, "/api/status"); if (r.status === 200 && r.j) { const v = String(r.j.version || ""); SOCIAL_VER = {at: Date.now(), old: v < "max-social-2026-12-15a", v}; } } catch {}
+  return SOCIAL_VER.old;
+}
 async function socialPickTemplates(env, have, need) {
-  let i = Number(await srvSetting(env, "max_srv_social_rot").catch(() => null)) || 0; const known = JSON.parse((await srvSetting(env, "max_srv_social_tpls").catch(() => null)) || "null"), MIX = known ? SOCIAL_MIX.filter(t => known.includes(t)) : SOCIAL_MIX, out = [], n = MIX.length || 1;   // only the types the installed Max-Social supports
+  let i = Number(await srvSetting(env, "max_srv_social_rot").catch(() => null)) || 0; const known = JSON.parse((await srvSetting(env, "max_srv_social_tpls").catch(() => null)) || "null"), MIX = await socialOld(env) ? ["didyouknow"] : known ? SOCIAL_MIX.filter(t => known.includes(t)) : [...SOCIAL_MIX], out = [], n = MIX.length || 1;   // only the types the installed Max-Social supports
   if (!MIX.length) MIX.push("didyouknow");
   for (let k = 0; k < n && out.length < need; k++) { const t = MIX[i % n]; i++; if (!have.includes(t) && !out.includes(t)) out.push(t); }
   while (out.length < need) { out.push(MIX[i % n]); i++; }
@@ -5179,12 +5188,12 @@ function seaAutoPost(note, P, O) {
 }
 async function socialMakeOne(env, template, note, ready, question) {
   if (!SOCIAL_MIX.includes(template) || ready) template = "didyouknow";   // 15 Dec 2026: a mix of post types (no quiz); hand-made and automatic posts are "Did you know?"
-  let feedback = "", auto = false; const pages = await socialPages(env, note), P = pages.filter(x => x.primary), O = pages.filter(x => !x.primary);
+  let feedback = "", auto = false; const oldSoc = !ready && await socialOld(env); const pages = await socialPages(env, note), P = pages.filter(x => x.primary), O = pages.filter(x => !x.primary);
   if (!P.length || !O.length) return {skipped: "source pages could not be opened (" + (P.length ? "no second website" : "no IMO/ILO page") + ")"};
   const norm = t => String(t || "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").toLowerCase();
   const pagesTxt = pages.map(x => `--- PAGE ${x.url} ---\n${x.text.slice(0, x.primary ? 5000 : 4000)}`).join("\n\n");
   for (let i = 0; i < 3; i++) {
-    const prompt = `Template: ${template}\n${question ? "QUESTION to answer: " + question + "\n" : ""}Note title: ${note.title}\nNote text (Mark's verified notes):\n${socialPlain(note.body).slice(0, 3000)}\n\nSOURCE PAGES (Max opened them; use ONLY these addresses as sources and copy must_appear words exactly from their text — each fact must be written on one IMO/ILO page AND one other page):\n${pagesTxt}` + (feedback ? `\n\nYour previous post was refused. Fix these problems and answer again:\n${feedback}` : "");
+    const prompt = `Template: ${template}\n${question ? "QUESTION to answer: " + question + "\n" : ""}Note title: ${note.title}\nNote text (Mark's verified notes):\n${socialPlain(note.body).slice(0, 3000)}\n\nSOURCE PAGES (Max opened them; use ONLY these addresses as sources and copy must_appear words exactly from their text — each fact must be written on one IMO/ILO page AND one other page):\n${pagesTxt}` + (oldSoc ? "\n\nOLD LAYOUT (the installed Max-Social is an old version): a \"didyouknow\" row is ONE short line — key of 1 to 3 words, text of at most 34 characters, NO sub line. Keep every row this short." : "") + (feedback ? `\n\nYour previous post was refused. Fix these problems and answer again:\n${feedback}` : "");
     let d; if (ready) d = {post: JSON.parse(JSON.stringify(ready))};   // a hand-made post: no AI needed
     else { const r = await brainAsk(env, SOCIAL_SYSTEM, prompt, 3500);
       if (r.error || (r.data && r.data.skip)) { const au = seaAutoPost(note, P, O); if (au) { d = {post: au}; auto = true; } else if (r.error) throw new Error(r.error); else return {skipped: cleanText(String(r.data.skip), 120)}; } else d = r.data; }
@@ -5231,6 +5240,7 @@ async function socialPrepare(env, when, tpls) {
   if (week.triesDay !== today) { week.triesDay = today; week.tries = 0; }
   week.date = today; week.tries = (week.tries || 0) + 1; week.skipped = []; week.made = []; await srvSetting(env, "max_srv_social_week", JSON.stringify(week));
   const taken = await socialTakenTopics(env);
+  if (await socialOld(env)) week.skipped.push("Max-Social on your account is the OLD version (" + (SOCIAL_VER.v || "no version") + ") — install max-social/dist/worker.js; until then Max makes only short 'Did you know?' posts");
   const usedNow = [], triedNow = [], need = tpls || await socialPickTemplates(env, [], SOCIAL_TEMPLATES.length);
   for (const t0 of need) {
     let t = t0; const qq = t === "qa" ? await seaPickQuestion(env, taken) : null; if (t === "qa" && !qq) t = "didyouknow";   // no question waiting → a "Did you know?"

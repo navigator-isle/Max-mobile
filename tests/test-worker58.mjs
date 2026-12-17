@@ -9,7 +9,7 @@ let pass = 0, fail = 0; const ok = (c, l, x = "") => { c ? pass++ : fail++; cons
 const SOC = "https://max-social.test.workers.dev"; let posts = [], posted = [], firstTry = true, aiCalls = 0;
 globalThis.fetch = async (u, o = {}) => { const url = String(u);
   if (url.startsWith(SOC)) { const path = url.slice(SOC.length).replace(/\?page=sea$/, "");
-    if (path === "/api/status") return new Response(JSON.stringify({ ok: true, problems: [], counts: { pending: posts.length } }));
+    if (path === "/api/status") return new Response(JSON.stringify({ ok: true, version: "max-social-2026-12-15a", problems: [], counts: { pending: posts.length } }));
     if (path === "/api/posts" && o.method === "POST") { const b = JSON.parse(o.body); posted.push({ b, auth: o.headers.Authorization });
       if (firstTry) { firstTry = false; return new Response(JSON.stringify({ ok: false, errors: ["title is too long"] }), { status: 400 }); }
       const id = posts.length + 1; posts.push({ id, status: id === 1 ? "held" : "pending", title: b.title, hold_reasons: ["Fact 1: imo.org: not found on page: 23 February 2006"] }); return new Response(JSON.stringify({ ok: true, id })); }
