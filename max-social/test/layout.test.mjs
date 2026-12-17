@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Resvg } from '@resvg/resvg-js';
-import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
+import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
+const KITIMG = await loadImage('/home/claude/hi-live/static/images/rg-force-impulse-gundam-spec-ii-md.webp');
 import { buildLayout, toSvg, drawCanvas, tableMeasure, numberTokens, MAX_H } from '../public/layout.js';
 import { WIDTHS } from '../public/widths.js';
 import { SAMPLES } from './samples.mjs';
@@ -24,6 +25,7 @@ for (const [name, content] of Object.entries(SAMPLES)) {
     // canvas backend
     const scale = 1080 / 380;
     const cv = createCanvas(1080, Math.round(L.height * scale));
+    if (name === 'kitpic') { L.images = { [content.data.image]: KITIMG }; }
     drawCanvas(L, cv.getContext('2d'), scale, globalThis.Path2D || (await_path2d()));
     fs.writeFileSync(`test/out/${name}-canvas.png`, cv.toBuffer('image/png'));
     console.log(name, 'height', L.height, 'png px', 1080, Math.round(L.height * scale));

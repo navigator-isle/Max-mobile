@@ -38,6 +38,12 @@ window.openPost = async (id) => {
   const { j: p } = await api('/api/posts/' + id);
   await Promise.all([document.fonts.load('400 16px Inter'), document.fonts.load('500 16px Inter')]);
   const lay = buildLayout(p.content, measure);
+  // 17 Dec 2026: pictures of featured Gunpla kits (served by Max-Social itself, so the canvas stays clean for the PNG)
+  lay.images = {};
+  for (const pr of lay.prims) if (pr.k === 'img' && !lay.images[pr.src]) {
+    try { const r = await fetch('/api/kitimg?path=' + encodeURIComponent(pr.src), { headers: { authorization: 'Bearer ' + tok } }); if (!r.ok) throw new Error('picture ' + r.status);
+      const bmp = await createImageBitmap(await r.blob()); lay.images[pr.src] = bmp; } catch (e) { lay.errors.push('Kit picture could not be loaded: ' + e.message); }
+  }
   const scale = 1080 / W, cv = document.createElement('canvas');
   cv.width = 1080; cv.height = Math.round(lay.height * scale);
   drawCanvas(lay, cv.getContext('2d'), scale, Path2D);

@@ -4,7 +4,7 @@ import { WIDTHS } from '../public/widths.js';
 const measure = tableMeasure(WIDTHS);
 const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
 const now = () => Math.floor(Date.now() / 1000);
-export const MAX_SOCIAL_VERSION = 'max-social-2026-12-15a';
+export const MAX_SOCIAL_VERSION = 'max-social-2026-12-17a';
 const MAX_PAGE_BYTES = 450_000;
 const MIN_LEAD = 11 * 60; // Facebook minimum for scheduled posts is 10 min
 const SLOT_WEEKDAY = { keyfacts: 1, checklist: 3, timeline: 5, didyouknow: 5 }; // UTC weekday; 20:00 PH = 12:00 UTC
@@ -248,6 +248,14 @@ async function handle(req, env) {
   await ensureSchema(env);
 
   if (path === '/api/status' && m === 'GET') return J(await status(env));
+  // 17 Dec 2026 (Mark): the review page draws a Gunpla kit's Hobby Isle picture into the post; it asks for it here (only /images/*.webp of hobbyisle.com)
+  if (path === '/api/kitimg' && m === 'GET') {
+    const p = url.searchParams.get('path') || '';
+    if (!/^\/images\/[a-z0-9-]{3,90}\.webp$/.test(p)) return J({ error: 'not a Hobby Isle picture path' }, 400);
+    const r = await fetch('https://hobbyisle.com' + p, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MaxSocial)' }, cf: { cacheTtl: 86400 } });
+    if (!r.ok) return J({ error: 'picture not found (' + r.status + ')' }, 404);
+    return new Response(r.body, { status: 200, headers: { 'content-type': 'image/webp', 'cache-control': 'private, max-age=86400' } });
+  }
 
   if (path === '/api/posts' && m === 'GET') {
     const pf = url.searchParams.get('page');

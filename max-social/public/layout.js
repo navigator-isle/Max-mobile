@@ -171,16 +171,30 @@ export function buildLayout(content, measure) {
     lastH = hline(y);
   } else if (c.template === 'kitcard') {
     // 11 Dec 2026 (Mark): one featured Gunpla kit — a spec grid (3 per row) and short highlights
-    const specs = d.specs || [], hi = d.highlights || [];
+    const specs = d.specs || [], hi = d.highlights || [], pic = d.image;
+    // 17 Dec 2026 (Mark): a featured kit that has a picture on Hobby Isle shows it (150 px) with up to 4 specs beside it
+    const hasPic = pic !== undefined && pic !== null;
+    if (hasPic && !(isStr(pic) && /^\/images\/[a-z0-9-]{3,90}\.webp$/.test(pic))) errors.push('kitcard image must be a Hobby Isle picture path such as /images/rg-sazabi-md.webp');
+    if (hasPic && specs.length > 4) errors.push('kitcard with a picture needs 3 or 4 specs');
     if (specs.length < 3 || specs.length > 6) errors.push('kitcard needs 3 to 6 specs');
     if (hi.length < 1 || hi.length > 4) errors.push('kitcard needs 1 to 4 highlights');
+    if (hasPic) {
+      prims.push({ k: 'img', src: pic, x: 24, y: y + 4, w: 150, h: 150 });
+      T(24, y + 170, 'Picture: AI illustration, not the actual kit or box', 11, 400, C.muted); fit('Picture: AI illustration, not the actual kit or box', 11, 400, 332, 'picture note');
+    }
     specs.forEach((sp, i) => {
       if (!isStr(sp.label) || !isStr(sp.value)) { errors.push(`specs[${i}] needs label and value`); return; }
+      if (hasPic) {
+        const yy = y + 22 + i * 38;
+        T(188, yy, sp.label, 12, 500, C.teal); fit(sp.label, 12, 500, 168, `specs[${i}].label`);
+        T(188, yy + 17, sp.value, 16, 500, C.white); fit(sp.value, 16, 500, 168, `specs[${i}].value`);
+        return;
+      }
       const x = 24 + (i % 3) * 112, yy = y + 22 + Math.floor(i / 3) * 48;
       T(x, yy, sp.label, 12, 500, C.teal); fit(sp.label, 12, 500, 104, `specs[${i}].label`);
       T(x, yy + 22, sp.value, 16, 500, C.white); fit(sp.value, 16, 500, 104, `specs[${i}].value`);
     });
-    y = y + 22 + 48 * Math.ceil(Math.max(specs.length, 1) / 3) - 12;
+    y = hasPic ? y + 184 : y + 22 + 48 * Math.ceil(Math.max(specs.length, 1) / 3) - 12;
     lastH = hline(y);
     T(24, y + 20, 'Highlights', 13, 500, C.teal);
     hi.forEach((h, i) => {
@@ -284,7 +298,9 @@ export function toSvg(layout) {
   const out = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.width} ${layout.height}" width="${layout.width}" height="${layout.height}">`,
     `<rect width="${layout.width}" height="${layout.height}" fill="${layout.bg || C.bg}"/>`];
   for (const p of layout.prims) {
-    if (p.k === 'text') {
+    if (p.k === 'img') {
+      out.push(`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="8" fill="#1B3D63"/>`);
+    } else if (p.k === 'text') {
       out.push(`<text x="${p.x}" y="${p.y}" font-family="Inter" font-size="${p.size}" font-weight="${p.weight}" fill="${p.color}" text-anchor="${p.anchor}">${esc(p.s)}</text>`);
     } else {
       const tr = p.tr ? ` transform="translate(${p.tr.x - 240 * p.tr.s} ${p.tr.y - 198 * p.tr.s}) scale(${p.tr.s})"` : '';
@@ -302,7 +318,13 @@ export function drawCanvas(layout, ctx, scale, Path2DCtor) {
   ctx.fillStyle = layout.bg || C.bg;
   ctx.fillRect(0, 0, layout.width, layout.height);
   for (const p of layout.prims) {
-    if (p.k === 'text') {
+    if (p.k === 'img') {   // a picture (layout.images[src] = a loaded Image); without it a plain placeholder box is drawn
+      const im = layout.images && layout.images[p.src];
+      ctx.save(); ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(p.x, p.y, p.w, p.h, 8); else ctx.rect(p.x, p.y, p.w, p.h); ctx.clip();
+      ctx.fillStyle = '#1B3D63'; ctx.fillRect(p.x, p.y, p.w, p.h);
+      if (im && im.width) { const k = Math.max(p.w / im.width, p.h / im.height), w = im.width * k, h = im.height * k; ctx.drawImage(im, p.x + (p.w - w) / 2, p.y + (p.h - h) / 2, w, h); }
+      ctx.restore();
+    } else if (p.k === 'text') {
       ctx.font = `${p.weight} ${p.size}px Inter`;
       ctx.fillStyle = p.color;
       ctx.textAlign = p.anchor === 'middle' ? 'center' : p.anchor === 'end' ? 'right' : 'left';
