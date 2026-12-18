@@ -450,3 +450,5 @@ ul.pro li:before{content:"✓";position:absolute;left:0;color:#2f7d46;font-weigh
 .lb-tips li{margin:3px 0}.lb-srcs{columns:2;font-size:14px}
 @media(max-width:1060px){.lb-v{grid-template-columns:220px 1fr}.lb-c{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;align-items:start}.lb-c .lb-score{grid-row:span 3}}
 @media(max-width:680px){.lb-v{grid-template-columns:1fr;gap:6px;padding:9px}.lb-media img,.lb-media svg{aspect-ratio:16/9}.lb-c{display:block}.lb-minis{grid-template-columns:1fr}.lb-pc{grid-template-columns:1fr 1fr}.lb-srcs{columns:1}.lb-mini{grid-template-columns:36px 1fr 78px 30px}.lb-dash.s i{width:5px}}
+
+@media(max-width:640px){.table-wrap table{min-width:0!important;font-size:14px}.table-wrap th,.table-wrap td{padding:10px}}
